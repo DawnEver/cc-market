@@ -1,0 +1,2 @@
+id	content	source	kind	scope	check	statement	why	good	bad	provenance
+funding-proposal.objectives-measurable	prose	genre	principle	objectives	reviewer	Each objective is specific and verifiable: a reviewer can tell at the end of the project whether it was met.	A funder judges a proposal by objectives it can check.	Demonstrate a 20% loss reduction on a 50 kW prototype.	Advance the understanding of winding losses.	user review 2026-11-28 (IEMDC 2027 tutorial proposal)
