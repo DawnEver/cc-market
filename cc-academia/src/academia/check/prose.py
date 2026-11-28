@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 
+from academia.check.markdown import RoleMap, genre_roles, md_lines, md_units
 from academia.documents.tex import (
     captions,
     default_tex_files,
@@ -145,6 +146,17 @@ DETERMINERS = set(
         "every",
     ]
 )
+#: Words that follow a compound used as a noun ("the state of the art now includes"): adverbs and
+#: finite verbs, so a before-noun compound is not a modifier there (grammar, not style data).
+NOUN_FOLLOWERS = set(
+    ["now", "also", "still", "often", "already", "remains", "remain", "includes", "include", "continues", "continue", "shows", "show", "stresses", "stress", "requires", "require", "limits", "limit", "rises", "rise", "drops", "drop", "moved", "moves", "changes", "change", "lies", "lie", "stands", "stand", "exceeds", "exceed"]
+)
+#: Words next to "program(s)" that mark the computer sense, where IEEE keeps "program" in British text.
+COMPUTER_SENSE = re.compile(
+    r"\b(computer|software|CNC|PLC|NC|bending|machining|control|controller|simulation|code|"
+    r"script|firmware|MATLAB|Python|run|runs|ran|execute[sd]?|compile[sd]?)\b",
+    re.I | re.ASCII,
+)
 #: A restrictive relative clause on a noun; a comma-introduced "which" is the nonrestrictive tail.
 RESTRICTIVE = re.compile(r"\b(that|who|whose)\b|(?<!,)(?<!, )\bwhich\b", re.I | A)
 PRONOUNS = re.compile(r"^(Its|It|Their|They|This|These|Both)\b", A)
@@ -176,14 +188,21 @@ def part_of(section: str) -> str:
 
 
 def _in_scope(scope: str, ctx: dict) -> bool:
-    """Scope tokens (resolve.SCOPES): ``all``, a part, ``caption`` or ``prose``; ``!<token>`` excludes."""
+    """Scope tokens (resolve.SCOPES): ``all``, a part, ``caption``, ``prose`` or a genre role (the unit's
+    ``role``, from its section heading); ``!<token>`` excludes."""
     if not scope or scope == "all":
         return True
     part = part_of(ctx["section"])
+    role = ctx.get("role", "")
     tokens = [s.strip().lower() for s in scope.split(",")]
 
     def hit(t: str) -> bool:
-        return t == "all" or t == part or (t == "prose" and part != "caption")
+        return (
+            t == "all"
+            or t == part
+            or (t == "prose" and part != "caption")
+            or (bool(role) and t == role)
+        )
 
     if any(hit(t[1:]) for t in tokens if t.startswith("!")):
         return False
@@ -276,13 +295,24 @@ def _case_like(src: str, to: str) -> str:
     return to[0].upper() + to[1:] if src[0] == src[0].upper() else to
 
 
-def spelling(src: str, variant: str, st: State) -> list[dict]:
-    """Spelling hits [{line, word, suggest, why}] for words not in ``variant`` (british|american)."""
+def _computer_sense(s: str, m: re.Match) -> bool:
+    """True when "program(s)" at ``m`` is software: a computer word within two words either side."""
+    if not m.group(0).lower().startswith("program"):
+        return False
+    before = " ".join(s[: m.start()].split()[-2:])
+    after = " ".join(s[m.end() :].split()[:2])
+    return bool(COMPUTER_SENSE.search(before) or COMPUTER_SENSE.search(after))
+
+
+def spelling(src: str, variant: str, st: State, lines: list[dict] | None = None) -> list[dict]:
+    """Spelling hits [{line, word, suggest, why}] for words not in ``variant`` (british|american);
+    ``lines`` overrides the LaTeX prose lines (Markdown input)."""
     out = []
-    for tl in text_lines(src):
-        for m in re.finditer(r"[A-Za-z]+", prose_only(tl["s"])):
+    for tl in text_lines(src) if lines is None else lines:
+        s = prose_only(tl["s"])
+        for m in re.finditer(r"[A-Za-z]+", s):
             f = foreign(m.group(0), variant, st)
-            if f:
+            if f and not _computer_sense(s, m):
                 out.append(
                     {
                         "line": tl["line"],
@@ -307,8 +337,9 @@ def _drop_opener(plain: str, st: State) -> str:
     return plain[i + 1 :].strip() if opener and i >= 0 else plain
 
 
-def lint_source(src: str, file: str, st: State) -> list[dict]:
-    """Lint one file's source with prepared state; returns hits."""
+def lint_source(src: str, file: str, st: State, roles: RoleMap | None = None) -> list[dict]:
+    """Lint one file's source with prepared state; returns hits. A ``.md`` file is read as Markdown,
+    its units carrying the genre role (``roles``: role -> section-heading names) of their heading."""
     cfg, D, sev = st.cfg, st.D, st.sev
     hits: list[dict] = []
 
@@ -324,8 +355,10 @@ def lint_source(src: str, file: str, st: State) -> list[dict]:
             }
         )
 
-    units = sentences(src)
-    caps = captions(src)
+    md = file.lower().endswith(".md")
+    units = md_units(src, roles or {}) if md else sentences(src)
+    caps = [] if md else captions(src)
+    lines = md_lines(src) if md else text_lines(src)
     max_w, min_w, run_n = (
         int(D("sentence.max-words")),
         int(D("sentence.min-words")),
@@ -365,7 +398,13 @@ def lint_source(src: str, file: str, st: State) -> list[dict]:
                     break
                 if v["when"] == "before-noun":
                     nxt = re.match(r"^\s+([A-Za-z][\w-]*)", u["text"][m.end() :], A)
-                    if not nxt or nxt.group(1).lower() in FUNCTION_WORDS:
+                    after = nxt.group(1).lower() if nxt else ""
+                    if (
+                        not after
+                        or after in FUNCTION_WORDS
+                        or after in NOUN_FOLLOWERS
+                        or after.endswith("ly")
+                    ):
                         continue
                 if v["replace"] and _defines(u["text"], m.end(), v["replace"]):
                     continue
@@ -390,8 +429,11 @@ def lint_source(src: str, file: str, st: State) -> list[dict]:
                     u["raw"],
                 )
 
-    prev_open, prev_pron, short_run = 0, "", 0
+    prev_open, prev_pron, short_run, section = 0, "", 0, None
     for u in units:
+        if u["section"] != section:
+            # Runs are within one section: a new heading (or list section) starts afresh.
+            prev_open, prev_pron, short_run, section = 0, "", 0, u["section"]
         w = [t for t in u["plain"].split(" ") if t]
         vocabulary(u)
         if relative == "forbid" and re.search(r",\s*which\b", u["text"], re.I | A):
@@ -596,7 +638,7 @@ def lint_source(src: str, file: str, st: State) -> list[dict]:
                 c["raw"],
             )
     # Unit and degree spacing, on the raw lines outside maths environments.
-    for tl in text_lines(src):
+    for tl in lines:
         line, s = tl["line"], strip_code(tl["s"])
         for unit in cfg.data["units"]:
             lt = re.escape(unit["latex"])
@@ -610,7 +652,7 @@ def lint_source(src: str, file: str, st: State) -> list[dict]:
                         f'no space before {unit["latex"]}: "{m.group(0)}"',
                         s.strip(),
                     )
-            else:
+            elif not md:  # the thin space (\,) is LaTeX; Markdown has no such mark
                 for m in re.finditer(rf"(?<![\w.])(\d+(?:\.\d+)?)( +|~|){lt}(?![A-Za-z0-9])", s, A):
                     add(
                         line,
@@ -622,7 +664,7 @@ def lint_source(src: str, file: str, st: State) -> list[dict]:
     _source_checks(src, units, cfg, D, sev, add)
     variant = D("spelling.variant")
     if variant != "none":
-        for h in spelling(src, variant, st):
+        for h in spelling(src, variant, st, lines):
             add(
                 h["line"],
                 "mech.spelling-variant",
@@ -754,10 +796,11 @@ def run(args) -> int:
         print("lint-prose: no .tex files", file=sys.stderr)
         return 2
     st = prepare(cfg)
+    roles = genre_roles(root)
     hits = [
         h
         for f in files
-        for h in lint_source(f.read_text(encoding="utf-8"), f.name, st)
+        for h in lint_source(f.read_text(encoding="utf-8"), f.name, st, roles)
         if RANK[h["severity"]] >= RANK[args.min]
     ]
     note = defaults_note(st.used)
