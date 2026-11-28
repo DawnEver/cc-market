@@ -6,11 +6,8 @@ prose; each list item is its own unit so a bullet and its sub-items never join i
 from __future__ import annotations
 
 import re
-import tomllib
-from pathlib import Path
 
 from academia.documents.tex import _SPLIT, tokens, words
-from academia.knowledge.resolve import knowledge_root
 
 #: role -> section-heading names; the genre loader (academia.knowledge) supplies it.
 RoleMap = dict[str, list[str]]
@@ -20,21 +17,6 @@ _ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 _IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _TABLE = re.compile(r"^\s*\|")
 _FENCE = re.compile(r"^\s*(```|~~~)")
-
-
-def genre_roles(root: Path | None) -> RoleMap:
-    """The ``[roles]`` of the genre a project picks (``genre<TAB><name>`` in .academia/profile.tsv), else {}.
-    Integration point: the genre loader in academia.knowledge owns this lookup; call it here once it lands."""
-    prof = root / ".academia" / "profile.tsv" if root else None
-    if not prof or not prof.is_file():
-        return {}
-    for row in prof.read_text(encoding="utf-8").splitlines():
-        cells = row.split("\t")
-        if len(cells) >= 2 and cells[0].strip() == "genre":
-            toml = knowledge_root() / "genres" / cells[1].strip() / "genre.toml"
-            if toml.is_file():
-                return tomllib.loads(toml.read_text(encoding="utf-8")).get("roles", {})
-    return {}
 
 
 def _norm(title: str) -> str:

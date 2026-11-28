@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 
-from academia.check.markdown import RoleMap, genre_roles, md_lines, md_units
+from academia.check.markdown import RoleMap, md_lines, md_units
 from academia.documents.tex import (
     captions,
     default_tex_files,
@@ -796,7 +796,7 @@ def run(args) -> int:
         print("lint-prose: no .tex files", file=sys.stderr)
         return 2
     st = prepare(cfg)
-    roles = genre_roles(root)
+    roles = cfg.roles
     hits = [
         h
         for f in files
