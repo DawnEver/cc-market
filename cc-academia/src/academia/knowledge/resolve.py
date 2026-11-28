@@ -755,8 +755,9 @@ SCOPE_OBJECTS = {
 #: (a peer reviewer reads all of it through one angle).
 INDEX_SCOPES = list(SCOPE_OBJECTS)
 #: Scopes that take only the items naming them: ``all`` means running text, which a title,
-#: the keywords and a referee report are not.
-_EXPLICIT = ["title", "keywords", "review-comment", *ROLES]
+#: the keywords and a referee report are not. Roles (summary, objectives, plan, ...) are running
+#: text, so common principles reach them through ``all``.
+_EXPLICIT = ["title", "keywords", "review-comment"]
 
 
 def _first_sentence(text: str) -> str:

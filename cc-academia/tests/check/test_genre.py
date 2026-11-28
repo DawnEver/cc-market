@@ -69,11 +69,11 @@ def test_extends_loads_parent_first_and_child_roles_win():
     assert cfg.roles == {"objectives": ["Tutorial Goal"], "bio": ["Biography"]}
 
 
-def test_role_scope_takes_only_items_naming_it():
+def test_role_scope_is_running_text_and_takes_all_items_too():
     cfg = configured({**PROPOSAL, **TUTORIAL}, "tutorial")
     lines = "\n".join(context_index(cfg, "write", "objectives"))
     assert "tutorial.goal" in lines
-    assert "proposal.aims" not in lines  # scope all: not a role item
+    assert "proposal.aims" in lines  # scope all: a role is running text, common principles apply
     assert "tutorial.goal" not in "\n".join(context_index(cfg, "write", "body"))
 
 
