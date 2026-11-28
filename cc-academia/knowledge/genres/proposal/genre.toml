@@ -1,0 +1,7 @@
+# Genre: proposal (base of every proposal genre; holds rules shared by all proposals).
+[roles]
+summary = []
+objectives = []
+plan = []
+bio = []
+impact = []

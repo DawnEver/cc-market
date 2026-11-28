@@ -1,0 +1,9 @@
+# Genre: funding proposal (research grant application).
+extends = "proposal"
+
+[roles]
+summary = ["Summary", "Project Summary"]
+objectives = ["Aims and Objectives", "Objectives"]
+plan = ["Work Plan", "Methodology"]
+bio = ["Track Record", "CV"]
+impact = ["Impact", "Pathways to Impact"]
