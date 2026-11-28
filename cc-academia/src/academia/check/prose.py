@@ -235,6 +235,7 @@ class State:
     keep: set[str] = field(default_factory=set)
     keep_end: list[str] = field(default_factory=list)
     slash_units: set[str] = field(default_factory=set)
+    unit_symbols: set[str] = field(default_factory=set)
 
     def D(self, dim_id: str) -> str:
         return dim(self.cfg, dim_id, self.used)
@@ -270,6 +271,7 @@ def prepare(cfg: Config) -> State:
     st.keep = {v["term"] for v in sp if v["when"] == "keep"}
     st.keep_end = [v["term"] for v in sp if v["when"] == "keep-ending"]
     st.slash_units = {u["unit"] for u in cfg.data["units"] if "/" in u["unit"]}
+    st.unit_symbols = {u["unit"] for u in cfg.data["units"]}
     return st
 
 
@@ -579,6 +581,8 @@ def lint_source(src: str, file: str, st: State, roles: RoleMap | None = None) ->
                     and not t.endswith("ss")
                     and toks[i + 1] in DETERMINERS
                 )
+                if singular and i > 0 and toks[i - 1] == "and":
+                    break
                 if singular:
                     span = " ".join(toks[:i])
                     if (
@@ -600,6 +604,9 @@ def lint_source(src: str, file: str, st: State, roles: RoleMap | None = None) ->
         for m in re.finditer(
             r"(?<![\w/])([A-Za-z][\w-]*(?:/[A-Za-z][\w-]*)+)(?![\w/])", u["text"], A
         ):
+            parts = m.group(1).split("/")
+            if all(x in st.unit_symbols for x in parts):
+                continue
             if m.group(1) not in st.slash_units and not m.group(1).startswith("http"):
                 add(
                     u["line"],

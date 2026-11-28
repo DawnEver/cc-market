@@ -114,3 +114,28 @@ def test_unit_thin_space_not_suggested_on_markdown():
     s = "The pump delivers 75 kW at the rated point of the drive.\n"
     assert not [h for h in md(s) if h["rule"] == "mech.unit-spacing"]
     assert [h for h in lint_source(s, "t.tex", prepare(COMMON)) if h["rule"] == "mech.unit-spacing"]
+
+def rules_of(src, cfg=COMMON, roles=ROLES):
+    return {h["rule"] for h in md(src, cfg, roles)}
+
+
+def test_how_items_allowed_in_plan_but_flagged_elsewhere():
+    rid = "sentence.no-noun-clause-subject"
+    plan = "## Tutorial Outline\n\n- How the tool searches the complete design space for a given slot number.\n"
+    summary = "## Tutorial Abstract\n\nHow the tool searches the design space is set by the slot number.\n"
+    assert rid not in rules_of(plan)
+    assert rid in rules_of(summary)
+
+
+def test_compound_subject_not_when_and_joins_two_verbs():
+    rid = "grammar.compound-subject-agreement"
+    assert rid not in rules_of("## Notes\n\nThe tool calculates and locates the highest voltage in the slots.\n")
+    assert rid not in rules_of("## Notes\n\nHe became a lecturer in 2023 and was promoted to professor in 2025.\n")
+    assert rid in rules_of("## Notes\n\nThe rotor and the stator is cooled by the same oil circuit.\n")
+
+
+def test_slash_of_known_units_is_not_a_list():
+    rid = "mech.no-slash-list"
+    assert rid not in rules_of("## Notes\n\nThe demonstrator reaches a power density above 15 kW/kg at peak load.\n")
+    assert rid in rules_of("## Notes\n\nThe rotor/stator interface carries most of the heat to the housing.\n")
+

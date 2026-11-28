@@ -14,7 +14,7 @@ of paramount importance	forbidden			wording.plain: showy phrase	common	all
 /\bfor the first time\b/i	caution			argument.no-announced-novelty: announced novelty	common	all
 /\bmain contributions?\b/i	caution			argument.no-announced-novelty: announced contribution list	common	all
 /\b(in which|so that)\b/i	caution			sentence.no-nested-clause: nested clause	common	all
-/^(How|What)\b/	caution		sentence-start	sentence.no-noun-clause-subject: noun-clause subject	common	all
+/^(How|What)\b/	caution		sentence-start	sentence.no-noun-clause-subject: noun-clause subject	common	all,!plan
 /^(There|This split|These studies)\b/	caution		sentence-start	wording.no-vague-reference: vague subject	common	all
 /\b(sees?|feeds?|decides?|knows?|wants?)\b/i	caution		subject is a machine, method or quantity	wording.technical-verbs: personified verb	common	all
 /\b(case by case|well documented|has even moved)\b/i	caution			wording.technical-verbs: spoken phrase	common	all
