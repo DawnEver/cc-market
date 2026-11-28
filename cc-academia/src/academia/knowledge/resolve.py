@@ -1,10 +1,10 @@
 """Merge the knowledge sources a project names into one effective configuration.
 
-Sources (common, venue, field, preset, project) are parallel: none overrides another. Each item keeps
+Sources (common, genre, venue, field, preset, project) are parallel: none overrides another. Each item keeps
 its provenance (file:line). An item written in a source that does not own it is a jurisdiction error
 naming where it belongs. Layout and schemas: ``knowledge/README.md``.
 
-CLI: ``academia-write resolve [--project DIR] [--venue V] [--field F] [--preset P] [--json|--md|--criteria]``.
+CLI: ``academia-write resolve [--project DIR] [--genre G] [--venue V] [--field F] [--preset P] [--json|--md|--criteria]``.
 Exit codes: 0 ok, 1 jurisdiction errors, 2 usage error.
 """
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from dataclasses import dataclass
 from dataclasses import field as _field
 from pathlib import Path
@@ -25,11 +26,14 @@ OBJECTS = ["prose", "figure", "table", "data", "equation", "reference", "caption
 AREAS = [*OBJECTS, "policy"]
 #: Where in the manuscript an item applies (the ``scope`` column); ``body`` is every section other than these.
 PARTS = ["title", "abstract", "keywords", "introduction", "body", "conclusion"]
+#: Generic parts a genre maps its section headings to (``[roles]`` in ``genre.toml``).
+ROLES = ["summary", "objectives", "plan", "bio", "impact"]
 #: Every scope token. Besides the parts: ``caption`` and ``prose`` (text outside captions), ``table``, the figure
 #: kinds, and ``review-comment`` (a referee report). ``!<token>`` excludes; tokens are comma-separated.
 SCOPES = [
     "all",
     *PARTS,
+    *ROLES,
     "caption",
     "prose",
     "table",
@@ -38,7 +42,7 @@ SCOPES = [
     "multi-panel",
     "review-comment",
 ]
-KINDS = ["common", "venue", "field", "preset", "project"]
+KINDS = ["common", "genre", "venue", "field", "preset", "project"]
 VOCAB_CLASSES = [
     "forbidden",
     "caution",
@@ -51,7 +55,7 @@ VOCAB_CLASSES = [
 RULE_KINDS = ["must", "principle", "process"]
 #: Who applies a criterion: the author reviewing a draft, a reviewer reading someone else's manuscript, or both.
 APPLIES = ["self", "peer", "both"]
-FOLDER = {"venue": "venues", "field": "fields", "preset": "presets"}
+FOLDER = {"genre": "genres", "venue": "venues", "field": "fields", "preset": "presets"}
 HEADERS = {
     "rules": "id content source kind scope check statement why good bad provenance",
     "dimensions": "id content options unset_default owner why",
@@ -142,6 +146,7 @@ def js_sub(pattern: re.Pattern | str, repl: str, text: str, count: int = 1) -> s
 
 @dataclass
 class Profile:
+    genre: list[str] = _field(default_factory=list)
     venue: list[str] = _field(default_factory=list)
     field: list[str] = _field(default_factory=list)
     preset: list[str] = _field(default_factory=list)
@@ -164,6 +169,8 @@ class Config:
     templates: list[dict]
     data: dict[str, list[dict]]
     errors: list[str]
+    #: Role -> section headings of the project's genre (parent roles, then the genre's own).
+    roles: dict[str, list[str]] = _field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
         def clean(o: Any) -> Any:
@@ -189,6 +196,7 @@ class Config:
                 "templates": self.templates,
                 "data": self.data,
                 "errors": self.errors,
+                "roles": self.roles,
             }
         )
 
@@ -216,12 +224,19 @@ def read_profile(
         ]
     for r in rows:
         kind = r["kind"]
-        if kind in ("venue", "field", "preset"):
+        if kind == "genre" and p.genre and r["id"] not in p.genre:
+            p.errors.append(
+                f'{r["_at"]}: genre "{r["id"]}" given but genre "{p.genre[0]}" is already selected; '
+                "a project has one genre (a genre may extend another in genre.toml)"
+            )
+        elif kind in FOLDER:
             if not (k / FOLDER[kind] / r["id"]).exists():
                 have = ", ".join(_subdirs(k / FOLDER[kind])) or "none"
-                wf = {"field": "field-reading", "preset": "style-profiling"}.get(
-                    kind, "ruling-capture"
-                )
+                wf = {
+                    "genre": "genre-authoring",
+                    "field": "field-reading",
+                    "preset": "style-profiling",
+                }.get(kind, "ruling-capture")
                 p.errors.append(
                     f'{r["_at"]}: no {kind} source "{r["id"]}" in knowledge/{FOLDER[kind]}/ (have: {have}); '
                     f"create it with the {wf} workflow"
@@ -234,7 +249,7 @@ def read_profile(
             )
         else:
             p.errors.append(
-                f'{r["_at"]}: unknown profile kind "{kind}" (venue, field, preset or dimension)'
+                f'{r["_at"]}: unknown profile kind "{kind}" (genre, venue, field, preset or dimension)'
             )
     return p
 
@@ -290,6 +305,13 @@ def resolve(
     profile = read_profile(root, k, extra)
     errors = list(profile.errors)
     sources = [{"kind": "common", "name": "common", "dir": k / "common"}]
+    roles: dict[str, list[str]] = {}
+    for g in profile.genre:
+        chain, errs = genre_chain(k, g)
+        errors.extend(errs)
+        for name, spec in chain:
+            sources.append({"kind": "genre", "name": name, "dir": k / "genres" / name})
+            roles.update(spec.get("roles", {}))
     for kind in ("venue", "field", "preset"):
         sources += [
             {"kind": kind, "name": n, "dir": k / FOLDER[kind] / n} for n in profile.names(kind)
@@ -378,11 +400,12 @@ def resolve(
                         )
                     prev = rules.get(rid)
                     if prev:
-                        tail = (
-                            " (common); sources never override or relax another source: add a dimension or a new rule id instead"
-                            if prev["origin"]["kind"] == "common"
-                            else "; each fact lives in one place"
-                        )
+                        if prev["origin"]["kind"] == "common":
+                            tail = " (common); sources never override or relax another source: add a dimension or a new rule id instead"
+                        elif prev["origin"]["kind"] == "genre" == s["kind"]:
+                            tail = f" (parent genre {prev['origin']['name']}); a child genre adds rules and never redefines its parent's"
+                        else:
+                            tail = "; each fact lives in one place"
                         errors.append(f"{at}: rule {rid} is already defined at {prev['_at']}{tail}")
                         continue
                     scope_ok(r, f"rule {rid}")
@@ -594,8 +617,65 @@ def resolve(
     if root:
         sources.append({"kind": "project", "name": "project", "dir": root.joinpath(*PROJECT_DIR)})
     return Config(
-        root, profile, sources, rules, criteria, dimensions, vocabulary, templates, data, errors
+        root,
+        profile,
+        sources,
+        rules,
+        criteria,
+        dimensions,
+        vocabulary,
+        templates,
+        data,
+        errors,
+        roles,
     )
+
+
+def genre_chain(k: Path, genre: str) -> tuple[list[tuple[str, dict]], list[str]]:
+    """``[(parent, spec), (genre, spec)]`` from ``genre.toml``: one ``extends`` level, known roles only."""
+    errors: list[str] = []
+
+    def load(name: str) -> dict:
+        f = k / "genres" / name / "genre.toml"
+        at = f"knowledge/genres/{name}/genre.toml"
+        if not f.exists():
+            return {"_at": at}
+        try:
+            spec = tomllib.loads(f.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as e:
+            errors.append(f"{at}: not valid TOML: {e}")
+            return {"_at": at}
+        roles = spec.get("roles", {})
+        for role, heads in roles.items():
+            if role not in ROLES:
+                errors.append(
+                    f'{at}: role "{role}" is not a role ({", ".join(ROLES)}); map the heading to one of them'
+                )
+            if not (isinstance(heads, list) and all(isinstance(h, str) for h in heads)):
+                errors.append(
+                    f'{at}: role "{role}" must list section headings, e.g. ["Objectives"]'
+                )
+        spec["roles"] = {r: h for r, h in roles.items() if r in ROLES and isinstance(h, list)}
+        spec["_at"] = at
+        return spec
+
+    spec = load(genre)
+    parent = spec.get("extends")
+    if not parent:
+        return [(genre, spec)], errors
+    if not (k / "genres" / parent).is_dir():
+        have = ", ".join(_subdirs(k / "genres")) or "none"
+        errors.append(
+            f'{spec["_at"]}: parent genre "{parent}" not in knowledge/genres/ (have: {have})'
+        )
+        return [(genre, spec)], errors
+    pspec = load(parent)
+    if pspec.get("extends"):
+        errors.append(
+            f'{pspec["_at"]}: genre {parent} extends "{pspec["extends"]}" but is the parent of {genre}; '
+            "extends is one level only: fold the grandparent into it or extend it directly"
+        )
+    return [(parent, pspec), (genre, spec)], errors
 
 
 def dim(cfg: Config, dim_id: str, used: set[str] | None = None) -> str:
@@ -662,7 +742,7 @@ def _scoped(item: dict, scope: str | None) -> bool:
 #: Objects whose items an agent needs while working on each scope of the context index.
 _TEXT = ["prose", "data", "equation", "reference"]
 SCOPE_OBJECTS = {
-    **{p: _TEXT for p in PARTS},
+    **{p: _TEXT for p in [*PARTS, *ROLES]},
     "caption": ["caption", "data"],
     "table": ["table", "data"],
     "data-plot": ["figure", "caption", "data"],
@@ -676,7 +756,7 @@ SCOPE_OBJECTS = {
 INDEX_SCOPES = list(SCOPE_OBJECTS)
 #: Scopes that take only the items naming them: ``all`` means running text, which a title,
 #: the keywords and a referee report are not.
-_EXPLICIT = ["title", "keywords", "review-comment"]
+_EXPLICIT = ["title", "keywords", "review-comment", *ROLES]
 
 
 def _first_sentence(text: str) -> str:
@@ -835,7 +915,7 @@ def run(args) -> int:
     """``academia-write resolve``."""
     import sys
 
-    extra = {k: getattr(args, k) or [] for k in ("venue", "field", "preset")}
+    extra = {k: getattr(args, k) or [] for k in ("genre", "venue", "field", "preset")}
     if args.project:
         root = Path(args.project).resolve()
         if not root.joinpath(*PROJECT_DIR, "profile.tsv").exists():

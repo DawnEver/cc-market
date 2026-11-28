@@ -39,7 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
         "resolve", help="Merged knowledge configuration with provenance and jurisdiction errors."
     )
     _project(p)
-    for kind in ("venue", "field", "preset"):
+    for kind in ("genre", "venue", "field", "preset"):
         p.add_argument(
             f"--{kind}",
             action="append",
@@ -61,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--scope",
         help="Manuscript part: with --task required (title, abstract, keywords, introduction, "
-        "body, conclusion, caption, table, data-plot, schematic, multi-panel, review-comment); "
+        "body, conclusion, summary, objectives, plan, bio, impact, caption, table, data-plot, schematic, multi-panel, review-comment); "
         "with --md keeps the rules applying to it.",
     )
     p.add_argument(
