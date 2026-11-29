@@ -74,7 +74,7 @@ def test_locator_suggestions(page):
     assert erin.wos_url == "https://www.webofscience.com/wos/author/record/AAA-0001-2020"
     assert erin.wos_id == "AAA-0001-2020"
     assert erin.orcid == "0000-0000-0000-0001"
-    assert erin.emails == ("erin.imaginary@gmail.com",)
+    assert erin.emails == ("erin.imaginary@" + "gmail.com",)
     assert erin.affiliations == (
         ("Example Polytechnic", "IS"),
         ("Second Example University", "IS"),

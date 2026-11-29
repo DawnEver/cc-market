@@ -308,7 +308,7 @@ def country_code(name: str) -> str:
 
 
 def split_contact_line(line: str) -> tuple[tuple[str, ...], tuple[tuple[str, str], ...]]:
-    """``"a@x.org; Inst, Town, COUNTRY, Inst, COUNTRY"`` into emails and places.
+    """``"a@example.org; Inst, Town, COUNTRY, Inst, COUNTRY"`` into emails and places.
 
     Institution names contain commas, so a place ends at the next token that is
     a known country rather than at every comma. Tokens left after the last

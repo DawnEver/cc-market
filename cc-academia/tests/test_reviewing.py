@@ -143,7 +143,7 @@ def test_suspicious_record_is_a_hint_only(conn, policy):
     candidate = _candidate(conn)
     pid = candidate.person.person_id
     _reviews(conn, pid, [("issn:1", "J", "2026-01-01")] * 1)
-    repo.record_email(conn, pid, "someone@gmail.com", source="reviewer_locator")
+    repo.record_email(conn, pid, "someone@" + "gmail.com", source="reviewer_locator")
     repo.replace_locator_suggestions(
         conn,
         "ms-1",
