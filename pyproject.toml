@@ -9,6 +9,9 @@ dependencies = []
 [tool.uv]
 package = false
 
+[tool.ruff]
+target-version = "py314"
+
 [dependency-groups]
 # The family development system (part producer, hooks, forge door), and ai-lab -- the review and call engine
 # fabric and sharp-review drive, which a machine gets from `fabric setup`; the suite runs against the locked one.
@@ -83,30 +86,30 @@ setup = [
     { uses = "actions/checkout@v4", with = { ref = "${{ env.HEAD_SHA }}", fetch-depth = 0 } },
     { uses = "actions/setup-node@v4", with = { node-version = 22 } },
     { name = "Install uv", uses = "astral-sh/setup-uv@v5", with = { enable-cache = true } },
-    { name = "Sync the environment", run = "uv sync --frozen --all-groups" },
+    { name = "Install the macOS interpreter and its Tk", if = "${{ runner.os == 'macOS' }}", run = "@macos-python@" },
+    { name = "Sync the environment", run = "uv sync --frozen @python@ --all-groups" },
     # What `fabric setup` does on a machine: pin the ai-lab interpreter in the provider cache the plugins read.
     { name = "Record the provider cache", shell = "bash", run = 'mkdir -p ~/.claude && uv run --no-sync python -m ai_lab.providers --json > ~/.claude/provider-cache.json' },
 ]
-
-# The bundle prepare the judge reads, on THIS forge (the base places it on Gitea unless a repo names GitHub).
-[tool.dev_lab.ci."review-prepare.yml"]
-forge = "github"
 
 # cc-academia's Python suite in its own uv environment, and the secret scan over a public tree whose fixtures are
 # captured from live APIs. Not a merge gate: the forge's merge decision reads the parts (tests/base).
 [tool.dev_lab.ci."cc-academia-ci.yml"]
 name = "cc-academia"
 on = { push = { branches = ["main"] }, pull_request = {} }
+jobs.test.role = "tests"
 jobs.test.runs-on = "ubuntu-latest"
 # The plugin is one directory of a multi-plugin repository: every uv step runs inside it.
 jobs.test.defaults.run.working-directory = "cc-academia"
 jobs.test.steps = [
     { uses = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262", with = { fetch-depth = 0 } },
     { name = "Install uv", uses = "astral-sh/setup-uv@v5", with = { enable-cache = true } },
-    { name = "Sync", run = "uv sync --all-extras --no-install-package paper-pdf-ingest" },
+    { name = "Install the macOS interpreter and its Tk", if = "${{ runner.os == 'macOS' }}", run = "@macos-python@" },
+    { name = "Sync", run = "uv sync @python@ --extra ai --extra acquire --extra browser --extra pdf --extra plot --extra zotero --extra embed --no-install-package paper-pdf-ingest" },
     { name = "Lint", run = "uv run ruff check ." },
     { name = "Test", run = "uv run python -m pytest -q" },
 ]
+jobs.secrets.role = "tests"
 jobs.secrets.runs-on = "ubuntu-latest"
 jobs.secrets.steps = [
     { uses = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262", with = { fetch-depth = 0 } },
