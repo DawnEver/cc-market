@@ -634,4 +634,3 @@ def test_empty_announcement_warns_content_sentences_do_not():
     assert not has("The tool is then introduced to handle connection constraints.\n", rid)
     assert not has("Insulation is verified by surge and hipot tests.\n", rid)
     assert not has("The state of the art now includes aluminium windings.\n", rid)
-

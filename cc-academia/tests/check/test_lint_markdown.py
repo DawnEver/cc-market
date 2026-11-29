@@ -138,4 +138,3 @@ def test_slash_of_known_units_is_not_a_list():
     rid = "mech.no-slash-list"
     assert rid not in rules_of("## Notes\n\nThe demonstrator reaches a power density above 15 kW/kg at peak load.\n")
     assert rid in rules_of("## Notes\n\nThe rotor/stator interface carries most of the heat to the housing.\n")
-
