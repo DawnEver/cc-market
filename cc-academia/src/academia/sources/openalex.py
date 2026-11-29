@@ -14,9 +14,9 @@ Abstracts arrive as an inverted index and are reconstructed on the way in.
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
+from academia.core import environment
 from academia.core.http import build_url, get_json
 from academia.core.models import Author, Paper, Person, position_label
 from academia.core.paths import contact_email
@@ -174,7 +174,7 @@ def journal_name(issn: str, *, timeout: int = 30) -> str:
 
 
 def api_key() -> str:
-    return os.environ.get("OPENALEX_API_KEY", "").strip()
+    return environment.text("OPENALEX_API_KEY")
 
 
 def _identified(params: dict[str, Any]) -> dict[str, Any]:

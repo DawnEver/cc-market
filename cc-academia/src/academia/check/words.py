@@ -14,11 +14,12 @@ Exit codes: 0 ok, 1 texcount missing or failed, 2 usage or discovery error.
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+from academia.core import environment
 
 # texcount 3.x subcount line: "  7+1+0 (1/0/0/0) Section: Abstract", and the trailing per-file summary
 # (chapter-style documents): "  197+1+0 (1/0/0/0) Included file: ./Sections/1-abstract.tex".
@@ -129,7 +130,7 @@ def target_line(total: int, target: float) -> str:
 
 def run(args) -> int:
     """``academia-write word-count``."""
-    command = args.texcount or os.environ.get("TEXCOUNT") or "texcount"
+    command = args.texcount or environment.text("TEXCOUNT") or "texcount"
     try:
         found = find_main_tex(args.root)
     except (ValueError, OSError) as e:

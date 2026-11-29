@@ -214,16 +214,16 @@ def _request(
 
 
 def load_dotenv(path: Path | None = None) -> None:
-    """Populate os.environ from the project .env (like the MCP launcher).
+    """Fold the project .env into the environment (like the MCP launcher).
 
-    The parsing lives in :func:`academia.core.paths.load_env_file` so this
+    The parsing lives in :func:`academia.core.environment.load_file` so this
     module and the CLI cannot disagree about what a ``.env`` means. The default
     path is kept for callers that predate it; the CLI reads the wider set from
     :func:`academia.core.paths.env_file_candidates`.
     """
-    from academia.core.paths import load_env_file
+    from academia.core.environment import load_file
 
-    load_env_file(path or Path(__file__).resolve().parent.parent.parent / ".env")
+    load_file(path or Path(__file__).resolve().parent.parent.parent / ".env")
 
 
 def _library_base(library_id: str, library_type: str) -> str:

@@ -13,12 +13,11 @@ from __future__ import annotations
 import argparse
 import contextlib
 import math
-import os
 import shutil
 from datetime import datetime
 from pathlib import Path
 
-from academia.core import log, paths
+from academia.core import environment, log, paths
 from academia.core.errors import EXIT_OK, UsageError
 from academia.core.models import stable_id
 from academia.core.text import title_hash
@@ -1226,7 +1225,7 @@ def run_facts(args: argparse.Namespace) -> int:
         "exported": exported,
         "imported": imported,
         "skipped": skipped,
-        "shared_location": bool(os.environ.get(paths.ENV_FACTS_DIR)),
+        "shared_location": bool(environment.text(paths.ENV_FACTS_DIR)),
     }
     if args.json:
         log.emit(payload)
