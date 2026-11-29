@@ -11,7 +11,7 @@ import sys
 import types
 from pathlib import Path
 
-from academia.ingest import pdf as pdf_mod
+from academia.documents import pdf as pdf_mod
 
 
 def test_decompose_converts_in_a_space_free_dir(tmp_path, monkeypatch):
