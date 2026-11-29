@@ -12,9 +12,10 @@ configuration and data locations remain explicit environment overrides.
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
+
+from academia.core import environment
 
 ENV_CONFIG_DIR = "ACADEMIA_CONFIG_DIR"
 ENV_LENS_DIR = "ACADEMIA_LENS_DIR"
@@ -31,11 +32,6 @@ ENV_FACTS_SYNC = "ACADEMIA_FACTS_SYNC"
 #: directory. Never chosen for the operator: see facts_sync_enabled.
 FACTS_DIRNAME = "cc-academia-facts"
 ENV_CONTACT = "ACADEMIA_CONTACT"
-
-
-def _env_path(name: str) -> Path | None:
-    raw = os.environ.get(name, "").strip()
-    return Path(raw).expanduser() if raw else None
 
 
 def plugin_root() -> Path:
@@ -58,7 +54,7 @@ def _override(*parts: str) -> Path | None:
     The override directory holds only the files the user actually customised;
     anything absent falls back to the knowledge base. Layering, not a fork.
     """
-    base = _env_path(ENV_CONFIG_DIR)
+    base = environment.path(ENV_CONFIG_DIR)
     if base is not None and base.joinpath(*parts).exists():
         return base.joinpath(*parts)
     return None
@@ -91,7 +87,7 @@ def policy_venues() -> list[str]:
 
 def lens_dir() -> Path:
     """Where lenses are looked up first: the override directory, else the fields of the knowledge base."""
-    return _env_path(ENV_LENS_DIR) or (knowledge_dir() / "fields")
+    return environment.path(ENV_LENS_DIR) or (knowledge_dir() / "fields")
 
 
 def _lens_key(name: str) -> str:
@@ -101,7 +97,7 @@ def _lens_key(name: str) -> str:
 def lens_file(lens_id: str) -> Path | None:
     """Locate a domain lens by id: ``<override>/<id>.toml`` first, then the field whose
     ``knowledge/fields/<field>/lens.toml`` declares that ``lens_id`` (``_`` and ``-`` alike)."""
-    override = _env_path(ENV_LENS_DIR)
+    override = environment.path(ENV_LENS_DIR)
     if override is not None:
         candidate = override / f"{lens_id}.toml"
         if candidate.exists():
@@ -172,7 +168,7 @@ def data_root() -> Path:
     Explicit setting first, then discovery from the working directory, then a
     home-directory default for a fresh install with no research tree yet.
     """
-    explicit = _env_path(ENV_DATA_ROOT)
+    explicit = environment.path(ENV_DATA_ROOT)
     if explicit is not None:
         return explicit
     discovered = find_data_root()
@@ -213,11 +209,11 @@ def local_state_dir() -> Path:
     under ``Documents`` cannot promise.
     """
     if sys.platform == "win32":
-        base = os.environ.get("LOCALAPPDATA", "").strip()
+        base = environment.text("LOCALAPPDATA")
         return (Path(base) if base else Path.home() / "AppData" / "Local") / APP_DIRNAME
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / APP_DIRNAME
-    base = os.environ.get("XDG_DATA_HOME", "").strip()
+    base = environment.text("XDG_DATA_HOME")
     return (Path(base) if base else Path.home() / ".local" / "share") / APP_DIRNAME
 
 
@@ -232,7 +228,7 @@ def database_path() -> Path:
     ``ACADEMIA_DB`` moves it anywhere, which is how an existing store is kept
     where it already is.
     """
-    explicit = _env_path(ENV_DB)
+    explicit = environment.path(ENV_DB)
     if explicit is not None:
         return explicit
     return local_state_dir() / "academia.db"
@@ -256,7 +252,7 @@ def facts_dir() -> Path:
     directory layout is written down anywhere. With export off they stay in the
     home directory and do not travel.
     """
-    explicit = _env_path(ENV_FACTS_DIR)
+    explicit = environment.path(ENV_FACTS_DIR)
     if explicit is not None:
         return explicit
     if facts_sync_enabled():
@@ -279,7 +275,7 @@ def export_facts_dir() -> Path | None:
 
     So: an explicit folder, or one beside the research data, or nothing.
     """
-    if (explicit := _env_path(ENV_FACTS_DIR)) is not None:
+    if (explicit := environment.path(ENV_FACTS_DIR)) is not None:
         return explicit
     if not facts_sync_enabled():
         return None
@@ -292,7 +288,7 @@ def device_id() -> str:
     import platform
     import re
 
-    raw = os.environ.get(ENV_DEVICE, "").strip() or platform.node() or "unknown-device"
+    raw = environment.text(ENV_DEVICE) or platform.node() or "unknown-device"
     slug = re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")
     return slug or "unknown-device"
 
@@ -305,31 +301,12 @@ def facts_sync_enabled() -> bool:
     default that does it silently is the wrong one however convenient. Set
     ``ACADEMIA_FACTS_SYNC=1``, and ``ACADEMIA_FACTS_DIR`` to say where.
     """
-    return os.environ.get(ENV_FACTS_SYNC, "").strip().lower() in {"1", "true", "on", "yes"}
+    return environment.flag(ENV_FACTS_SYNC)
 
 
 def contact_email() -> str:
     """Contact address for API polite pools (OpenAlex, Crossref, ORCID)."""
-    return os.environ.get(ENV_CONTACT, "").strip()
-
-
-def load_env_file(path: Path) -> bool:
-    """Populate ``os.environ`` from a ``.env`` file; report whether it existed.
-
-    ``setdefault``, so anything already exported in the shell wins. A file is a
-    fallback for the machine's defaults, never an override of the person running
-    the command — and it means loading a file can never surprise a caller who
-    set the variable deliberately.
-    """
-    if not path.is_file():
-        return False
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
-    return True
+    return environment.text(ENV_CONTACT)
 
 
 def env_file_candidates() -> list[Path]:
@@ -341,11 +318,11 @@ def env_file_candidates() -> list[Path]:
     ignored is worse than one that is missing: the operator believes the key is
     configured and only finds out otherwise when the API refuses the request.
 
-    Order matters: :func:`load_env_file` never overwrites, so the first file to
+    Order matters: :func:`academia.core.environment.load_file` never overwrites, so the first file to
     name a variable wins.
     """
     candidates: list[Path] = [data_root() / workflow / ".env" for workflow in WORKFLOWS]
-    override = _env_path(ENV_CONFIG_DIR)
+    override = environment.path(ENV_CONFIG_DIR)
     if override is not None:
         candidates.append(override / ".env")
     candidates.append(plugin_root() / ".env")

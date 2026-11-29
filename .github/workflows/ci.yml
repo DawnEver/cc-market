@@ -96,8 +96,13 @@
           }
         },
         {
+          "name": "Install the macOS interpreter and its Tk",
+          "if": "${{ runner.os == 'macOS' }}",
+          "run": "HOMEBREW_NO_AUTO_UPDATE=1 brew install python@3.14 python-tk@3.14"
+        },
+        {
           "name": "Sync the environment",
-          "run": "uv sync --frozen --all-groups"
+          "run": "uv sync --frozen ${{ runner.os == 'macOS' && '--python \"$(brew --prefix python@3.14)/bin/python3.14\" --no-managed-python' || '--python 3.14 --managed-python' }} --all-groups"
         },
         {
           "name": "Record the provider cache",
@@ -152,8 +157,13 @@
           }
         },
         {
+          "name": "Install the macOS interpreter and its Tk",
+          "if": "${{ runner.os == 'macOS' }}",
+          "run": "HOMEBREW_NO_AUTO_UPDATE=1 brew install python@3.14 python-tk@3.14"
+        },
+        {
           "name": "Sync the environment",
-          "run": "uv sync --frozen --all-groups"
+          "run": "uv sync --frozen ${{ runner.os == 'macOS' && '--python \"$(brew --prefix python@3.14)/bin/python3.14\" --no-managed-python' || '--python 3.14 --managed-python' }} --all-groups"
         },
         {
           "name": "Record the provider cache",
@@ -212,8 +222,13 @@
           }
         },
         {
+          "name": "Install the macOS interpreter and its Tk",
+          "if": "${{ runner.os == 'macOS' }}",
+          "run": "HOMEBREW_NO_AUTO_UPDATE=1 brew install python@3.14 python-tk@3.14"
+        },
+        {
           "name": "Sync the environment",
-          "run": "uv sync --frozen --all-groups"
+          "run": "uv sync --frozen ${{ runner.os == 'macOS' && '--python \"$(brew --prefix python@3.14)/bin/python3.14\" --no-managed-python' || '--python 3.14 --managed-python' }} --all-groups"
         },
         {
           "name": "Record the provider cache",
@@ -223,7 +238,7 @@
         {
           "name": "Sync the part's extras",
           "shell": "bash",
-          "run": "uv sync --frozen $(uv run --no-sync python -m dev_lab.dev.depneeds flags --part \"${{ matrix.part }}\")"
+          "run": "uv sync --frozen ${{ runner.os == 'macOS' && '--python \"$(brew --prefix python@3.14)/bin/python3.14\" --no-managed-python' || '--python 3.14 --managed-python' }} $(uv run --no-sync python -m dev_lab.dev.depneeds flags --part \"${{ matrix.part }}\")"
         },
         {
           "name": "Produce and post the part",
@@ -281,8 +296,13 @@
           }
         },
         {
+          "name": "Install the macOS interpreter and its Tk",
+          "if": "${{ runner.os == 'macOS' }}",
+          "run": "HOMEBREW_NO_AUTO_UPDATE=1 brew install python@3.14 python-tk@3.14"
+        },
+        {
           "name": "Sync the environment",
-          "run": "uv sync --frozen --all-groups"
+          "run": "uv sync --frozen ${{ runner.os == 'macOS' && '--python \"$(brew --prefix python@3.14)/bin/python3.14\" --no-managed-python' || '--python 3.14 --managed-python' }} --all-groups"
         },
         {
           "name": "Record the provider cache",
@@ -328,8 +348,13 @@
           }
         },
         {
+          "name": "Install the macOS interpreter and its Tk",
+          "if": "${{ runner.os == 'macOS' }}",
+          "run": "HOMEBREW_NO_AUTO_UPDATE=1 brew install python@3.14 python-tk@3.14"
+        },
+        {
           "name": "Sync the environment",
-          "run": "uv sync --frozen --all-groups"
+          "run": "uv sync --frozen ${{ runner.os == 'macOS' && '--python \"$(brew --prefix python@3.14)/bin/python3.14\" --no-managed-python' || '--python 3.14 --managed-python' }} --all-groups"
         },
         {
           "name": "Record the provider cache",
@@ -375,8 +400,13 @@
           }
         },
         {
+          "name": "Install the macOS interpreter and its Tk",
+          "if": "${{ runner.os == 'macOS' }}",
+          "run": "HOMEBREW_NO_AUTO_UPDATE=1 brew install python@3.14 python-tk@3.14"
+        },
+        {
           "name": "Sync the environment",
-          "run": "uv sync --frozen --all-groups"
+          "run": "uv sync --frozen ${{ runner.os == 'macOS' && '--python \"$(brew --prefix python@3.14)/bin/python3.14\" --no-managed-python' || '--python 3.14 --managed-python' }} --all-groups"
         },
         {
           "name": "Record the provider cache",
@@ -431,8 +461,13 @@
           }
         },
         {
+          "name": "Install the macOS interpreter and its Tk",
+          "if": "${{ runner.os == 'macOS' }}",
+          "run": "HOMEBREW_NO_AUTO_UPDATE=1 brew install python@3.14 python-tk@3.14"
+        },
+        {
           "name": "Sync the environment",
-          "run": "uv sync --frozen --all-groups"
+          "run": "uv sync --frozen ${{ runner.os == 'macOS' && '--python \"$(brew --prefix python@3.14)/bin/python3.14\" --no-managed-python' || '--python 3.14 --managed-python' }} --all-groups"
         },
         {
           "name": "Record the provider cache",
@@ -492,8 +527,13 @@
           }
         },
         {
+          "name": "Install the macOS interpreter and its Tk",
+          "if": "${{ runner.os == 'macOS' }}",
+          "run": "HOMEBREW_NO_AUTO_UPDATE=1 brew install python@3.14 python-tk@3.14"
+        },
+        {
           "name": "Sync the environment",
-          "run": "uv sync --frozen --all-groups"
+          "run": "uv sync --frozen ${{ runner.os == 'macOS' && '--python \"$(brew --prefix python@3.14)/bin/python3.14\" --no-managed-python' || '--python 3.14 --managed-python' }} --all-groups"
         },
         {
           "name": "Record the provider cache",

@@ -54,8 +54,13 @@
           }
         },
         {
+          "name": "Install the macOS interpreter and its Tk",
+          "if": "${{ runner.os == 'macOS' }}",
+          "run": "HOMEBREW_NO_AUTO_UPDATE=1 brew install python@3.14 python-tk@3.14"
+        },
+        {
           "name": "Sync the environment",
-          "run": "uv sync --frozen --all-groups"
+          "run": "uv sync --frozen ${{ runner.os == 'macOS' && '--python \"$(brew --prefix python@3.14)/bin/python3.14\" --no-managed-python' || '--python 3.14 --managed-python' }} --all-groups"
         },
         {
           "name": "Record the provider cache",

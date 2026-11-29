@@ -38,11 +38,11 @@ one into an accepted identity — refusing when two are supported equally.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from academia.core import environment
 from academia.core.http import build_url, get_json
 from academia.core.models import Author, Paper, Person, position_label
 from academia.core.text import (
@@ -74,7 +74,7 @@ _FIELD_PREFIXES = ("TITLE", "ABS", "KEY", "AUTH", "AU-ID", "SRCTYPE", "DOCTYPE",
 
 
 def api_key() -> str:
-    return os.environ.get("SCOPUS_API_KEY", "").strip()
+    return environment.text("SCOPUS_API_KEY")
 
 
 def inst_token() -> str:
@@ -83,7 +83,7 @@ def inst_token() -> str:
     Most university keys do not need one. An empty header is not the same as an
     absent header to this API, so it is omitted rather than blanked.
     """
-    return os.environ.get("SCOPUS_INST_TOKEN", "").strip()
+    return environment.text("SCOPUS_INST_TOKEN")
 
 
 def _headers() -> dict[str, str]:
