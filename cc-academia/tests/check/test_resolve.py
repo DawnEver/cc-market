@@ -501,7 +501,9 @@ def test_group_4_and_5_process_rules_live_in_skills_and_merges_are_complete(proj
     ]:
         assert rid in cfg.rules, rid
     assert cfg.dimensions["figure.characteristic-marks"]["value"] == "top-axis"
-    assert cfg.dimensions["process.author-led-parts"]["owner"] == "project"
+    led = cfg.dimensions["process.author-led-parts"]
+    assert led["owner"] == "project"  # a paper may override the common default
+    assert (led["value"], led["defaultUsed"]) == ("abstract,introduction,conclusion,outline", True)
     assert "conclusion.self-tense" not in cfg.dimensions
     skill = (knowledge_root().parent / "skills" / "write" / "SKILL.md").read_text(encoding="utf-8")
     assert "## Hard constraints" in skill and "process.author-led-parts" in skill

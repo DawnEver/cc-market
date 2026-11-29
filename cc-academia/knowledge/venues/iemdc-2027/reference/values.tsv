@@ -1,2 +1,3 @@
 id	value	evidence
 reference.inside-page-limit	yes	The official IEMDC template sample fits its references within the 5 pages (user ruling 2026-11-12, digest length)
+reference.cite-software	omit	user ruling 2026-11-17 (tools are cited in the full paper, not in the 5-page digest); promoted from IEMDC project 2026-11-29 (user approval)

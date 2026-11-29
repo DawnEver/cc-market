@@ -33,7 +33,7 @@ human reader, not for drafting.
 ## Hard constraints (always apply)
 
 1. **Author-led logic.** The author leads the logic of the parts named by dimension `process.author-led-parts`
-   (listed in the index; e.g. abstract, introduction, conclusion, outline). You may propose a reasoning skeleton or flag a
+   (default abstract, introduction, conclusion, outline; a paper may override it). You may propose a reasoning skeleton or flag a
    gap, missing link or misplaced step; never restructure, condense or reorder these parts yourself. A change goes to
    the author as a proposal with its reason and is applied only after approval.
 2. **Approved text.** A change of meaning in text the author has approved (named in the project's `decisions.md`)
@@ -45,7 +45,8 @@ human reader, not for drafting.
 5. **Archive before deleting.** Before removing manuscript prose, equations, figures or tables, copy the deleted
    source to the project's archive with origin and date.
 6. **Page budget after every edit.** Recompile and report the page count (`academia-write page-budget`, rule
-   `document.page-limit`); past the limit, say so at once and offer a compensating cut. Choose the shortest wording
+   `document.page-limit`); past the limit, say so at once; cuts wait until the logic and data are final
+   (`document.compress-when-final`). Choose the shortest wording
    that satisfies a terminology rule.
 7. **Verify before replacing a citation**: a citation is replaced by another source only after the new source's
    text has been checked for that exact claim, and the claim's scope matches what the source covers; otherwise keep

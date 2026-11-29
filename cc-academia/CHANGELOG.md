@@ -6,6 +6,23 @@ build if they drift.
 
 ## [Unreleased]
 
+### Changed (2.1.0): general rules promoted from one paper's project layer (user approval 2026-11-29)
+
+- `process.author-led-parts` defaults to `abstract,introduction,conclusion,outline` for every paper; the owner stays
+  `project`, so a paper overrides the default with a profile row and needs none otherwise.
+- New rules: `figure.placeholder-until-final` (reviewer), `document.compress-when-final` (lint `page-limit`: a
+  moderate overrun is accepted while drafting) and `document.compile-read-pages` (new lint `pdf-fresh`:
+  `academia-write page-budget` exits 1 when a `.tex`, `.bib`, `.sty` or `.cls` beside the PDF is newer than it).
+- `terms.established-precise` adds the acronym rule (defined once in the abstract and once in the introduction);
+  `figure.layout-frozen` names the one-line label after the panel letter as the way to fit a changed label.
+- `reference.specialty-concept-cited` also cites software tools at
+  first mention; new venue dimension `reference.cite-software` (`first-mention`, `omit`), set to `omit` by
+  `iemdc-2027`.
+- Field vocabulary: electrical-machine-design adds DC/AC copper loss and a `peak torque` caution for continuous
+  ratings; power-electronics-drives gains `prose/vocabulary/terms.tsv` (harmonic for ripple, subspace for VSD
+  planes, no alpha-beta/xy loss or xy current, carrier-group and phase-angle phrases).
+- Provenance: each promoted item cites its user ruling and "promoted from IEMDC project 2026-11-29 (user approval)".
+
 ### Changed (2.0.0, breaking): knowledge refactor, user review 2026-11-23
 
 - Rules 144 -> 96 across all sources (46 checked by lint), 99 criteria. Every removed or renamed id is mapped in

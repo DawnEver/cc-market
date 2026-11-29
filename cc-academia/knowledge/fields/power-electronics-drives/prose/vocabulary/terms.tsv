@@ -1,0 +1,9 @@
+term	class	replace	when	why	source	scope
+/\bripples?\b/i	caution	harmonic	a PWM-induced or harmonic quantity is meant	terms.established-precise: "ripple" is ambiguous; write harmonic current, harmonic flux linkage or PWM-induced harmonics (user ruling 2026-11-22; promoted from IEMDC project 2026-11-29 (user approval))	field	all
+/\b(alpha[- ]?beta|xy) planes?\b/i	caution	subspace	vector space decomposition (VSD)	terms.established-precise: VSD maps harmonic components to the alpha-beta and xy subspaces (user ruling 2026-11-17; promoted from IEMDC project 2026-11-29 (user approval))	field	all
+/\b(alpha[- ]?beta|xy) loss(es)?\b/i	forbidden	loss of the harmonic components mapped to the alpha-beta or xy subspace		terms.established-precise: alpha-beta and xy are subspaces, not peers of a loss (user ruling 2026-11-17; promoted from IEMDC project 2026-11-29 (user approval))	field	all
+/\bxy currents?\b/i	forbidden	harmonic current mapped to the xy subspace		terms.established-precise: no "xy current"; name the harmonic current and its subspace (user ruling 2026-11-17; promoted from IEMDC project 2026-11-29 (user approval))	field	all
+current phase advance angle	phrase		established term	user ruling 2026-11-17; promoted from IEMDC project 2026-11-29 (user approval)	field	all
+first carrier group	phrase		established term	user ruling 2026-11-08; promoted from IEMDC project 2026-11-29 (user approval)	field	all
+second carrier group	phrase		established term	user ruling 2026-11-08; promoted from IEMDC project 2026-11-29 (user approval)	field	all
+carrier wave phase shift	phrase		established term	user ruling 2026-11-22; promoted from IEMDC project 2026-11-29 (user approval)	field	all
