@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import os
 import sys
 
 from academia import __version__
-from academia.core import log, paths
+from academia.core import environment, log, paths
 from academia.core.errors import EXIT_OK
 
 OPTIONAL_MODULES = {
@@ -38,7 +37,7 @@ def collect() -> dict:
         "plugin_root": str(paths.plugin_root()),
         "policy": str(paths.policy_file()),
         "knowledge": str(paths.knowledge_dir()),
-        "config_dir_override": os.environ.get(paths.ENV_CONFIG_DIR) or None,
+        "config_dir_override": environment.text(paths.ENV_CONFIG_DIR) or None,
         "lens_dir": str(paths.lens_dir()),
         "data_root": str(paths.data_root()),
         "database": {"path": str(db), "exists": db.exists()},
@@ -46,14 +45,14 @@ def collect() -> dict:
             "path": str(export) if export else None,
             "resting_path": str(paths.facts_dir()),
             "device": paths.device_id(),
-            "shared_location": bool(os.environ.get(paths.ENV_FACTS_DIR)),
+            "shared_location": bool(environment.text(paths.ENV_FACTS_DIR)),
             "enabled": paths.facts_sync_enabled(),
         },
         "contact_email": paths.contact_email() or None,
         "extras": {name: _installed(mod) for name, mod in OPTIONAL_MODULES.items()},
-        "s2_api_key": bool(os.environ.get("S2_API_KEY")),
-        "openalex_api_key": bool(os.environ.get("OPENALEX_API_KEY")),
-        "scopus_api_key": bool(os.environ.get("SCOPUS_API_KEY")),
+        "s2_api_key": bool(environment.text("S2_API_KEY")),
+        "openalex_api_key": bool(environment.text("OPENALEX_API_KEY")),
+        "scopus_api_key": bool(environment.text("SCOPUS_API_KEY")),
     }
 
 

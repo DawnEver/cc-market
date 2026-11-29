@@ -16,7 +16,7 @@ On-demand detail behind SKILL.md. The METHOD itself is ai-lab's data, in the dir
 ## Configuration file (`.claude/sharp-review.json`)
 
 Static, per-project config lives in a **tracked, committed** `.claude/sharp-review.json` so it
-travels with the repo. Do NOT put it in `.claude/.rem-state.json` (gitignored runtime state).
+travels with the repo. It is the only file the plugin reads for config.
 Every key is optional:
 
 ```json
@@ -50,7 +50,7 @@ A profile's `context` decides its prompt: `diff` profiles review the diff (inlin
 `inlineDiffLimit`, else a manifest the reviewer explores, skipped when nothing reviewable is
 left); `explore` profiles (`architecture`, `docs`, `deps`) explore the repo with no diff. Every
 prompt renders the `rules` partial: judge against the reviewed project's principles
-(its `.claude/rules/principles.md`, passed to ai-lab as `--principles`; the ids a finding's `rule` may name), and the repository's own CLAUDE.md / AGENTS.md /
+(the family section of its AGENTS.md, from `python -m dev_lab.dev.principles --json`, passed to ai-lab as `--principles`; the ids a finding's `rule` may name), and the repository's own CLAUDE.md / AGENTS.md /
 `.claude/rules/`, and tag each finding (findings v3) with `severity` (HIGH/MEDIUM/LOW), `security`
 and the ONE `rule` id it violates (an unknown id drops the finding), plus the verbatim `anchor` line.
 The finding id is `F-<12 hex>` of rule, file and anchor -- the same in every run. The report lists

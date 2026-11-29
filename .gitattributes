@@ -2,10 +2,9 @@
 # Hand edits RED. The base is data in dev_lab.dev._famconfig_rows;
 # this repo's own lines are its declared delta. Change one, re-render, commit.
 
-*.sh text eol=lf
-
-# --- cc-market delta, 8 of 8 allowed ---
 * text=auto eol=lf
+
+# --- cc-market delta, 7 of 7 allowed ---
 *.png binary
 *.jpg binary
 *.jpeg binary

@@ -9,11 +9,10 @@ attachment-filename patch.
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
-from academia.core import paths
+from academia.core import environment, paths
 
 
 def load_env() -> Path | None:
@@ -22,23 +21,10 @@ def load_env() -> Path | None:
     Stdlib only, and deliberately non-overriding: a value already exported by the
     host wins over the file.
     """
-    override = os.environ.get(paths.ENV_CONFIG_DIR, "").strip()
-    candidates = []
-    if override:
-        candidates.append(Path(override).expanduser() / ".env")
+    override = environment.path(paths.ENV_CONFIG_DIR)
+    candidates = [override / ".env"] if override is not None else []
     candidates.append(paths.plugin_root() / ".env")
-
-    for path in candidates:
-        if not path.exists():
-            continue
-        for raw in path.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, _, value = line.partition("=")
-            os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
-        return path
-    return None
+    return next((path for path in candidates if environment.load_file(path)), None)
 
 
 def main() -> int:

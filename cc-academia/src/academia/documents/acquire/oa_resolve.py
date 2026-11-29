@@ -13,10 +13,10 @@ Priority (mirrors AGENTS.md § PDF Download Strategy):
 from __future__ import annotations
 
 import json
-import os
 from typing import Any
 from urllib.parse import urlparse
 
+from academia.core import environment
 from academia.documents.acquire import net
 
 # Lower rank sorts first.
@@ -146,7 +146,7 @@ def _get_json(url: str, params: dict[str, str] | None = None) -> Any:
 
 def _contact_email() -> str:
     """Unpaywall and OpenAlex require a contact address in the polite pool."""
-    return os.environ.get("LIT_REVIEW_CONTACT", "").strip() or "literature-review@example.com"
+    return environment.text("LIT_REVIEW_CONTACT", "literature-review@example.com")
 
 
 def _unpaywall_urls(doi: str) -> list[str]:
