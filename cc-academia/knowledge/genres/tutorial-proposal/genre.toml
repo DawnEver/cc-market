@@ -1,0 +1,9 @@
+# Genre: tutorial proposal (conference call for tutorials).
+extends = "proposal"
+
+[roles]
+summary = ["Tutorial Abstract"]
+objectives = ["Tutorial Goal"]
+plan = ["Tutorial Outline"]
+bio = ["Bio of Presenters"]
+impact = []

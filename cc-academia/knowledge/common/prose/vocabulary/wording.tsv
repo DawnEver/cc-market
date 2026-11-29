@@ -14,7 +14,7 @@ of paramount importance	forbidden			wording.plain: showy phrase	common	all
 /\bfor the first time\b/i	caution			argument.no-announced-novelty: announced novelty	common	all
 /\bmain contributions?\b/i	caution			argument.no-announced-novelty: announced contribution list	common	all
 /\b(in which|so that)\b/i	caution			sentence.no-nested-clause: nested clause	common	all
-/^(How|What)\b/	caution		sentence-start	sentence.no-noun-clause-subject: noun-clause subject	common	all
+/^(How|What)\b/	caution		sentence-start	sentence.no-noun-clause-subject: noun-clause subject	common	all,!plan
 /^(There|This split|These studies)\b/	caution		sentence-start	wording.no-vague-reference: vague subject	common	all
 /\b(sees?|feeds?|decides?|knows?|wants?)\b/i	caution		subject is a machine, method or quantity	wording.technical-verbs: personified verb	common	all
 /\b(case by case|well documented|has even moved)\b/i	caution			wording.technical-verbs: spoken phrase	common	all
@@ -59,3 +59,4 @@ In addition	phrase		opener	sentence.opener-variety: additive link	common	all
 outlines	phrase		verb for a background section (develops only when it derives new results)	recommended phrasing: a background section is described by what it does (user review 2026-11-23 P2-G4)	common	introduction
 reviews	phrase		verb for a background section (develops only when it derives new results)	recommended phrasing: a background section is described by what it does (user review 2026-11-23 P2-G4)	common	introduction
 summarises	phrase		verb for a background section (develops only when it derives new results)	recommended phrasing: a background section is described by what it does (user review 2026-11-23 P2-G4)	common	introduction
+/\b(is|are|was|were)\s+(\w+ly\s+)?(reviewed|discussed|presented|compared|introduced|described|examined|investigated|considered|addressed|outlined|surveyed|covered|shown)\s*(?=[.,;:]|$)/i	caution		an announcing verb with no content after it	sentence.no-empty-announcement: say what the review finds	common	all
