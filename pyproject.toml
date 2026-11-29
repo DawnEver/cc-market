@@ -3,7 +3,7 @@
 [project]
 name = "cc-market"
 version = "0"
-requires-python = ">=3.13"
+requires-python = ">=3.14,<3.15"
 dependencies = []
 
 [tool.uv]

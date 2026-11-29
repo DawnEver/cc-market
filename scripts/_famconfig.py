@@ -17,10 +17,8 @@ REPO: Final = "cc-market"
 # rem's derived memory index is rebuilt per checkout.
 _GITIGNORE: Final = ("**/.claude/memory-index.md",)
 
-# Every text file is LF in the tree and on checkout on every OS (rem parses memory line by line); binaries never
-# normalize.
+# The base normalizes every text file to LF (rem parses memory line by line); binaries never normalize.
 _GITATTRIBUTES: Final = (
-    "* text=auto eol=lf",
     "*.png binary",
     "*.jpg binary",
     "*.jpeg binary",
@@ -57,7 +55,6 @@ DELTAS: Final[dict[str, Delta]] = {
     ".gitattributes": Delta(
         repo=REPO, added=_GITATTRIBUTES, dropped={}, ceiling=len(_GITATTRIBUTES)
     ),
-    ".rgignore": Delta(repo=REPO, added=(), dropped={}, ceiling=0),
     "Makefile": Delta(
         repo=REPO, added=_MAKEFILE, dropped=_MAKEFILE_DROPPED, ceiling=len(_MAKEFILE)
     ),
