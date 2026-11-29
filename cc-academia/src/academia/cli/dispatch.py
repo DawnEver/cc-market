@@ -36,10 +36,10 @@ def _load_environment() -> None:
     documented location, the research tree's own file, was never read, so an
     operator could set a key there and be told by the API it was missing.
     """
-    from academia.core import paths
+    from academia.core import environment, paths
 
     for candidate in paths.env_file_candidates():
-        paths.load_env_file(candidate)
+        environment.load_file(candidate)
 
 
 def _add_common(parser: argparse.ArgumentParser) -> None:

@@ -8,9 +8,9 @@ metadata and open-access links, and its author capability activates only when
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
+from academia.core import environment
 from academia.core.http import build_url, get_json, post_json_list
 from academia.core.models import Author, Paper, position_label
 from academia.core.text import as_text, optional_int
@@ -29,7 +29,7 @@ PUBLICATION_TYPES = {"Journals": "JournalArticle", "Conferences": "Conference"}
 
 
 def api_key() -> str:
-    return os.environ.get("S2_API_KEY", "").strip()
+    return environment.text("S2_API_KEY")
 
 
 def open_access_pdf(record: dict[str, Any]) -> str:

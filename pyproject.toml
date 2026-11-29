@@ -3,12 +3,14 @@
 [project]
 name = "cc-market"
 version = "0"
-requires-python = ">=3.13"
+requires-python = ">=3.14,<3.15"
 dependencies = []
 
 [tool.uv]
 package = false
 
+[tool.ruff]
+target-version = "py314"
 [dependency-groups]
 # The family development system (part producer, hooks, forge door), and ai-lab -- the review and call engine
 # fabric and sharp-review drive, which a machine gets from `fabric setup`; the suite runs against the locked one.
@@ -44,8 +46,12 @@ sessions = ["main"]
 prune_merged = true
 # Branch limits (user ruling 2026-11-20): land or retire a head past them (dev_lab.dev.branchpolicy).
 max_ahead = 10
-max_idle_hours = 12
+max_idle = "12 h"
 ephemeral = ['pr/*']
+
+# ENV-IS-READ-ONCE (dev_lab.dev.envreads): cc-academia reads the process environment in one module, nowhere else.
+[tool.dev_lab.env]
+entry = ["cc-academia/src/academia/core/environment.py"]
 
 # FORGE-PROTECTION-DECLARED (dev_lab.dev.forgeprotect): the ONE bypass identity per forge; on GitHub the ops App
 # merges break-glass and the repo admin stays. `python -m dev_lab.dev.forge protect plan|check|apply`.
@@ -81,7 +87,8 @@ setup = [
     { uses = "actions/checkout@v4", with = { ref = "${{ env.HEAD_SHA }}", fetch-depth = 0 } },
     { uses = "actions/setup-node@v4", with = { node-version = 22 } },
     { name = "Install uv", uses = "astral-sh/setup-uv@v5", with = { enable-cache = true } },
-    { name = "Sync the environment", run = "uv sync --frozen --all-groups" },
+    { name = "Install the macOS interpreter and its Tk", if = "${{ runner.os == 'macOS' }}", run = "@macos-python@" },
+    { name = "Sync the environment", run = "uv sync --frozen @python@ --all-groups" },
     # What `fabric setup` does on a machine: pin the ai-lab interpreter in the provider cache the plugins read.
     { name = "Record the provider cache", shell = "bash", run = 'mkdir -p ~/.claude && uv run --no-sync python -m ai_lab.providers --json > ~/.claude/provider-cache.json' },
 ]
@@ -98,7 +105,8 @@ jobs.test.defaults.run.working-directory = "cc-academia"
 jobs.test.steps = [
     { uses = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262", with = { fetch-depth = 0 } },
     { name = "Install uv", uses = "astral-sh/setup-uv@v5", with = { enable-cache = true } },
-    { name = "Sync", run = "uv sync --extra ai --extra acquire --extra browser --extra pdf --extra plot --extra zotero --extra embed --no-install-package paper-pdf-ingest" },
+    { name = "Install the macOS interpreter and its Tk", if = "${{ runner.os == 'macOS' }}", run = "@macos-python@" },
+    { name = "Sync", run = "uv sync @python@ --extra ai --extra acquire --extra browser --extra pdf --extra plot --extra zotero --extra embed --no-install-package paper-pdf-ingest" },
     { name = "Lint", run = "uv run ruff check ." },
     { name = "Test", run = "uv run python -m pytest -q" },
 ]

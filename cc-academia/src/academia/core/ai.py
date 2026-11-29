@@ -9,12 +9,12 @@ Absorbed from:
 from __future__ import annotations
 
 import json
-import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from academia.core import environment
 from academia.core.http import open_web
 
 
@@ -110,7 +110,7 @@ def _load_env_key(env_var: str) -> str:
     """Read an API key from the process env, falling back to the project .env."""
     if not env_var:
         return ""
-    value = os.environ.get(env_var)
+    value = environment.text(env_var)
     if value:
         return value
     env_file = Path(__file__).resolve().parents[2] / ".env"
@@ -140,7 +140,7 @@ def _write_cache(data: dict[str, Any]) -> None:
 
 
 def _ensure_provider_key(provider: str) -> None:
-    """Populate os.environ with the provider's API key from the project .env.
+    """Populate the environment with the provider's API key from the project .env.
 
     litellm authenticates from process env vars; the project keeps secrets in
     .env. Bridge the two, without ever clobbering a var the user set.
@@ -149,11 +149,11 @@ def _ensure_provider_key(provider: str) -> None:
     if not spec or not spec["api_key_env"]:
         return
     env_var = spec["api_key_env"]
-    if os.environ.get(env_var):
+    if environment.text(env_var):
         return
     key = _load_env_key(env_var)
     if key:
-        os.environ[env_var] = key
+        environment.provide(env_var, key)
 
 
 def list_provider_models(provider: str, *, refresh: bool = False) -> list[str]:
@@ -259,9 +259,7 @@ def chat(model: ModelSpec | str, messages: list[dict[str, str]]) -> str | None:
     model_str = model.to_litellm_model()
     options = {"temperature": model.temperature, **model.extra_options}
 
-    import os
-
-    debug = os.environ.get("LIT_REVIEW_AI_DEBUG", "").lower() in ("1", "true", "yes")
+    debug = environment.flag("LIT_REVIEW_AI_DEBUG")
     try:
         response = completion(model=model_str, messages=messages, stream=False, **options)
         content = response["choices"][0]["message"]["content"]

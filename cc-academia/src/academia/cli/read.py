@@ -13,6 +13,7 @@ from datetime import UTC
 from pathlib import Path
 
 from academia import __version__
+from academia.core import environment
 from academia.core.paths import legacy_workspaces_root, ongoing_root
 from academia.documents.acquire.options import (
     COMPLETION_MODES,
@@ -615,7 +616,6 @@ def _handle_zotero_status(args: argparse.Namespace) -> int:
 
 
 def _handle_zotero_import(args: argparse.Namespace) -> int:
-    import os
 
     import rtoml
 
@@ -623,9 +623,9 @@ def _handle_zotero_import(args: argparse.Namespace) -> int:
     from academia.read.zotero.zotero_import import import_workspace_pdfs
 
     zm.load_dotenv()
-    api_key = os.environ.get("ZOTERO_API_KEY")
-    library_id = os.environ.get("ZOTERO_LIBRARY_ID")
-    library_type = os.environ.get("ZOTERO_LIBRARY_TYPE", "user")
+    api_key = environment.text("ZOTERO_API_KEY")
+    library_id = environment.text("ZOTERO_LIBRARY_ID")
+    library_type = environment.text("ZOTERO_LIBRARY_TYPE", "user")
     if not args.dry_run and (not api_key or not library_id):
         print("error: ZOTERO_API_KEY / ZOTERO_LIBRARY_ID not set (check .env)", file=sys.stderr)
         return 2
@@ -680,16 +680,15 @@ def _handle_zotero_import(args: argparse.Namespace) -> int:
 
 
 def _handle_zotero_maintain(args: argparse.Namespace) -> int:
-    import os
 
     import rtoml
 
     from academia.read.zotero import zotero_maintenance as zm
 
     zm.load_dotenv()
-    api_key = os.environ.get("ZOTERO_API_KEY")
-    library_id = os.environ.get("ZOTERO_LIBRARY_ID")
-    library_type = os.environ.get("ZOTERO_LIBRARY_TYPE", "user")
+    api_key = environment.text("ZOTERO_API_KEY")
+    library_id = environment.text("ZOTERO_LIBRARY_ID")
+    library_type = environment.text("ZOTERO_LIBRARY_TYPE", "user")
     if not api_key or not library_id:
         print("error: ZOTERO_API_KEY / ZOTERO_LIBRARY_ID not set (check .env)", file=sys.stderr)
         return 2
@@ -756,9 +755,7 @@ def _handle_zotero_maintain(args: argparse.Namespace) -> int:
 def _handle_login(args: argparse.Namespace) -> int:
     profile = Path(args.profile)
     if not profile.is_absolute():
-        import os
-
-        base = os.environ.get("LOCALAPPDATA", os.path.expanduser("~"))
+        base = environment.text("LOCALAPPDATA") or str(Path.home())
         profile = Path(base) / "literature-review" / "browser-profiles" / args.profile
     from academia.documents.acquire.download import open_login
 
