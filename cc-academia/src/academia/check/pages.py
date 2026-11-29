@@ -1,8 +1,9 @@
 """Page count of a compiled PDF against the venue limit (dimension document.page-limit;
-reference.inside-page-limit says whether references count).
+reference.inside-page-limit says whether references count), and whether the PDF is newer
+than every source beside it (rule document.compile-read-pages).
 
 CLI: ``academia-write page-budget [main.pdf] [--project DIR] [--json]``.
-Exit codes: 0 within the limit (or no limit set), 1 over the limit, 2 usage error.
+Exit codes: 0 within the limit (or no limit set) and fresh, 1 over the limit or stale, 2 usage error.
 """
 
 from __future__ import annotations
@@ -17,7 +18,9 @@ from pathlib import Path
 
 from academia.knowledge.resolve import defaults_note, dim, find_project, resolve
 
-CHECKS = ["page-limit"]
+CHECKS = ["page-limit", "pdf-fresh"]
+#: Sources whose edit a compiled PDF must postdate.
+SOURCES = ("*.tex", "*.bib", "*.sty", "*.cls")
 _PAGE = re.compile(rb"/Type\s*/Page(?![s\w])")
 
 
@@ -46,6 +49,19 @@ def pages_from_log(log: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def newer_source(pdf: Path) -> Path | None:
+    """The newest LaTeX source under the PDF's folder edited after the PDF, else None."""
+    built = pdf.stat().st_mtime
+    newer = [
+        f
+        for pat in SOURCES
+        for f in pdf.parent.rglob(pat)
+        if f.stat().st_mtime > built
+        and not any(part.startswith(".") for part in f.relative_to(pdf.parent).parts)
+    ]
+    return max(newer, key=lambda f: f.stat().st_mtime, default=None)
+
+
 def run(args) -> int:
     """``academia-write page-budget``."""
     root = Path(args.project).resolve() if args.project else find_project()
@@ -66,6 +82,7 @@ def run(args) -> int:
     if not pages and log.exists():
         pages = pages_from_log(log.read_text(encoding="latin-1")) or 0
     over = limit != "none" and pages > int(limit)
+    stale = newer_source(pdf)
     pdf_time = (
         datetime.fromtimestamp(round(pdf.stat().st_mtime_ns / 1e6) / 1000, UTC)
         .isoformat(timespec="milliseconds")
@@ -78,6 +95,7 @@ def run(args) -> int:
         "limit": limit,
         "referencesInside": refs_inside,
         "over": over,
+        "staleAgainst": str(stale) if stale else None,
         "defaults": sorted(used),
     }
     if args.json:
@@ -93,8 +111,16 @@ def run(args) -> int:
             print(defaults_note(used))
         if over:
             print(
-                f"[error document.page-limit] {pages - int(limit)} page(s) over the limit: offer a compensating cut"
+                f"[error document.page-limit] {pages - int(limit)} page(s) over the limit: say so; "
+                "compress only after the logic and data are final (document.compress-when-final)"
             )
+        if stale:
+            print(
+                f"[error document.compile-read-pages] the PDF is older than {stale.relative_to(pdf.parent)}: recompile"
+            )
+        print(
+            "next: render every changed page to an image and read it (document.compile-read-pages)"
+        )
         if refs_inside == "no" and limit != "none":
             print("note: references are outside the limit; the count above includes them")
-    return 1 if over else 0
+    return 1 if over or stale else 0

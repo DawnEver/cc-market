@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import zlib
 
@@ -168,8 +169,20 @@ def test_page_budget_cli_over_the_venue_limit_exits_1_no_limit_reports_default(c
         assert code == 1
         assert re.search(r"6 pages .* limit 5, references inside the limit", out)
         assert "1 page(s) over the limit" in out
+        assert "document.compress-when-final" in out
         (d / "main.pdf").write_bytes(pdf(5))
         assert run_cli(["page-budget"], d, capsys, monkeypatch)[0] == 0
+        tex = d / "sections" / "intro.tex"
+        tex.parent.mkdir()
+        tex.write_text("edited", encoding="utf-8")
+        later = (d / "main.pdf").stat().st_mtime + 60
+        os.utime(tex, (later, later))
+        code, out, _ = run_cli(["page-budget"], d, capsys, monkeypatch)
+        assert code == 1
+        assert (
+            "[error document.compile-read-pages] the PDF is older than" in out
+            and "intro.tex" in out
+        )
         (free / "main.pdf").write_bytes(pdf(9))
         code, out, _ = run_cli(["page-budget", str(free / "main.pdf")], free, capsys, monkeypatch)
         assert code == 0

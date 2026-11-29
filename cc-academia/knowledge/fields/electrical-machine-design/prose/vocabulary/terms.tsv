@@ -3,3 +3,6 @@ permanent magnet	hyphenate	permanent-magnet	before-noun	mech.compound-hyphen	fie
 field weakening	hyphenate	field-weakening	before-noun	mech.compound-hyphen	field	all
 flux weakening	hyphenate	flux-weakening	before-noun	mech.compound-hyphen	field	all
 end winding	hyphenate	end-winding	before-noun	mech.compound-hyphen	field	all
+DC copper loss	phrase		established term	user ruling 2026-11-08; promoted from IEMDC project 2026-11-29 (user approval)	field	all
+AC copper loss	phrase		established term	user ruling 2026-11-08; promoted from IEMDC project 2026-11-29 (user approval)	field	all
+/\bpeak torque\b/i	caution	peak continuous torque	the value is a continuous rating	terms.established-precise: a continuous rating is never called peak torque (user ruling 2026-11-11; promoted from IEMDC project 2026-11-29 (user approval))	field	all

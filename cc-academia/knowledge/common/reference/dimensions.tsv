@@ -1,2 +1,3 @@
 id	content	options	unset_default	owner	why
 reference.inside-page-limit	reference	yes,no	no	venue	Whether references count within the page limit.
+reference.cite-software	reference	first-mention,omit	first-mention	venue	Whether each software tool is cited at its first mention, e.g. with its URL (rule reference.specialty-concept-cited); a short digest may omit it.

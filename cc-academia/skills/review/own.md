@@ -19,7 +19,9 @@ Every prose edit passes these steps before it is reported. Run `academia-write` 
 5. Compile with the TeX engine by full path or a verified PATH (e.g. `pdflatex main && bibtex main && pdflatex main &&
    pdflatex main`, or latexmk), keep the output, check the exit status and the log for errors and undefined
    references, and confirm the PDF is newer than the edit. Then `academia-write page-budget` and report the page count;
-   over the venue limit: say so at once and offer a compensating cut (rule document.page-limit; write hard constraint 6).
+   over the venue limit: say so at once; a moderate overrun is accepted while drafting and cuts wait until the logic and
+   data are final (rules document.page-limit, document.compress-when-final; write hard constraint 6). A stale PDF is an
+   error (rule document.compile-read-pages).
 6. Render every changed page to an image and read it; report pages read, page count and PDF time.
 7. No commit or push until the author has reviewed and agreed.
 

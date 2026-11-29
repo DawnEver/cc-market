@@ -1,8 +1,8 @@
 # Compress to the page limit
 
 Write freely first: compress to the page limit only after the logic and data are final and the logic is approved;
-a moderate overrun is accepted while drafting, because early compression breaks unfinished logic (user rulings
-2026-11-08, 2026-11-09; user review 2026-11-23 P2-G7).
+a moderate overrun is accepted while drafting, because early compression breaks unfinished logic (rule
+document.compress-when-final; user rulings 2026-11-08, 2026-11-09; user review 2026-11-23 P2-G7).
 
 1. `academia-write page-budget`: pages against `document.page-limit` (and whether references count,
    `reference.inside-page-limit`).
