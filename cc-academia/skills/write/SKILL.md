@@ -35,7 +35,10 @@ human reader, not for drafting.
 1. **Author-led logic.** The author leads the logic of the parts named by dimension `process.author-led-parts`
    (default abstract, introduction, conclusion, outline; a paper may override it). You may propose a reasoning skeleton or flag a
    gap, missing link or misplaced step; never restructure, condense or reorder these parts yourself. A change goes to
-   the author as a proposal with its reason and is applied only after approval.
+   the author as a proposal with its reason and is applied only after approval. "The author" is the lead author
+   (the organiser of a proposal); scope, people and schedule are theirs too. Each ruling in `decisions.md` names who
+   made it: a co-author's ruling on these is provisional until the lead confirms it. Meeting notes are read into
+   `decisions.md` before drafting.
 2. **Approved text.** A change of meaning in text the author has approved (named in the project's `decisions.md`)
    is BLOCK, however well written.
 3. **Figures need approval.** A text or term change never reaches a figure on its own: list the affected labels and

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 
+from academia.check import schedule
 from academia.check.markdown import RoleMap, md_lines, md_units
 from academia.documents.tex import (
     captions,
@@ -149,7 +150,41 @@ DETERMINERS = set(
 #: Words that follow a compound used as a noun ("the state of the art now includes"): adverbs and
 #: finite verbs, so a before-noun compound is not a modifier there (grammar, not style data).
 NOUN_FOLLOWERS = set(
-    ["now", "also", "still", "often", "already", "remains", "remain", "includes", "include", "continues", "continue", "shows", "show", "stresses", "stress", "requires", "require", "limits", "limit", "rises", "rise", "drops", "drop", "moved", "moves", "changes", "change", "lies", "lie", "stands", "stand", "exceeds", "exceed"]
+    [
+        "now",
+        "also",
+        "still",
+        "often",
+        "already",
+        "remains",
+        "remain",
+        "includes",
+        "include",
+        "continues",
+        "continue",
+        "shows",
+        "show",
+        "stresses",
+        "stress",
+        "requires",
+        "require",
+        "limits",
+        "limit",
+        "rises",
+        "rise",
+        "drops",
+        "drop",
+        "moved",
+        "moves",
+        "changes",
+        "change",
+        "lies",
+        "lie",
+        "stands",
+        "stand",
+        "exceeds",
+        "exceed",
+    ]
 )
 #: Words next to "program(s)" that mark the computer sense, where IEEE keeps "program" in British text.
 COMPUTER_SENSE = re.compile(
@@ -687,6 +722,8 @@ def _source_checks(src: str, units: list[dict], cfg: Config, D, sev, add) -> Non
     """Checks on the raw source: footnotes, IEEE number forms, abstract format, abbreviations, display paragraphs."""
     raw = src.splitlines()
     code = [re.sub(r"(?<!\\)%.*", "", ln) for ln in raw]
+    if "tutorial-proposal.schedule-sums" in cfg.rules:
+        schedule.check(raw, add, sev, D("schedule.session-minutes"))
     if "ieee.no-footnotes" in cfg.rules:
         for i, ln in enumerate(code, 1):
             if re.search(r"\\footnote(?![A-Za-z])", ln):

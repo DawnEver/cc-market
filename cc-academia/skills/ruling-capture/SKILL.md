@@ -28,3 +28,16 @@ Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` fr
 5. **Verify.** `uv run --project "<plugin-root>" pytest tests/check` and `academia-write resolve` without jurisdiction
    errors; add a row to `knowledge/MAPPING.tsv` only when it replaces an old item.
 6. Report: the ruling, where it went (file:line), how it is checked.
+
+## A final version arrives
+
+When the submitted or lead-edited version of a document arrives (PDF or docx), it is the strongest ruling source:
+
+1. Extract its text (`pdftotext -layout`) and the last draft's; list every difference: title, people and roles,
+   frame and move order, scope added or cut, schedule, headings and form instructions, requested artefacts (e.g.
+   slides vs figures), wording habits.
+2. For each difference ask whether a rule, criterion, template or check would have produced the final text; if
+   one pushed the draft away from it, tighten or relax that item (never delete an option another case uses).
+3. Rewrite each project ruling in `decisions.md` that the final overrides to its current form, naming who decided
+   and when; the old wording lives in version history, not in the file.
+4. Capture the rest through steps 1-6 above, with provenance `final version by <role> YYYY-MM-DD (...)`.

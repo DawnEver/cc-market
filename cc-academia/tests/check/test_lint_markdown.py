@@ -115,6 +115,7 @@ def test_unit_thin_space_not_suggested_on_markdown():
     assert not [h for h in md(s) if h["rule"] == "mech.unit-spacing"]
     assert [h for h in lint_source(s, "t.tex", prepare(COMMON)) if h["rule"] == "mech.unit-spacing"]
 
+
 def rules_of(src, cfg=COMMON, roles=ROLES):
     return {h["rule"] for h in md(src, cfg, roles)}
 
@@ -129,12 +130,104 @@ def test_how_items_allowed_in_plan_but_flagged_elsewhere():
 
 def test_compound_subject_not_when_and_joins_two_verbs():
     rid = "grammar.compound-subject-agreement"
-    assert rid not in rules_of("## Notes\n\nThe tool calculates and locates the highest voltage in the slots.\n")
-    assert rid not in rules_of("## Notes\n\nHe became a lecturer in 2023 and was promoted to professor in 2025.\n")
-    assert rid in rules_of("## Notes\n\nThe rotor and the stator is cooled by the same oil circuit.\n")
+    assert rid not in rules_of(
+        "## Notes\n\nThe tool calculates and locates the highest voltage in the slots.\n"
+    )
+    assert rid not in rules_of(
+        "## Notes\n\nHe became a lecturer in 2023 and was promoted to professor in 2025.\n"
+    )
+    assert rid in rules_of(
+        "## Notes\n\nThe rotor and the stator is cooled by the same oil circuit.\n"
+    )
 
 
 def test_slash_of_known_units_is_not_a_list():
     rid = "mech.no-slash-list"
-    assert rid not in rules_of("## Notes\n\nThe demonstrator reaches a power density above 15 kW/kg at peak load.\n")
-    assert rid in rules_of("## Notes\n\nThe rotor/stator interface carries most of the heat to the housing.\n")
+    assert rid not in rules_of(
+        "## Notes\n\nThe demonstrator reaches a power density above 15 kW/kg at peak load.\n"
+    )
+    assert rid in rules_of(
+        "## Notes\n\nThe rotor/stator interface carries most of the heat to the housing.\n"
+    )
+
+
+def _tutorial_cfg():
+    from .helpers import cleanup, profile, tmp_tree
+
+    d = tmp_tree({".academia/profile.tsv": profile([["genre", "tutorial-proposal"]])})
+    try:
+        return resolve(d)
+    finally:
+        cleanup(d)
+
+
+SCHEDULE = """## Tutorial Outline
+
+(The tutorial has three parts with {total} minutes of teaching and two {brk}-min breaks.)
+
+**Part 1: Background (50 min)** -- Instructor: A
+
+- Roadmaps (20 min)
+- Production line (25 min)
+- Q&A (5 min)
+
+**Break (10 min)**
+
+**Part 2: Design (60 min)**
+
+- Principles ({p2a} min)
+- Hands-on (35 min)
+- Q&A (5 min)
+
+**Break (10 min)**
+
+**Part 3: Validation (50 min)**
+
+- Models (45 min)
+- Q&A (5 min)
+"""
+
+
+def _schedule_hits(src):
+    return [
+        h["message"]
+        for h in md(src, _tutorial_cfg())
+        if h["rule"] == "tutorial-proposal.schedule-sums"
+    ]
+
+
+def test_schedule_consistent_has_no_hit():
+    assert _schedule_hits(SCHEDULE.format(total=160, brk=10, p2a=20)) == []
+
+
+def test_schedule_item_sum_differs_from_part():
+    (m,) = _schedule_hits(SCHEDULE.format(total=160, brk=10, p2a=25))
+    assert "Part 2" in m and "65" in m and "60" in m
+
+
+def test_schedule_stated_teaching_and_breaks_must_match():
+    ms = _schedule_hits(SCHEDULE.format(total=180, brk=15, p2a=20))
+    assert any("160" in m and "180" in m for m in ms)
+    assert any("15" in m and "10" in m and "break" in m for m in ms)
+
+
+def test_schedule_not_checked_without_the_genre():
+    assert not [
+        h for h in md(SCHEDULE.format(total=180, brk=15, p2a=25)) if "schedule" in h["rule"]
+    ]
+
+
+def test_schedule_session_length_counts_breaks():
+    cfg = _tutorial_cfg()
+    cfg.dimensions["schedule.session-minutes"] = {
+        **cfg.dimensions["schedule.session-minutes"],
+        "value": "180",
+    }
+    ok = SCHEDULE.format(total=160, brk=10, p2a=20)
+    assert not [h for h in md(ok, cfg) if h["rule"] == "tutorial-proposal.schedule-sums"]
+    long = ok.replace("Break (10 min)", "Break (25 min)")
+    assert any(
+        "210" in h["message"]
+        for h in md(long, cfg)
+        if h["rule"] == "tutorial-proposal.schedule-sums"
+    )
