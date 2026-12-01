@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from academia import figure
-from academia.check import numbers, pages, prose, table
+from academia.check import numbers, pages, prose, schedule, table
 from academia.knowledge import resolve as resolve_mod
 from academia.knowledge.resolve import compile_term, knowledge_root, read_tsv, resolve
 
@@ -30,6 +30,7 @@ from .helpers import (
 FIGURE = Path(figure.__file__).parent
 FIGURE_CHECKS = re.findall(r'add\(\s*"([\w-]+)"', (FIGURE / "check.py").read_text(encoding="utf-8"))
 ALL_SOURCES = [
+    ["genre", "tutorial-proposal"],
     ["venue", "ieee"],
     ["venue", "iemdc-2027"],
     ["field", "electrical-machine-design"],
@@ -76,6 +77,7 @@ def test_every_lint_check_named_by_a_rule_is_implemented_and_the_reverse(project
     named = {r["check"][5:] for r in cfg.rules.values() if r["check"].startswith("lint:")}
     impl = {
         *prose.CHECKS,
+        *schedule.CHECKS,
         *table.CHECKS,
         *numbers.CHECKS,
         *pages.CHECKS,

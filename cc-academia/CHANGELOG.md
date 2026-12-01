@@ -6,6 +6,21 @@ build if they drift.
 
 ## [Unreleased]
 
+### Changed (2.2.0): lessons from the lead organiser's final IEMDC 2027 tutorial proposal (2026-12-01)
+
+- New check module `check/schedule.py` (lint `schedule`, rule `tutorial-proposal.schedule-sums`): item minutes sum
+  to their part, parts to the stated teaching time, breaks to the stated breaks, and the session to the new project
+  dimension `schedule.session-minutes`.
+- New rules `tutorial-proposal.form-verbatim` and `tutorial-proposal.title-arc`; `objectives-audience-subject`
+  allows an opening aim for the community.
+- New proposal criteria `proposal.selling-points` and `proposal.delivery-evidence`.
+- Tutorial-proposal template: two frames, opportunity-offer and problem-gap, both project-neutral; it no longer
+  restates rules.
+- `write` constraint 1: the author is the lead author; rulings name who made them; meeting notes enter
+  `decisions.md` before drafting. `ruling-capture` gains "A final version arrives" (superseded rulings are rewritten,
+  not kept beside the new ones).
+- `test_resolve` loads the `tutorial-proposal` genre, so genre checks are covered by the registry test.
+
 ### Changed (2.1.0): general rules promoted from one paper's project layer (user approval 2026-11-29)
 
 - `process.author-led-parts` defaults to `abstract,introduction,conclusion,outline` for every paper; the owner stays
