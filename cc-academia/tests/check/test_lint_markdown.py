@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import copy
 
-from academia.check.markdown import heading_role, md_units
 from academia.check.prose import lint_source, prepare
+from academia.documents.markdown import heading_role, md_units
 from academia.knowledge.resolve import resolve
 
 COMMON = resolve(None)

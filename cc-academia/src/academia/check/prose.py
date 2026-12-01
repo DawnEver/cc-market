@@ -21,15 +21,9 @@ from itertools import pairwise
 from pathlib import Path
 
 from academia.check import schedule
-from academia.check.markdown import RoleMap, md_lines, md_units
-from academia.documents.tex import (
-    captions,
-    default_tex_files,
-    prose_only,
-    sentences,
-    strip_code,
-    text_lines,
-)
+from academia.documents.markdown import RoleMap
+from academia.documents.source import Source, default_files, parse, project_start
+from academia.documents.tex import prose_only, strip_code, text_lines
 from academia.knowledge.resolve import (
     Config,
     compile_term,
@@ -374,9 +368,12 @@ def _drop_opener(plain: str, st: State) -> str:
     return plain[i + 1 :].strip() if opener and i >= 0 else plain
 
 
-def lint_source(src: str, file: str, st: State, roles: RoleMap | None = None) -> list[dict]:
-    """Lint one file's source with prepared state; returns hits. A ``.md`` file is read as Markdown,
-    its units carrying the genre role (``roles``: role -> section-heading names) of their heading."""
+def lint_source(
+    src: str, file: str, st: State, roles: RoleMap | None = None, doc: Source | None = None
+) -> list[dict]:
+    """Lint one file's source with prepared state; returns hits. ``documents.source.parse`` reads it by
+    extension (a ``.md`` file's units carry the genre role of their heading; ``roles``: role ->
+    section-heading names); ``doc`` passes an already parsed source. Checks in ``doc.skipped`` do not run."""
     cfg, D, sev = st.cfg, st.D, st.sev
     hits: list[dict] = []
 
@@ -392,10 +389,8 @@ def lint_source(src: str, file: str, st: State, roles: RoleMap | None = None) ->
             }
         )
 
-    md = file.lower().endswith(".md")
-    units = md_units(src, roles or {}) if md else sentences(src)
-    caps = [] if md else captions(src)
-    lines = md_lines(src) if md else text_lines(src)
+    doc = doc or parse(src, file, roles)
+    units, caps, lines = doc.units, doc.captions, doc.lines
     max_w, min_w, run_n = (
         int(D("sentence.max-words")),
         int(D("sentence.min-words")),
@@ -694,7 +689,7 @@ def lint_source(src: str, file: str, st: State, roles: RoleMap | None = None) ->
                         f'no space before {unit["latex"]}: "{m.group(0)}"',
                         s.strip(),
                     )
-            elif not md:  # the thin space (\,) is LaTeX; Markdown has no such mark
+            elif "mech.unit-spacing" not in doc.skipped:
                 for m in re.finditer(rf"(?<![\w.])(\d+(?:\.\d+)?)( +|~|){lt}(?![A-Za-z0-9])", s, A):
                     add(
                         line,
@@ -703,7 +698,7 @@ def lint_source(src: str, file: str, st: State, roles: RoleMap | None = None) ->
                         f'"{m.group(0)}" -> "{m.group(1)}\\,{unit["latex"]}" (thin space between number and unit)',
                         s.strip(),
                     )
-    _source_checks(src, units, cfg, D, sev, add)
+    _source_checks(src, doc, cfg, D, sev, add)
     variant = D("spelling.variant")
     if variant != "none":
         for h in spelling(src, variant, st, lines):
@@ -718,22 +713,20 @@ def lint_source(src: str, file: str, st: State, roles: RoleMap | None = None) ->
     return sorted(hits, key=lambda h: (h["line"], order.get(h["rule"], 10**9)))
 
 
-def _source_checks(src: str, units: list[dict], cfg: Config, D, sev, add) -> None:
-    """Checks on the raw source: footnotes, IEEE number forms, abstract format, abbreviations, display paragraphs."""
-    raw = src.splitlines()
-    code = [re.sub(r"(?<!\\)%.*", "", ln) for ln in raw]
+def _source_checks(src: str, doc: Source, cfg: Config, D, sev, add) -> None:
+    """Checks on the parsed source: footnotes, IEEE number forms, abstract format, abbreviations, display paragraphs."""
+    raw, code, units = src.splitlines(), doc.code, doc.units
     if "tutorial-proposal.schedule-sums" in cfg.rules:
         schedule.check(raw, add, sev, D("schedule.session-minutes"))
     if "ieee.no-footnotes" in cfg.rules:
-        for i, ln in enumerate(code, 1):
-            if re.search(r"\\footnote(?![A-Za-z])", ln):
-                add(
-                    i,
-                    "ieee.no-footnotes",
-                    sev("ieee.no-footnotes"),
-                    "footnote: move its content into the running text",
-                    raw[i - 1].strip(),
-                )
+        for i in doc.footnotes:
+            add(
+                i,
+                "ieee.no-footnotes",
+                sev("ieee.no-footnotes"),
+                "footnote: move its content into the running text",
+                raw[i - 1].strip(),
+            )
     if "ieee.numbers" in cfg.rules:
         for u in units:
             for m in re.finditer(r"(?<![\w.])\.\d", u["text"], A):
@@ -800,14 +793,11 @@ def _source_checks(src: str, units: list[dict], cfg: Config, D, sev, add) -> Non
                     u["raw"],
                 )
     if "equation.paragraph-after-display" in cfg.rules:
-        ends = re.compile(r"\\end\{(equation|align|gather|multline|eqnarray)\*?\}|^\s*\\\]")
-        for i, ln in enumerate(code):
-            if not ends.search(ln):
-                continue
-            j = i + 1
+        for i in doc.display_ends:  # 1-based: code[i] is the line after the display
+            j = i
             while j < len(code) and not code[j].strip():
                 j += 1
-            if j > i + 1 and j < len(code) and re.match(r"\s*(where|with)\b", code[j], A):
+            if j > i and j < len(code) and re.match(r"\s*(where|with)\b", code[j], A):
                 add(
                     j + 1,
                     "equation.paragraph-after-display",
@@ -829,29 +819,43 @@ def run(args) -> int:
     if args.min not in RANK:
         print("lint-prose: --min takes error, warn or info", file=sys.stderr)
         return 2
-    root = Path(args.project).resolve() if args.project else find_project()
+    files = [Path(f) for f in args.files]
+    root = Path(args.project).resolve() if args.project else find_project(project_start(files))
     cfg = resolve(root)
     if cfg.errors:
         for e in cfg.errors:
             print(f"jurisdiction: {e}", file=sys.stderr)
         return 2
-    files = [Path(f) for f in args.files] or default_tex_files(root or Path("."))
+    files = files or default_files(root or Path("."))
     if not files:
-        print("lint-prose: no .tex files", file=sys.stderr)
+        print(
+            "lint-prose: no manuscript files (.tex under Sections/ or the project root, else .md "
+            "in the project root); name the files to lint",
+            file=sys.stderr,
+        )
         return 2
     st = prepare(cfg)
-    roles = cfg.roles
-    hits = [
-        h
-        for f in files
-        for h in lint_source(f.read_text(encoding="utf-8"), f.name, st, roles)
-        if RANK[h["severity"]] >= RANK[args.min]
-    ]
+    hits, skipped, formats = [], {}, {}
+    for f in files:
+        src = f.read_text(encoding="utf-8")
+        doc = parse(src, f, cfg.roles)
+        if doc.skipped:
+            skipped[f.name], formats[f.name] = doc.skipped, doc.format.capitalize()
+        hits += [
+            h
+            for h in lint_source(src, f.name, st, doc=doc)
+            if RANK[h["severity"]] >= RANK[args.min]
+        ]
     note = defaults_note(st.used)
     if args.json:
         print(
             json.dumps(
-                {"project": str(root) if root else None, "defaults": sorted(st.used), "hits": hits},
+                {
+                    "project": str(root) if root else None,
+                    "defaults": sorted(st.used),
+                    "skipped": skipped,
+                    "hits": hits,
+                },
                 indent=2,
                 ensure_ascii=False,
             )
@@ -863,6 +867,9 @@ def run(args) -> int:
         )
         if note:
             print(note)
+        for name, why in skipped.items():
+            for rule_id, reason in why.items():
+                print(f"{name}: skipped for {formats[name]}: {rule_id} ({reason})")
         for h in hits:
             print(
                 f"{h['file']}:{h['line']}  [{h['severity']} {h['rule']}] {h['message']}"

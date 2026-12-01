@@ -17,7 +17,7 @@ Dependencies point downward only; `tests/test_layers.py` enforces it.
 | Layer | Packages (`src/academia/`) | Holds |
 |---|---|---|
 | L0 | `core` | paths, errors, HTTP, text, models, seniority ranks, country codes |
-| L1 | `documents`, `sources`, `store` | PDF and TeX parsing, manuscript records, PDF acquisition; scholarly APIs; the SQLite store |
+| L1 | `documents`, `sources`, `store` | PDF, TeX and Markdown parsing, manuscript records, PDF acquisition; scholarly APIs; the SQLite store |
 | L2 | `knowledge`, `check`, `figure` | knowledge resolution; data-driven manuscript checks; the figure library (both read `knowledge`) |
 | L3 | `read`, `write`, `review`, `referee` | the four tasks; they never import each other, so what two of them share moves down a layer |
 | L4 | `cli` | console scripts `academia`, `academia-read`, `academia-write`, `academia-review`, `academia-referee` |

@@ -6,6 +6,14 @@ build if they drift.
 
 ## [Unreleased]
 
+### Added: Markdown manuscripts
+
+- `lint-prose`, `lint-table`, `check-data` and `word-count` read a `.md` manuscript through one format-agnostic
+  parser interface (`documents.source.parse`, chosen by extension): headings as sections, IEEE numeric citation
+  groups as citations, the References section excluded, image alt text as captions, `[^id]` footnotes, `$$`
+  displays, pipe tables. Checks the format cannot express are reported as skipped with their reason.
+- Project discovery starts from the first file named, so a draft in a subfolder finds `.academia/` above it.
+
 ### Changed (2.2.0): lessons from the lead organiser's final IEMDC 2027 tutorial proposal (2026-12-01)
 
 - New check module `check/schedule.py` (lint `schedule`, rule `tutorial-proposal.schedule-sums`): item minutes sum

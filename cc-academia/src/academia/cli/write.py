@@ -1,7 +1,8 @@
 """``academia-write`` — the deterministic half of manuscript writing.
 
-Resolve the knowledge sources a LaTeX project names, lint its prose and tables, check its result numbers,
-page budget and word count, and check figures. Judgement (argument, moves, claim strength) is the
+Resolve the knowledge sources a project names, lint its prose and tables, check its result numbers,
+page budget and word count, and check figures. Manuscript files are LaTeX or Markdown
+(``documents.source`` picks the parser by extension). Judgement (argument, moves, claim strength) is the
 reviewer agent's job and has no command. Every check reads ``knowledge/`` through ``resolve``.
 """
 
@@ -22,7 +23,8 @@ def _number(raw: str) -> float | int:
 def _project(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--project",
-        help="LaTeX project root (default: nearest dir with .academia/profile.tsv).",
+        help="Project root (default: nearest dir with .academia/profile.tsv above the first file named, "
+        "else above the working directory).",
     )
 
 
@@ -111,9 +113,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
 
     p = sub.add_parser(
-        "word-count", help="texcount per section and grand total, references excluded."
+        "word-count",
+        help="Words per section and grand total, references excluded (texcount; a .md file is counted directly).",
     )
-    p.add_argument("root", nargs="?", default=".")
+    p.add_argument(
+        "root", nargs="?", default=".", help="Project dir, main.tex, or a .md manuscript."
+    )
     p.add_argument("--target", type=_number, help="Word-count target for the progress line.")
     p.add_argument("--json", action="store_true")
     p.add_argument("--texcount", help='texcount command (default: $TEXCOUNT or "texcount").')

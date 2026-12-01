@@ -17,7 +17,8 @@ from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from academia.documents.tex import default_tex_files, strip_code, text_lines
+from academia.documents.source import default_files, parse, project_start
+from academia.documents.tex import strip_code
 from academia.knowledge.resolve import PROJECT_DIR, find_project, read_tsv
 
 CHECKS = ["number-registry"]
@@ -199,10 +200,11 @@ def numbers_tex(results: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def hand_typed(src: str, results: list[dict]) -> list[dict]:
-    """Hand-typed numbers in prose equal to a registry value: [{line, id, text}]."""
+def hand_typed(src: str, results: list[dict], file: str | Path) -> list[dict]:
+    """Hand-typed numbers in the prose lines of ``file`` (parsed by its extension) equal to a registry
+    value: [{line, id, text}]."""
     out = []
-    for tl in text_lines(src):
+    for tl in parse(src, file).lines:
         t = strip_code(tl["s"])
         for r in results:
             unit = (
@@ -224,7 +226,8 @@ def hand_typed(src: str, results: list[dict]) -> list[dict]:
 
 def run(args) -> int:
     """``academia-write check-data``."""
-    root = Path(args.project).resolve() if args.project else find_project()
+    files = [Path(f) for f in args.files]
+    root = Path(args.project).resolve() if args.project else find_project(project_start(files))
     if not root or not root.joinpath(*PROJECT_DIR, "numbers.tsv").exists():
         print(
             "check-data: no .academia/numbers.tsv; create it with columns id value unit expr source round (workflow data)",
@@ -232,11 +235,11 @@ def run(args) -> int:
         )
         return 2
     results = check_registry(root)
-    files = [Path(f) for f in args.files] or default_tex_files(root)
+    files = files or default_files(root)
     typed = [
         {"file": f.name, **h}
         for f in files
-        for h in hand_typed(f.read_text(encoding="utf-8"), results)
+        for h in hand_typed(f.read_text(encoding="utf-8"), results, f)
     ]
     if args.json:
         print(json.dumps({"results": results, "handTyped": typed}, indent=2, ensure_ascii=False))

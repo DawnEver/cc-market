@@ -1,6 +1,6 @@
 ---
 name: write
-description: Manuscript writing in LaTeX - drafting, revising and compressing papers, theses and reports, with figures, tables, result numbers and the compile workflow, checked against the knowledge base (common, venue, field, preset, project). Use when writing or editing LaTeX documents, sections, figures or tables; when compiling with pdflatex/bibtex; or when the user corrects the writing style (e.g. "write this section", "improve the writing", "add a figure", "compile the report", "never write X").
+description: Manuscript writing in LaTeX or Markdown - drafting, revising and compressing papers, theses and reports, with figures, tables, result numbers and the compile workflow, checked against the knowledge base (common, venue, field, preset, project). Use when writing or editing LaTeX or Markdown manuscripts, sections, figures or tables; when compiling with pdflatex/bibtex; or when the user corrects the writing style (e.g. "write this section", "improve the writing", "add a figure", "compile the report", "never write X").
 ---
 
 # write
@@ -15,8 +15,17 @@ Five forms per content type: **rule**, **dimension** (a choice; the owning sourc
 used"), **vocabulary**, **template**, **criterion** (a review question, shared with peer review). Schemas:
 `knowledge/README.md`.
 
-A project names its sources in `<paper>/.academia/profile.tsv` (`kind id value evidence`). Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` from the LaTeX project root (see
+A project names its sources in `<paper>/.academia/profile.tsv` (`kind id value evidence`). Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` from the project root or any folder below it
+(the nearest `.academia/` above the working directory, or above the first file named, is the project; see
 `skills/_shared/running-the-cli.md`; `<plugin-root>` comes from this skill's path).
+
+**Markdown manuscripts.** `lint-prose`, `lint-table`, `check-data` and `word-count` read a `.md` file as well as
+LaTeX: name it (`academia-write lint-prose scratch/introduction.md`, `academia-write word-count
+scratch/introduction.md`). `#` headings are the sections (`## Introduction`, `## Abstract` set the part), IEEE
+numeric citations (`[3]`, `[5]–[9]`) read as citations, the `References`/`Bibliography` section is not prose,
+image alt text is the caption, `[^id]` is a footnote, `$$` blocks are display maths, pipe tables are tables. A
+check Markdown cannot express is printed as `skipped for Markdown: <rule> (<reason>)`; `compile` and
+`page-budget` need the LaTeX build.
 
 Load only what the part being edited needs (progressive disclosure):
 

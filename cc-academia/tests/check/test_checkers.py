@@ -101,7 +101,8 @@ def test_check_data_registry_numbers_tex_and_hand_typed_numbers(capsys, monkeypa
             "\\val never collides with siunitx \\num"
         )
         assert [
-            h["id"] for h in hand_typed((d / "Sections/a.tex").read_text(encoding="utf-8"), res)
+            h["id"]
+            for h in hand_typed((d / "Sections/a.tex").read_text(encoding="utf-8"), res, "a.tex")
         ] == ["skew-gain", "shape-share"]
         code, out, _ = run_cli(["check-data", "--write"], d, capsys, monkeypatch)
         assert code == 1, "hand-typed numbers make the exit 1"

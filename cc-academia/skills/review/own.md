@@ -3,11 +3,12 @@
 Target `own`: your own draft or edit, before it is reported. The output is for the author: proposals, never a
 referee report.
 
-Every prose edit passes these steps before it is reported. Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` from the LaTeX project root (see
-`../_shared/running-the-cli.md`; `<plugin-root>` comes from this skill's path).
+Every prose edit passes these steps before it is reported. Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` from the project root (see
+`../_shared/running-the-cli.md`; `<plugin-root>` comes from this skill's path; Markdown manuscripts: the `write`
+skill).
 
 1. Writer's change log: old sentence, new sentence, rule id.
-2. Mechanical checks: `academia-write lint-prose <changed .tex>`, `academia-write lint-table`, `academia-write check-data`. Fix or
+2. Mechanical checks: `academia-write lint-prose <changed .tex or .md>`, `academia-write lint-table`, `academia-write check-data`. Fix or
    dismiss every hit with a reason; error-level hits are fixed unless the author ruled otherwise. A wall
    (jurisdiction error, missing profile, missing registry) names its cause and the file to fix: fix that file, never
    bypass the check.

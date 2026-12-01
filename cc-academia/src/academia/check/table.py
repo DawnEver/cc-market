@@ -14,7 +14,8 @@ import re
 import sys
 from pathlib import Path
 
-from academia.documents.tex import default_tex_files, table_rows, words
+from academia.documents.source import default_files, parse, project_start
+from academia.documents.tex import words
 from academia.knowledge.resolve import (
     Config,
     compile_term,
@@ -60,7 +61,7 @@ def lint_tables(src: str, file: str, cfg: Config, used: set[str] | None = None) 
     def is_value(c: str) -> bool:
         return re.match(r"^[-+]?\d", c, A) is not None
 
-    for row in table_rows(src):
+    for row in parse(src, file).tables:
         line, cells = row["line"], row["cells"]
         for name in (c for c in cells if c and not is_value(c)):
             name_text = words(name)
@@ -102,13 +103,14 @@ def lint_tables(src: str, file: str, cfg: Config, used: set[str] | None = None) 
 
 def run(args) -> int:
     """``academia-write lint-table``."""
-    root = Path(args.project).resolve() if args.project else find_project()
+    files = [Path(f) for f in args.files]
+    root = Path(args.project).resolve() if args.project else find_project(project_start(files))
     cfg = resolve(root)
     if cfg.errors:
         for e in cfg.errors:
             print(f"jurisdiction: {e}", file=sys.stderr)
         return 2
-    files = [Path(f) for f in args.files] or default_tex_files(root or Path("."))
+    files = files or default_files(root or Path("."))
     used: set[str] = set()
     hits = [h for f in files for h in lint_tables(f.read_text(encoding="utf-8"), f.name, cfg, used)]
     if args.json:

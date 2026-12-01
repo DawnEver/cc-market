@@ -19,6 +19,9 @@ references live in `.bib` files, so `texcount` never counts them. `--target N` a
 the machine-readable shape; `--texcount "cmd"` (or `$TEXCOUNT`) overrides the command. The output contract lives in
 `src/academia/check/words.py`.
 
+A Markdown manuscript is counted without texcount: `academia-write word-count <file>.md` (running text per
+`#` section; the References section excluded).
+
 ## Reporting
 
 Present results as a per-section table plus the total (`| Section | Words |`, last row

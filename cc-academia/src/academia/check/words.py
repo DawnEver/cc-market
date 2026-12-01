@@ -1,10 +1,11 @@
-"""Count words in a LaTeX project with texcount.
+"""Count words in a LaTeX project with texcount, or in a Markdown manuscript.
 
 Finds main.tex (project root, the single ``*/main.tex`` beneath it, or an explicit path argument), runs
 ``texcount -inc -sum -sub=section``, and prints a breakdown (per section for article-style documents, per
 file for chapter-style documents) plus the grand total. The bibliography is never counted: references live
 in .bib files, outside the \\input chain. Sums follow texcount's "Sum count": text + headers + captions +
-math (inline and displayed).
+math (inline and displayed). A ``.md`` file argument is counted without texcount: the running-text words of
+each section (``documents.source``; headings, captions, maths, tables and the References section excluded).
 
 CLI: ``academia-write word-count [root] [--target N] [--json] [--texcount "cmd"]``
 (texcount command default: $TEXCOUNT or "texcount").
@@ -20,6 +21,7 @@ import sys
 from pathlib import Path
 
 from academia.core import environment
+from academia.documents.source import is_markdown, parse
 
 # texcount 3.x subcount line: "  7+1+0 (1/0/0/0) Section: Abstract", and the trailing per-file summary
 # (chapter-style documents): "  197+1+0 (1/0/0/0) Included file: ./Sections/1-abstract.tex".
@@ -105,6 +107,38 @@ def parse_texcount(output: str) -> dict:
     return {"sections": sections or files, "total": total}
 
 
+def count_markdown(path: Path) -> dict:
+    """{sections, total} of a Markdown manuscript: running-text words per section, in document order."""
+    counts: dict[str, int] = {}
+    for u in parse(path.read_text(encoding="utf-8"), path).units:
+        n = len(re.findall(r"\S+", u["text"]))
+        key = u["section"] or "(before the first heading)"
+        counts[key] = counts.get(key, 0) + n
+    sections = [{"name": k, "sum": v} for k, v in counts.items()]
+    return {"sections": sections, "total": sum(counts.values())}
+
+
+def _report(args, where: dict, parsed: dict) -> int:
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    **where,
+                    "total": parsed["total"],
+                    "target": args.target,
+                    "sections": parsed["sections"],
+                },
+                indent=2,
+            )
+        )
+    else:
+        print(f"Counting {where['main']} in {where['root']}")
+        print(format_table(parsed["sections"], parsed["total"]))
+        if args.target is not None:
+            print(target_line(parsed["total"], args.target))
+    return 0
+
+
 def fmt(n: int) -> str:
     return f"{n:,}"
 
@@ -130,6 +164,13 @@ def target_line(total: int, target: float) -> str:
 
 def run(args) -> int:
     """``academia-write word-count``."""
+    path = Path(args.root)
+    if is_markdown(path):
+        if not path.is_file():
+            print(f"word-count: {path} not found", file=sys.stderr)
+            return 2
+        path = path.resolve()
+        return _report(args, {"root": str(path.parent), "main": path.name}, count_markdown(path))
     command = args.texcount or environment.text("TEXCOUNT") or "texcount"
     try:
         found = find_main_tex(args.root)
@@ -154,22 +195,4 @@ def run(args) -> int:
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
-    if args.json:
-        print(
-            json.dumps(
-                {
-                    "root": found["dir"],
-                    "main": found["main"],
-                    "total": parsed["total"],
-                    "target": args.target,
-                    "sections": parsed["sections"],
-                },
-                indent=2,
-            )
-        )
-    else:
-        print(f"Counting {found['main']} in {found['dir']}")
-        print(format_table(parsed["sections"], parsed["total"]))
-        if args.target is not None:
-            print(target_line(parsed["total"], args.target))
-    return 0
+    return _report(args, {"root": found["dir"], "main": found["main"]}, parsed)
