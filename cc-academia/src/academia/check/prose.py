@@ -22,7 +22,7 @@ from pathlib import Path
 
 from academia.check import schedule
 from academia.documents.markdown import RoleMap
-from academia.documents.source import Source, default_files, parse, project_start
+from academia.documents.source import Source, citation_groups, default_files, parse, project_start
 from academia.documents.tex import prose_only, strip_code, text_lines
 from academia.knowledge.resolve import (
     Config,
@@ -38,6 +38,7 @@ from academia.knowledge.resolve import (
 A = re.ASCII
 CHECKS = [
     "vocabulary",
+    "citation-groups",
     "spelling",
     "relative-clause",
     "semicolon-chain",
@@ -753,8 +754,12 @@ def lint_source(
     return sorted(hits, key=lambda h: (h["line"], order.get(h["rule"], 10**9)))
 
 
+#: Coordinate markers: citation groups on genuinely parallel clauses drop to info for the reviewer.
+_PARALLEL = re.compile(r"\bboth\b.+\band\b|\brespectively\b", re.I | A)
+
+
 def _source_checks(src: str, doc: Source, cfg: Config, D, sev, add) -> None:
-    """Checks on the parsed source: footnotes, IEEE number forms, abstract format, abbreviations, display paragraphs."""
+    """Checks on the parsed source: footnotes, citation groups, IEEE number forms, abstract format, abbreviations, display paragraphs."""
     raw, code, units = src.splitlines(), doc.code, doc.units
     if "tutorial-proposal.schedule-sums" in cfg.rules:
         schedule.check(raw, add, sev, D("schedule.session-minutes"))
@@ -832,6 +837,27 @@ def _source_checks(src: str, doc: Source, cfg: Config, D, sev, add) -> None:
                     f'"{ab_}" is used before its definition later in this file: define it at first use',
                     u["raw"],
                 )
+    if "citation.one-group" in cfg.rules:
+        for u in units:
+            groups = citation_groups(u["raw"], doc.format)
+            # Two groups are never both at the sentence end (adjacent ones merge into one group).
+            if len(groups) < 2:
+                continue
+            parallel = _PARALLEL.search(u["text"])
+            add(
+                u["line"],
+                "citation.one-group",
+                "info" if parallel else sev("citation.one-group"),
+                f"{len(groups)} citation groups in one sentence"
+                + (
+                    f' ("{parallel.group(0)}" reads as coordinate claims: keep them only if they are'
+                    " truly parallel)"
+                    if parallel
+                    else ": a chained or catalogue sentence; state one synthesized claim with one"
+                    " grouped citation at its end, or write two full linked sentences"
+                ),
+                u["raw"],
+            )
     if "equation.paragraph-after-display" in cfg.rules:
         for i in doc.display_ends:  # 1-based: code[i] is the line after the display
             j = i

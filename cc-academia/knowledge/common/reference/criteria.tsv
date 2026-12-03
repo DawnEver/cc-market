@@ -1,0 +1,2 @@
+id	content	source	scope	angle	applies	question	why	provenance
+review.citation-groups	reference	common	prose	cohesion	both	For each sentence with more than one citation group (lint citation.one-group, warn or info): are its clauses genuinely parallel, coordinate same-kind claims, or a progressive chain or catalogue of works that should become one synthesized claim with one grouped citation, or two full linked sentences?	A chained or catalogued citation sentence lists works instead of stating what they establish.	user ruling 2026-12-03 (global)

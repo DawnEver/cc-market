@@ -25,7 +25,7 @@ _FENCE = re.compile(r"^\s*(```|~~~)")
 _FOOTNOTE = re.compile(r"\[\^[^\]]+\](?!:)")
 _CITE_ONE = r"\[\d+(?:\s*[-–,]\s*\d+)*\]"
 #: A citation group: "[3]", "[5]–[9]", "[2]–[3], [5]–[9]" -> one citation, as one \cite{...} is.
-_CITE = re.compile(rf"{_CITE_ONE}(?:\s*[-–,]\s*{_CITE_ONE})*")
+CITE = re.compile(rf"{_CITE_ONE}(?:\s*[-–,]\s*{_CITE_ONE})*")
 _REFERENCES = {"references", "reference", "bibliography"}
 
 
@@ -57,7 +57,7 @@ def _inline(s: str) -> str:
 def _views(raw: str) -> dict:
     """The word (``text``) and token (``plain``) views of a unit: a citation group reads as one
     ``\\cite{}`` (X), and a list separator closing the unit (";", "; and", "; or") is dropped."""
-    s = re.sub(r";(\s+(and|or))?\s*$", "", _CITE.sub(r"\\cite{}", raw))
+    s = re.sub(r";(\s+(and|or))?\s*$", "", CITE.sub(r"\\cite{}", raw))
     return {"text": words(s), "plain": tokens(s)}
 
 

@@ -71,6 +71,17 @@ def parse(src: str, file: str | Path, roles: markdown.RoleMap | None = None) -> 
     )
 
 
+_TEX_CITE_ONE = r"\\cite\w*\*?(?:\[[^\]]*\])*\{[^}]*\}"
+#: A LaTeX citation group: one ``\\cite{...}``, or adjacent ones joined by spaces, "~" or commas.
+_TEX_CITE = re.compile(rf"{_TEX_CITE_ONE}(?:[\s~,]*{_TEX_CITE_ONE})*")
+
+
+def citation_groups(raw: str, fmt: str) -> list[tuple[int, int]]:
+    """Spans of the citation groups in a unit's ``raw`` text, for ``fmt`` "markdown" or "latex"."""
+    rx = markdown.CITE if fmt == "markdown" else _TEX_CITE
+    return [m.span() for m in rx.finditer(raw)]
+
+
 def default_files(d: Path | str) -> list[Path]:
     """Default manuscript files of a project: its .tex files (``tex.default_tex_files``), else the
     Markdown files in the directory."""
