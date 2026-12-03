@@ -685,3 +685,12 @@ def test_restrictive_that_identifying_the_noun_is_info_under_nonrestrictive_only
     h = [x for x in hits(s, PRESET) if x["rule"] == "sentence.relative-clause"]
     assert h and all(x["severity"] == "info" for x in h)
     assert any(x["severity"] != "info" for x in hits(s) if x["rule"] == "sentence.relative-clause"), "forbid keeps it"
+
+
+def test_sentence_initial_although_is_not_a_contrast_join():
+    rid = "sentence.no-contrast-join"
+    assert not has(
+        "The frame noise is low. Although the load rises, the bearing noise stays flat.\n", rid
+    ), "user ruling 2026-12-03"
+    assert has("The bearing noise stays flat although the load rises.\n", rid)
+    assert has("The load rises. While it rises, the bearing noise stays flat.\n", rid)
