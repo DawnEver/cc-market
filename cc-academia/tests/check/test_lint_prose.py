@@ -634,3 +634,54 @@ def test_empty_announcement_warns_content_sentences_do_not():
     assert not has("The tool is then introduced to handle connection constraints.\n", rid)
     assert not has("Insulation is verified by surge and hipot tests.\n", rid)
     assert not has("The state of the art now includes aluminium windings.\n", rid)
+
+
+
+def test_adjective_before_an_established_noun_compound_is_not_hyphenated():
+    """User ruling 2026-12-03: "high power density" -- the adjective modifies the compound "power density"."""
+    rid = "mech.compound-hyphen"
+    for head in ("power density", "torque density", "current density", "flux density"):
+        s = f"Traction motors need high {head} over the whole duty cycle.\n"
+        assert not has(s, rid), head
+    assert has("The high power converter feeds the traction motor of the bus.\n", rid)
+
+
+def test_connective_avoid_hit_names_the_contrast_connective():
+    """User ruling 2026-12-03: the avoided contrast connectives are replaced by "meanwhile"."""
+    assert PRESET.dimensions["connective.contrast"]["value"] == "meanwhile"
+    h = next(
+        x
+        for x in hits("However, the noise rises with the slot opening of the stator.\n", PRESET)
+        if x["rule"] == "sentence.no-contrast-join"
+    )
+    assert "use 'meanwhile'" in h["message"]
+    assert not has(
+        "The rotor loss rises with speed in the examined case.\n"
+        "Meanwhile, the stator loss falls with speed.\n",
+        "sentence.opener-variety",
+        PRESET,
+    ), "the named connective carries the link and is not a decorative opener"
+
+
+def test_stub_after_long_sentence_is_flagged_with_cause_and_fix():
+    """User ruling 2026-12-03: never leave a terse stub after a long sentence."""
+    rid = "sentence.no-stub-after-long"
+    long = "The " + " ".join(["winding"] * 31) + " carries current."
+    h = [x for x in hits(f"{long} The end conductors add loss.\n") if x["rule"] == rid]
+    assert h and "rewrite" in h[0]["message"]
+    assert not has(f"{long}\n\nThe end conductors add loss.\n", rid), "a new paragraph is not a stub"
+    assert not has(f"{long} The " + " ".join(["loss"] * 12) + " rises.\n", rid)
+    m = next(x for x in hits("The " + " ".join(["noise"] * 40) + " rises.\n") if x["rule"] == "sentence.max-words")
+    assert "rewrite" in m["message"] and "stub" in m["message"]
+
+
+def test_stub_after_long_is_a_reviewer_criterion():
+    assert "review.no-stub-after-long" in COMMON.criteria
+
+
+def test_restrictive_that_identifying_the_noun_is_info_under_nonrestrictive_only():
+    """User ruling 2026-12-03: an identifying "that" clause is acceptable; flagged at info only."""
+    s = "Traction motors that combine high power density with low loss are required.\n"
+    h = [x for x in hits(s, PRESET) if x["rule"] == "sentence.relative-clause"]
+    assert h and all(x["severity"] == "info" for x in h)
+    assert any(x["severity"] != "info" for x in hits(s) if x["rule"] == "sentence.relative-clause"), "forbid keeps it"

@@ -6,6 +6,18 @@ build if they drift.
 
 ## [Unreleased]
 
+### Changed: author rulings 2026-12-03
+
+- `mech.compound-hyphen`: an adjective before an established noun compound (phrase vocabulary, when
+  `noun-compound`: power density, flux density, ...) stays unhyphenated ("high power density").
+- New dimension `connective.contrast` (preset mingyang-bao: meanwhile): the `connective.avoid` hit names it, and it
+  counts as a connective opener.
+- `sentence.max-words` says rewrite, never split off a stub; new rule `sentence.no-stub-after-long`
+  (lint `stub-after-long`, dimensions `sentence.stub-words` 12 and `sentence.stub-after` 30) and criterion
+  `review.no-stub-after-long`.
+- `sentence.relative-clause = nonrestrictive-only` notes restrictive clauses at info (an identifying clause is
+  acceptable).
+
 ### Added: Markdown manuscripts
 
 - `lint-prose`, `lint-table`, `check-data` and `word-count` read a `.md` manuscript through one format-agnostic

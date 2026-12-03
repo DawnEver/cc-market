@@ -81,16 +81,17 @@ _BREAK = re.compile(
 
 
 def sentences(src: str) -> list[dict]:
-    """Sentences of the running prose: [{line, raw, text, plain, section}]; ``text`` is the words view
+    """Sentences of the running prose: [{line, raw, text, plain, section, para}]; ``text`` is the words view
     (vocabulary), ``plain`` the token view (grammar); floats, TikZ and display maths are skipped.
     ``section`` is the current \\section title, or "Abstract" after an abstract heading."""
     out: list[dict] = []
     buf: list[tuple[int, str]] = []
-    state = {"depth": 0, "section": ""}
+    state = {"depth": 0, "section": "", "para": 0}
 
     def flush() -> None:
         if not buf:
             return
+        state["para"] += 1
         joined, starts, maths = "", [], []
         for line, s in buf:
             starts.append((len(joined), line))
@@ -125,6 +126,7 @@ def sentences(src: str) -> list[dict]:
                     "text": words(raw),
                     "plain": tokens(raw),
                     "section": state["section"],
+                    "para": state["para"],
                 }
             )
         buf.clear()

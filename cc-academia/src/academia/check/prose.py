@@ -43,6 +43,7 @@ CHECKS = [
     "semicolon-chain",
     "sentence-length",
     "short-run",
+    "stub-after-long",
     "opener-run",
     "pronoun-run",
     "self-reference",
@@ -192,6 +193,7 @@ PRONOUNS = re.compile(r"^(Its|It|Their|They|This|These|Both)\b", A)
 MACHINE_WHEN = {
     "sentence-start",
     "before-noun",
+    "noun-compound",
     "opener",
     "opener-run",
     "self-verb",
@@ -257,6 +259,8 @@ class State:
     used: set[str] = field(default_factory=set)
     flagged: list[dict] = field(default_factory=list)
     connectives: list[str] = field(default_factory=list)
+    #: Established noun compounds ("power density"): an adjective before one stays unhyphenated.
+    noun_compounds: set[str] = field(default_factory=set)
     opener_re: list[re.Pattern] = field(default_factory=list)
     self_verbs: list[str] = field(default_factory=list)
     pairs: dict[str, dict] = field(default_factory=dict)
@@ -283,6 +287,10 @@ def prepare(cfg: Config) -> State:
         if v["class"] not in ("phrase", "spelling") and v["when"] not in ("opener-run", "self-verb")
     ]
     st.connectives = [v["term"] for v in vocab if v["class"] == "phrase" and v["when"] == "opener"]
+    contrast = st.D("connective.contrast")
+    if contrast != "none":
+        st.connectives += [c.strip().capitalize() for c in contrast.split(",")]
+    st.noun_compounds = {v["term"].lower() for v in vocab if v["when"] == "noun-compound"}
     st.opener_re = [compile_term(v["term"]) for v in vocab if v["when"] == "opener-run"]
     st.self_verbs = [
         re.sub(r"^/|/[a-z]*$", "", v["term"]) for v in vocab if v["when"] == "self-verb"
@@ -399,6 +407,13 @@ def lint_source(
     max_open = int(D("opener.max-run"))
     relative = D("sentence.relative-clause")
     avoid = D("connective.avoid")
+    contrast = D("connective.contrast")
+    avoid_fix = (
+        " or ".join(f"use '{c.strip()}'" for c in contrast.split(","))
+        if contrast != "none"
+        else "give each side its own sentence"
+    )
+    stub_w, stub_after = int(D("sentence.stub-words")), int(D("sentence.stub-after"))
     avoid_re = (
         re.compile(
             r"\b(" + "|".join(re.escape(x.strip()) for x in avoid.split(",")) + r")\b", re.I | A
@@ -436,6 +451,7 @@ def lint_source(
                         or after in FUNCTION_WORDS
                         or after in NOUN_FOLLOWERS
                         or after.endswith("ly")
+                        or f"{m.group(0).split()[-1].lower()} {after}" in st.noun_compounds
                     ):
                         continue
                 if v["replace"] and _defines(u["text"], m.end(), v["replace"]):
@@ -462,11 +478,25 @@ def lint_source(
                 )
 
     prev_open, prev_pron, short_run, section = 0, "", 0, None
+    prev_len, prev_para = 0, None
     for u in units:
         if u["section"] != section:
             # Runs are within one section: a new heading (or list section) starts afresh.
             prev_open, prev_pron, short_run, section = 0, "", 0, u["section"]
         w = [t for t in u["plain"].split(" ") if t]
+        if u.get("para") != prev_para:
+            prev_len, prev_para = 0, u.get("para")
+        if prev_len > stub_after and len(w) < stub_w:
+            add(
+                u["line"],
+                "sentence.no-stub-after-long",
+                sev("sentence.no-stub-after-long"),
+                f"{len(w)}-word stub after a {prev_len}-word sentence (likely a mechanical split): "
+                "rewrite the pair so each sentence carries a linked claim (fold the stub into a "
+                "subordinate or purpose clause of the long one)",
+                u["raw"],
+            )
+        prev_len = len(w)
         vocabulary(u)
         if relative == "forbid" and re.search(r",\s*which\b", u["text"], re.I | A):
             add(
@@ -478,13 +508,22 @@ def lint_source(
             )
         if relative != "allow":
             rm = RESTRICTIVE.search(u["text"])
-            if rm:
+            if rm and relative == "forbid":
                 add(
                     u["line"],
                     "sentence.relative-clause",
                     sev("sentence.relative-clause"),
                     f'"{rm.group(0)}" clause on a noun: use an adjective, a prepositional phrase '
                     f"or a separate sentence (sentence.relative-clause = {relative})",
+                    u["raw"],
+                )
+            elif rm:
+                add(
+                    u["line"],
+                    "sentence.relative-clause",
+                    "info",
+                    f'"{rm.group(0)}" clause on a noun: keep it only if it identifies which noun is meant; '
+                    f"otherwise use an adjective or a prepositional phrase (sentence.relative-clause = {relative})",
                     u["raw"],
                 )
         if ";" in u["plain"]:
@@ -501,7 +540,7 @@ def lint_source(
                     u["line"],
                     "sentence.no-contrast-join",
                     sev("sentence.no-contrast-join"),
-                    f'"{am.group(0)}" is in connective.avoid ({avoid}): give each side its own sentence',
+                    f'"{am.group(0)}" is in connective.avoid ({avoid}): {avoid_fix} (connective.contrast)',
                     u["raw"],
                 )
         if len(w) > max_w:
@@ -509,7 +548,8 @@ def lint_source(
                 u["line"],
                 "sentence.max-words",
                 sev("sentence.max-words"),
-                f"{len(w)} words > {max_w}: split at a logical link",
+                f"{len(w)} words > {max_w}: rewrite it (subordinate clause, 'Although ...', purpose "
+                "clause) so every resulting sentence carries a linked claim; never leave a terse stub",
                 u["raw"],
             )
         short_run = short_run + 1 if len(w) < min_w else 0

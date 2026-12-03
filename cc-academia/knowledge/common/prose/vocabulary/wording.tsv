@@ -60,3 +60,10 @@ outlines	phrase		verb for a background section (develops only when it derives ne
 reviews	phrase		verb for a background section (develops only when it derives new results)	recommended phrasing: a background section is described by what it does (user review 2026-11-23 P2-G4)	common	introduction
 summarises	phrase		verb for a background section (develops only when it derives new results)	recommended phrasing: a background section is described by what it does (user review 2026-11-23 P2-G4)	common	introduction
 /\b(is|are|was|were)\s+(\w+ly\s+)?(reviewed|discussed|presented|compared|introduced|described|examined|investigated|considered|addressed|outlined|surveyed|covered|shown)\s*(?=[.,;:]|$)/i	caution		an announcing verb with no content after it	sentence.no-empty-announcement: say what the review finds	common	all
+power density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+torque density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+current density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+flux density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+energy density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+power factor	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+loss density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all

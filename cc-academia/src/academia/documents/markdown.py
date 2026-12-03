@@ -113,14 +113,17 @@ def md_lines(src: str) -> list[dict]:
 
 
 def md_units(src: str, roles: RoleMap) -> list[dict]:
-    """Sentences [{line, raw, text, plain, section, role}]; a list item or paragraph is split at sentence ends."""
+    """Sentences [{line, raw, text, plain, section, role, para}]; a list item or paragraph is split at sentence
+    ends; ``para`` numbers the paragraph or list item."""
     out: list[dict] = []
     buf: list[tuple[int, str]] = []
     ctx = {"section": "", "role": ""}
+    para = [0]
 
     def flush() -> None:
         if not buf:
             return
+        para[0] += 1
         joined, starts = "", []
         for line, s in buf:
             starts.append((len(joined), line))
@@ -142,6 +145,7 @@ def md_units(src: str, roles: RoleMap) -> list[dict]:
                     "raw": raw,
                     **_views(raw),
                     **ctx,
+                    "para": para[0],
                 }
             )
         buf.clear()
