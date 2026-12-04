@@ -24,7 +24,7 @@ def _escape(cell):
 
 
 def _escape_lines(text):
-    """Lines that look like md structure get a leading backslash (md2slides strips it)."""
+    """Lines that look like md structure get a leading backslash (academia-slides reword strips it)."""
     return "\n".join("\\" + line if ESCAPE_RE.match(line) else line for line in text.split("\n"))
 
 

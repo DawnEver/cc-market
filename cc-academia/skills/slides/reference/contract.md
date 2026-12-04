@@ -28,7 +28,17 @@ What each command promises, and how PowerPoint is driven.
   symmetric crop), `stretch` (explicit opt-in to distortion). `""` leaves a slot empty.
 - Text: replaces the slot's paragraphs keeping the first paragraph's paragraph/run formatting;
   two leading spaces per indent level; `**bold**`; `\n` separates paragraphs.
-- Tables: row count follows the spec (extra rows copy the last row), columns are fixed.
+- Equations: `$LaTeX$` inline, a whole paragraph `$$LaTeX$$` displayed, `\$` a literal dollar.
+  Each becomes a native, editable PowerPoint equation (OMML in `a14:m`, slot size, Cambria Math):
+  LaTeX → MathML (`latex2mathml`) → OMML (Office's `MML2OMML.XSL`, or `$ACADEMIA_SLIDES_MML2OMML`).
+  The fallback run keeps `$LaTeX$`, so `extract` round-trips it. An unbalanced `$`, `$$` sharing
+  a paragraph, unparsable LaTeX or a missing XSL → hard error, never plain text.
+- Tables: row count follows the spec (extra rows copy the last row), columns are fixed. A
+  pattern's `table_style = N` gives its tables the style of the first table on template slide N
+  (tblPr + style id; per cell role — header row / first column / body — tcPr, alignment, size,
+  run fill); text, bold and equations are kept.
+- `add_texts` / `add_images` / `add_tables` on a `keep` or `pattern` slide add boxes at explicit
+  positions (inches); the full spec is the docstring of `src/academia/documents/slides/build.py`.
 - **Unfilled slots are dropped** — template content never leaks into generated slides.
 - More items than slots, unknown pattern, missing file, out-of-range slide → hard error.
 - Template slides not listed with `keep` (including pattern slides) are removed.
@@ -45,8 +55,14 @@ What each command promises, and how PowerPoint is driven.
 ### `academia-slides preview <deck.pptx> [out_dir] [--dpi 80] [--columns 3]`
 
 - Microsoft PowerPoint exports a PDF (`documents/slides/powerpoint.py`), Ghostscript rasterises it to
-  `slide-NN.png`, and `contact.png` tiles all slides. Default out_dir
+  `slide-NN.png`, and `contact.png` tiles all slides. Windows without Ghostscript: PowerPoint
+  exports each `slide-NN.png` itself (COM, read-only, `WithWindow=False` — never the user's focus). Default out_dir
   `<deck dir>/preview/<deck stem>/`. Read `contact.png` first.
+
+### `academia-slides restyle <deck.pptx> --pattern-slide N --slides 23,24 -o <out.pptx>`
+
+- Same restyle for an existing deck: every table on `--slides` takes the style of the first table
+  on slide N. Writes a new file (refuses the input path); nothing else changes.
 
 ### `academia-slides pdf <deck.pptx> [output.pdf]` — on demand only
 
@@ -73,6 +89,17 @@ What each command promises, and how PowerPoint is driven.
 - Previewing opens and closes the deck in PowerPoint in the background; tell the user before the
   first preview of a session.
 
+
+## Content rules (user rulings 2026-11-23)
+
+1. **Equations are equations.** Every formula on a slide is a native equation (`$...$`), never
+   plain text such as `k = (P_DC + P_AC)/P_DC` or Unicode pseudo-subscripts.
+2. **Phenomenon first, then cause.** An explanation slide (or sequence) shows what is observed
+   (figure, table, numbers) first, then the mechanism (equations), then the conclusion.
+3. **No filler under figures.** No caption that repeats the title or names the view ("contour
+   view"); text under a figure must add information.
+4. **Tables use the deck's own table style** — `table_style = N` on a pattern, or
+   `academia-slides restyle` for an existing deck — never a generic style such as python-pptx's default.
 
 ## Known limits
 

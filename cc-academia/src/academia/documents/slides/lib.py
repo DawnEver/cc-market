@@ -10,6 +10,8 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
 
+from academia.documents.slides import omml
+
 EMU_PER_INCH = 914400
 TITLE_TYPES = {PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE, PP_PLACEHOLDER.VERTICAL_TITLE}
 FOOTER_TYPES = {PP_PLACEHOLDER.SLIDE_NUMBER, PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.DATE}
@@ -156,9 +158,13 @@ def _as_rpr(el):
     return rpr
 
 
+JC = {"l": "left", "ctr": "center", "r": "right", "just": "left", "dist": "left"}
+
+
 def set_text(tx_body, text):
     """Replace all paragraphs of an a:txBody / p:txBody with `text`, keeping the first paragraph's
-    paragraph and run formatting. Two leading spaces per indent level; **bold** supported."""
+    paragraph and run formatting. Two leading spaces per indent level; **bold** supported;
+    `$...$` / whole-paragraph `$$...$$` become native equations (omml.py), `\\$` is a literal $."""
     paras = tx_body.findall(qn("a:p"))
     proto = paras[0] if paras else etree.Element(qn("a:p"))
     ppr = proto.find(qn("a:pPr"))
@@ -185,18 +191,32 @@ def set_text(tx_body, text):
             end.tag = qn("a:endParaRPr")
             p.append(end)
             continue
+        segments = split_bold(stripped)
+        lone = len(segments) == 1 and omml.split_math(segments[0][0])
+        if lone and len(lone) == 1 and lone[0][0] == "inline":
+            # PowerPoint would centre an equation-only paragraph; keep the paragraph's alignment
+            algn = new_ppr.get("algn", "l") if ppr is not None or level else "l"
+            seg_rpr = copy.deepcopy(rpr)
+            if segments[0][1]:
+                seg_rpr.set("b", "1")
+            p.append(omml.equation(lone[0][1], seg_rpr, jc=JC.get(algn, "left")))
+            continue
         for seg, bold in split_bold(stripped):
-            for k, piece in enumerate(seg.split(BR)):
-                if k:
-                    etree.SubElement(p, qn("a:br")).append(copy.deepcopy(rpr))
-                if not piece:
+            seg_rpr = copy.deepcopy(rpr)
+            if bold:
+                seg_rpr.set("b", "1")
+            for kind, span in omml.split_math(seg):
+                if kind != "text":
+                    p.append(omml.equation(span, seg_rpr, display=kind == "display"))
                     continue
-                r = etree.SubElement(p, qn("a:r"))
-                run_rpr = copy.deepcopy(rpr)
-                if bold:
-                    run_rpr.set("b", "1")
-                r.append(run_rpr)
-                etree.SubElement(r, qn("a:t")).text = piece
+                for k, piece in enumerate(span.split(BR)):
+                    if k:
+                        etree.SubElement(p, qn("a:br")).append(copy.deepcopy(rpr))
+                    if not piece:
+                        continue
+                    r = etree.SubElement(p, qn("a:r"))
+                    r.append(copy.deepcopy(seg_rpr))
+                    etree.SubElement(r, qn("a:t")).text = piece
 
 
 def get_text(tx_body):
@@ -211,6 +231,8 @@ def get_text(tx_body):
                 chunks.append((BR, None))
                 continue
             t = r.findtext(qn("a:t")) or ""
+            if r.getparent().tag != f"{{{omml.MC_NS}}}Fallback":
+                t = t.replace("$", "\\$")  # an equation's fallback run already reads $LaTeX$
             rp = r.find(qn("a:rPr"))
             chunks.append((t, rp is not None and rp.get("b") in ("1", "true")))
         merged = []
@@ -244,6 +266,31 @@ def get_table(graphic_frame_el):
     ]
 
 
+def set_table_columns(graphic_frame_el, ncols, width_emu):
+    """Re-grid a table to `ncols` equal columns over `width_emu`: extra columns copy the last cell of each row
+    (its style), surplus columns are removed. The one place a table's column count changes."""
+    if ncols < 1:
+        raise ValueError("a table needs at least one column")
+    grid = graphic_frame_el.find(".//" + qn("a:tblGrid"))
+    cols = grid.findall(qn("a:gridCol"))
+    for tr in table_rows(graphic_frame_el):
+        tcs = tr.findall(qn("a:tc"))
+        while len(tcs) < ncols:
+            new = copy.deepcopy(tcs[-1])
+            tcs[-1].addnext(new)
+            tcs.append(new)
+        for tc in tcs[ncols:]:
+            tr.remove(tc)
+    while len(cols) < ncols:
+        new = copy.deepcopy(cols[-1])
+        cols[-1].addnext(new)
+        cols.append(new)
+    for col in cols[ncols:]:
+        grid.remove(col)
+    for col in grid.findall(qn("a:gridCol")):
+        col.set("w", str(int(width_emu) // ncols))
+
+
 def set_table(graphic_frame_el, rows):
     """Fill a table; row count follows `rows` (extra rows deep-copy the last row), columns are fixed."""
     trs = table_rows(graphic_frame_el)
@@ -266,3 +313,69 @@ def set_table(graphic_frame_el, rows):
             tr.findall(qn("a:tc")), list(values) + [""] * (ncols - len(values)), strict=False
         ):
             set_text(tc.find(qn("a:txBody")), str(value))
+
+
+M_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+M_JC, M_VAL = M_NS + "jc", M_NS + "val"
+_BEFORE_FILL = {qn("a:ln")}
+
+
+def first_table(slide):
+    """The first table graphic frame of a slide, or ValueError."""
+    for shape in slide.shapes:
+        if getattr(shape, "has_table", False) and shape.has_table:
+            return shape._element
+    raise ValueError("slide has no table to copy a table style from")
+
+
+def apply_table_style(graphic_frame_el, pattern_frame_el):
+    """Give a table the look of a pattern table: its tblPr (style id + first-row/column/band flags),
+    and per cell ROLE (header row / first column / body, i.e. pattern cell [min(r,1)][min(c,1)])
+    its tcPr, paragraph properties, font size and run fill. Text, bold and equations are kept."""
+    pat = [tr.findall(qn("a:tc")) for tr in table_rows(pattern_frame_el)]
+    tbl, pat_tbl = (
+        graphic_frame_el.find(".//" + qn("a:tbl")),
+        pattern_frame_el.find(".//" + qn("a:tbl")),
+    )
+    if not pat or pat_tbl is None or tbl is None:
+        raise ValueError("pattern has no table to copy a table style from")
+    old = tbl.find(qn("a:tblPr"))
+    new = copy.deepcopy(pat_tbl.find(qn("a:tblPr")))
+    if old is not None:
+        tbl.replace(old, new)
+    else:
+        tbl.insert(0, new)
+    for r, tr in enumerate(table_rows(graphic_frame_el)):
+        prow = pat[min(r, len(pat) - 1, 1)]
+        for c, tc in enumerate(tr.findall(qn("a:tc"))):
+            _style_cell(tc, prow[min(c, len(prow) - 1, 1)])
+
+
+def _style_cell(tc, role):
+    role_ppr = role.find(".//" + qn("a:pPr"))
+    role_rpr = next(role.iter(qn("a:rPr"), qn("a:endParaRPr")), None)
+    size = role_rpr.get("sz") if role_rpr is not None else None
+    fill = role_rpr.find(qn("a:solidFill")) if role_rpr is not None else None
+    old_tcpr, new_tcpr = tc.find(qn("a:tcPr")), role.find(qn("a:tcPr"))
+    if old_tcpr is not None:
+        tc.remove(old_tcpr)
+    if new_tcpr is not None:
+        tc.append(copy.deepcopy(new_tcpr))
+    algn = "l"
+    for p in tc.find(qn("a:txBody")).findall(qn("a:p")):
+        old = p.find(qn("a:pPr"))
+        if old is not None:
+            p.remove(old)
+        if role_ppr is not None:
+            p.insert(0, copy.deepcopy(role_ppr))
+            algn = role_ppr.get("algn", "l")
+        for jc in p.iter(M_JC):
+            jc.set(M_VAL, JC.get(algn, "left"))
+    for rpr in tc.iter(qn("a:rPr"), qn("a:endParaRPr")):
+        if size:
+            rpr.set("sz", size)
+        for f in rpr.findall(qn("a:solidFill")):
+            rpr.remove(f)
+        if fill is not None:
+            at = 1 if len(rpr) and rpr[0].tag in _BEFORE_FILL else 0
+            rpr.insert(at, copy.deepcopy(fill))

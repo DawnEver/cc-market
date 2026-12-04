@@ -34,7 +34,13 @@ embed = ["numpy>=2.0"]
 # Word round trip (academia-docx); pywin32 drives Word for compare and pdf on Windows.
 docx = ["python-docx>=1.1,<2", "pywin32>=306; platform_system == 'Windows'"]
 # PowerPoint decks (academia-slides); pywin32 drives PowerPoint for preview and pdf on Windows.
-slides = ["python-pptx>=1.0,<2", "Pillow>=10", "pywin32>=306; platform_system == 'Windows'"]
+slides = [
+    "python-pptx>=1.0,<2",
+    "Pillow>=10",
+    # $...$ in text slots -> MathML -> Office Math (with Office's MML2OMML.XSL).
+    "latex2mathml>=3.77",
+    "pywin32>=306; platform_system == 'Windows'",
+]
 
 [project.scripts]
 academia = "academia.cli:main"

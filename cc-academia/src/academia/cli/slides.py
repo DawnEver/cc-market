@@ -22,7 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(
         prog="academia-slides",
-        description="Template-faithful decks: inspect, build, lint, preview, pdf; extract/reword "
+        description="Template-faithful decks: inspect, build, lint, preview, restyle, pdf; extract/reword "
         "for wording edits of an existing deck.",
     )
     parser.add_argument("--version", action="version", version=f"cc-academia slides {__version__}")
@@ -48,6 +48,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("out_dir", nargs="?")
     p.add_argument("--dpi", type=int, default=80)
     p.add_argument("--columns", type=int, default=3)
+
+    p = sub.add_parser(
+        "restyle",
+        help="Give the tables of an existing deck the style of the first table on a pattern slide.",
+    )
+    p.add_argument("deck")
+    p.add_argument("--pattern-slide", type=int, required=True)
+    p.add_argument("--slides", required=True, help="Comma-separated 1-based slide numbers.")
+    p.add_argument("-o", "--output", required=True)
 
     p = sub.add_parser("pdf", help="Export a deck to PDF via PowerPoint. On demand only.")
     p.add_argument("deck")
@@ -96,6 +105,18 @@ def run_lint(args: argparse.Namespace) -> int:
     errors = sum(i.severity == "error" for i in issues)
     print(f"{errors} error(s), {len(issues) - errors} warning(s)")
     return 1 if errors or (args.strict and issues) else 0
+
+
+def run_restyle(args: argparse.Namespace) -> int:
+    from academia.documents.slides import restyle
+
+    slides = [int(s) for s in args.slides.split(",")]
+    try:
+        count = restyle.restyle(args.deck, args.pattern_slide, slides, args.output)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    print(f"{args.output}: {count} table(s) restyled")
+    return 0
 
 
 def _render_failure(error: Exception) -> UsageError:
@@ -154,6 +175,7 @@ def handlers() -> dict:
         "build": run_build,
         "lint": run_lint,
         "preview": run_preview,
+        "restyle": run_restyle,
         "pdf": run_pdf,
         "extract": run_extract,
         "reword": run_reword,

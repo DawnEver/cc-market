@@ -11,7 +11,8 @@ The spec (`deck.toml`) is the **working copy**; the user's template `.pptx` is r
 `uv run --project "<plugin-root>" academia-slides ...` (see `skills/_shared/running-the-cli.md`;
 `<plugin-root>` comes from this skill's path). It needs the `slides` extra:
 `uv sync --project "<plugin-root>" --extra slides`. Preview and PDF also need Microsoft PowerPoint and
-Ghostscript. What each command promises, and the PowerPoint renderer notes: `reference/contract.md`.
+Ghostscript (on Windows, preview works without Ghostscript); equations need Office's
+`MML2OMML.XSL` (or `ACADEMIA_SLIDES_MML2OMML`). What each command promises, and the PowerPoint renderer notes: `reference/contract.md`.
 
 ## Where tasks live
 
@@ -29,6 +30,7 @@ rebuild and append delivered files to `outputs`. Finished tasks move intact to
 | Inspect | `01-inspect.md` | `academia-slides inspect <template> [--slides N]` | Find the pattern slide(s); read their slot labels |
 | Spec | `02-spec.md` | write `deck.toml` | Map inputs -> patterns and slots; `keep` template slides |
 | Build | `03-build.md` | `academia-slides build <deck.toml>` | New dated deck in the task's `out/` |
+| Restyle | `reference/contract.md` | `academia-slides restyle <deck> --pattern-slide N --slides a,b -o <out>` | Existing deck's tables take the deck's own style |
 | Verify | `04-verify.md` | `academia-slides lint`, then `academia-slides preview`; read `contact.png` | Mandatory after every build |
 | Reword | `05-reword.md` | `academia-slides extract` -> edit -> `academia-slides reword` | Text-only edits of an existing deck |
 | PDF | `06-pdf.md` | `academia-slides pdf <deck>` | Only when a PDF is actually needed |
@@ -43,3 +45,6 @@ Read the phase file for the step you are at and follow it.
 4. No invented wording: titles and captions come from the inputs or the user. If a name is a guess, say so and ask.
 5. The first preview in a session opens PowerPoint in the background — say so once.
 6. PDF last, never first.
+7. Content rulings (`reference/contract.md`): formulas are native equations (`$...$`), never plain
+   text; explanations go phenomenon -> cause -> conclusion; no filler captions under figures; tables
+   take the deck's own table style.
