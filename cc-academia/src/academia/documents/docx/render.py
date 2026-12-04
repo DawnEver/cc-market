@@ -5,19 +5,23 @@ Reads a `academia-docx extract` transcript (.md), walks the ORIGINAL template .d
 with the md's content. Original layout and styles survive; unanchored
 (new) blocks are inserted after the previous anchored block.
 
-Usage:  academia-docx render <input.md> <template.docx> [output.docx] [--no-track-changes]
+Usage:  academia-docx render <input.md> <template.docx> [output.docx] [--author NAME] [--no-track-changes]
 
-Review mode is the default: rewritten blocks are wrapped in w:ins
-revision elements (author "AI Agent") so the user can accept or
-reject AI-added content in Word's Review pane. Blocks whose md content
-equals the template's current text are left untouched (no revision).
-Use `--no-track-changes` only when the user explicitly requests a clean copy.
+Review mode is the default: a changed block keeps its old text as a deletion
+(w:del) beside the new text as an insertion (w:ins), both stamped with the
+`Revision` author and time, so the user can accept or reject each side in
+Word's Review pane. Inserted paragraphs and table rows, and deleted ones,
+are revisions too. Blocks whose md content equals the template's current
+text are left untouched (no revision). A `revision` of None writes a clean
+copy — only when the user explicitly asks for one.
 """
 
 import copy
 import datetime
+import itertools
 import os
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from docx import Document
@@ -37,12 +41,92 @@ HEADER_LINE = re.compile(r"^>\s*\*\*(HEADER|FOOTER)\*\*\s*(?:<!--\s*(ccx\d+)\s*-
 IMAGE_TOKEN = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
 IMAGE_LINE = re.compile(r"^\s*(?:!\[[^\]]*\]\([^)\s]+\)\s*)+$")
 
-# Track-changes (review mode): inserted content is wrapped in w:ins so the
-# user can accept/reject it in Word's Review pane. This is the default.
-TRACK_FLAG = "--track-changes"
-NO_TRACK_FLAG = "--no-track-changes"
-AUTHOR = "AI Agent"
-DATE = "2026-08-05T00:00:00Z"
+
+@dataclass
+class Revision:
+    """Who and when every tracked change of one render is attributed to.
+
+    Ids are drawn from one counter per render; `render` starts it above every
+    `w:id` already in the document, so revision ids never collide.
+    """
+
+    author: str
+    when: datetime.datetime
+    _ids: itertools.count = field(default_factory=lambda: itertools.count(1), repr=False)
+
+    @classmethod
+    def now(cls, author: str) -> "Revision":
+        return cls(author, datetime.datetime.now(datetime.UTC).replace(microsecond=0))
+
+    @property
+    def date(self) -> str:
+        return self.when.astimezone(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def start_ids_after(self, highest: int) -> None:
+        self._ids = itertools.count(highest + 1)
+
+    def mark(self, parent, tag):
+        """A new `w:ins` / `w:del` element carrying this revision's id, author and date."""
+        return parent.makeelement(
+            qn(tag),
+            {
+                qn("w:id"): str(next(self._ids)),
+                qn("w:author"): self.author,
+                qn("w:date"): self.date,
+            },
+        )
+
+    def mark_paragraph(self, p_elm, tag):
+        """Mark a paragraph's mark inserted or deleted (w:pPr/w:rPr/w:ins|w:del)."""
+        ppr = p_elm.find(qn("w:pPr"))
+        if ppr is None:
+            ppr = p_elm.makeelement(qn("w:pPr"), {})
+            p_elm.insert(0, ppr)
+        rpr = ppr.find(qn("w:rPr"))
+        if rpr is None:
+            rpr = ppr.makeelement(qn("w:rPr"), {})
+            ppr.append(rpr)
+        rpr.append(self.mark(rpr, tag))
+
+    def mark_row(self, tr, tag):
+        """Mark a table row inserted or deleted (w:trPr/w:ins|w:del)."""
+        trpr = tr.find(qn("w:trPr"))
+        if trpr is None:
+            trpr = tr.makeelement(qn("w:trPr"), {})
+            tbl_pr_ex = tr.find(qn("w:tblPrEx"))
+            if tbl_pr_ex is not None:
+                tbl_pr_ex.addnext(trpr)
+            else:
+                tr.insert(0, trpr)
+        trpr.append(self.mark(trpr, tag))
+
+    def delete_runs(self, parent):
+        """Turn the runs directly under `parent` (a paragraph, hyperlink or insertion) into
+        deletions: each run is wrapped in w:del and its w:t / w:instrText become w:delText /
+        w:delInstrText. Existing deletions are left as they are."""
+        for child in list(parent):
+            if child.tag == qn("w:r"):
+                for t in child.findall(qn("w:t")):
+                    t.tag = qn("w:delText")
+                for t in child.findall(qn("w:instrText")):
+                    t.tag = qn("w:delInstrText")
+                d = self.mark(parent, "w:del")
+                child.addprevious(d)
+                d.append(child)
+            elif child.tag in (qn("w:hyperlink"), qn("w:ins"), qn("w:smartTag")):
+                self.delete_runs(child)
+
+
+def _highest_id(doc):
+    """The highest numeric w:id in the body, headers and footers."""
+    roots = [doc.element.body] + [c._element for s in doc.sections for c in (s.header, s.footer)]
+    ids = [
+        int(v)
+        for root in roots
+        for e in root.iter()
+        if (v := e.get(qn("w:id"))) is not None and v.isdigit()
+    ]
+    return max(ids, default=0)
 
 
 def enable_track_revisions(doc):
@@ -103,20 +187,14 @@ def _make_element(elm, tag, attrs=None):
     return e
 
 
-def _new_run(paragraph, text, fmt, link_part, ins_ctx):
-    """Append one run. `ins_ctx` (dict with 'n') wraps the run in a w:ins
-    revision element when track-changes is on. w:t keeps leading/trailing
+def _new_run(paragraph, text, fmt, link_part, rev):
+    """Append one run. A `rev` wraps the run in a w:ins revision. w:t keeps leading/trailing
     spaces with xml:space="preserve" — without it Word silently drops
     run-boundary spaces (e.g. 'adding ==GBP 200,000== by' → 'addingGBP…by')."""
     elm = paragraph._p
     holder = elm
-    if ins_ctx is not None:
-        ins_ctx["n"] += 1
-        ins = _make_element(
-            elm,
-            "w:ins",
-            {qn("w:id"): str(ins_ctx["n"]), qn("w:author"): AUTHOR, qn("w:date"): DATE},
-        )
+    if rev is not None:
+        ins = rev.mark(elm, "w:ins")
         elm.append(ins)
         holder = ins
     if isinstance(fmt, tuple) and fmt[0] == "link":
@@ -195,21 +273,24 @@ def _unchanged(template_elm, md_text):
     return not ("**" in md_text and not _has_bold(template_elm))
 
 
-def set_paragraph_md(p, text, link_part, track=False):
+def set_paragraph_md(p, text, link_part, rev=None):
     """Replace a paragraph's runs with parsed inline markdown.
     Keeps w:pPr and any ccx bookmark pair (the round-trip anchors).
-    With track-changes on, blocks whose content is unchanged are left
-    untouched (no revision); changed blocks are rewritten as w:ins."""
+    With a `rev`, blocks whose content is unchanged are left untouched (no
+    revision); a changed block keeps its old runs as w:del and gains the new
+    ones as w:ins. Without one, the old runs are simply replaced."""
     elm = p._p
-    if track and _unchanged(elm, text):
+    if rev is not None and _unchanged(elm, text):
         return  # unchanged — template text stays pristine, no revision
-    ins_ctx = {"n": 0} if track else None
-    for child in list(elm):
-        if child.tag in (qn("w:pPr"), qn("w:bookmarkStart"), qn("w:bookmarkEnd")):
-            continue
-        elm.remove(child)
+    if rev is not None:
+        rev.delete_runs(elm)
+    else:
+        for child in list(elm):
+            if child.tag in (qn("w:pPr"), qn("w:bookmarkStart"), qn("w:bookmarkEnd")):
+                continue
+            elm.remove(child)
     for text_i, fmt in parse_inline(text):
-        _new_run(p, text_i, fmt, link_part, ins_ctx)
+        _new_run(p, text_i, fmt, link_part, rev)
 
 
 def _cell_plain(cell):
@@ -219,13 +300,22 @@ def _cell_plain(cell):
     return " ".join(_plain_text(p._p) for p in cell.paragraphs)
 
 
-def set_cell_text(cell, text, link_part, track=False):
+def set_cell_text(cell, text, link_part, rev=None):
+    """One md cell -> the cell's first paragraph. Further paragraphs are removed;
+    with a `rev` they are deleted as revisions (runs and paragraph marks), so
+    accepting merges the cell into one paragraph and rejecting restores it."""
     paras = cell.paragraphs
-    if track and _norm_ws(_cell_plain(cell)) == _norm_ws(_md_plain(text)):
+    if rev is not None and _norm_ws(_cell_plain(cell)) == _norm_ws(_md_plain(text)):
         return  # unchanged cell — leave as-is (multi-paragraph layout kept)
-    for extra in paras[1:]:
-        extra._p.getparent().remove(extra._p)
-    set_paragraph_md(paras[0], text, link_part, track=track)
+    if rev is None:
+        for extra in paras[1:]:
+            extra._p.getparent().remove(extra._p)
+    else:
+        for extra in paras[1:]:
+            rev.delete_runs(extra._p)
+        for merged in paras[:-1]:
+            rev.mark_paragraph(merged._p, "w:del")
+    set_paragraph_md(paras[0], text, link_part, rev=rev)
 
 
 # -------------------------------------------------------------- md parsing
@@ -356,28 +446,47 @@ def build_anchor_map(doc):
 # ------------------------------------------------------------- table sync
 
 
-def sync_table(table, md_rows, link_part, track=False):
+def sync_table(table, md_rows, link_part, rev=None):
     """Fill table from md rows. Grid-indexed: row.cells maps 1:1 to md cells
-    (merged cells are written at every spanned position — same tc, same text)."""
+    (merged cells are written at every spanned position — same tc, same text).
+    Extra rows copy the last row's layout with its content cleared; with a
+    `rev` they are inserted rows, and rows the md dropped are deleted rows
+    (kept in the table until the deletion is accepted)."""
     nrows = len(md_rows)
-    while len(table.rows) < nrows:
-        last = table.rows[-1]._tr
-        last.addnext(copy.deepcopy(last))
-    while len(table.rows) > nrows:
-        tr = table.rows[-1]._tr
-        tr.getparent().remove(tr)
+    rows = [row._tr for row in table.rows]
+    for tr in rows[nrows:]:
+        if rev is None:
+            tr.getparent().remove(tr)
+            continue
+        for p in tr.iter(qn("w:p")):
+            rev.delete_runs(p)
+        rev.mark_row(tr, "w:del")
+    while len(rows) < nrows:
+        new = copy.deepcopy(rows[-1])
+        for p in new.iter(qn("w:p")):
+            for child in list(p):
+                if child.tag != qn("w:pPr"):
+                    p.remove(child)
+        for trpr in new.findall(qn("w:trPr")):
+            for mark in [*trpr.findall(qn("w:ins")), *trpr.findall(qn("w:del"))]:
+                trpr.remove(mark)
+        rows[-1].addnext(new)
+        rows.append(new)
+        if rev is not None:
+            rev.mark_row(new, "w:ins")
     for r in range(nrows):
         cells = table.rows[r].cells
         for c in range(min(len(cells), len(md_rows[r]))):
-            set_cell_text(cells[c], md_rows[r][c], link_part, track=track)
+            set_cell_text(cells[c], md_rows[r][c], link_part, rev=rev)
 
 
 # --------------------------------------------------------------- insert
 
 
-def insert_block(doc, body_elm, cursor, block, link_part, track=False):
+def insert_block(doc, body_elm, cursor, block, link_part, rev=None):
     """Insert an unanchored block after cursor; returns the new element.
-    With track-changes on, the whole new block is a w:ins revision."""
+    With a `rev`, the whole new block is an insertion: its runs, its paragraph
+    marks and, for a table, every row."""
     if block["kind"] == "table":
         t = doc.add_table(
             rows=len(block["rows"]), cols=max((len(r) for r in block["rows"]), default=1)
@@ -387,22 +496,38 @@ def insert_block(doc, body_elm, cursor, block, link_part, track=False):
         tbl = t._tbl
         body_elm.remove(tbl)
         cursor.addnext(tbl)
-        sync_table(t, block["rows"], link_part, track=track)
+        _fill_new_table(t, block["rows"], link_part, rev)
         return tbl
     if block["kind"] == "image":
-        return _insert_images(doc, body_elm, cursor, block["paths"], track)
+        return _insert_images(doc, body_elm, cursor, block["paths"], rev)
     # paragraph-like
     style = f"Heading {block.get('level', 1)}" if block["kind"] == "heading" else None
     p = doc.add_paragraph("", style=style) if style else doc.add_paragraph()
     body_elm.remove(p._p)
     cursor.addnext(p._p)
-    ins_ctx = {"n": 0} if track else None
+    if rev is not None:
+        rev.mark_paragraph(p._p, "w:ins")
     for text_i, fmt in parse_inline(block.get("text", "")):
-        _new_run(p, text_i, fmt, link_part, ins_ctx)
+        _new_run(p, text_i, fmt, link_part, rev)
     return p._p
 
 
-def _insert_images(doc, body_elm, cursor, paths, track):
+def _fill_new_table(table, md_rows, link_part, rev):
+    """A new table has nothing to delete: write each cell as an insertion and
+    mark every row and paragraph mark inserted."""
+    for r, row in enumerate(table.rows):
+        if rev is not None:
+            rev.mark_row(row._tr, "w:ins")
+        for c, cell in enumerate(row.cells):
+            p = cell.paragraphs[0]
+            if rev is not None:
+                rev.mark_paragraph(p._p, "w:ins")
+            text = md_rows[r][c] if c < len(md_rows[r]) else ""
+            for text_i, fmt in parse_inline(text):
+                _new_run(p, text_i, fmt, link_part, rev)
+
+
+def _insert_images(doc, body_elm, cursor, paths, rev):
     """Centred paragraph holding the pictures, scaled to share text width."""
     sec = doc.sections[-1]
     width = int((sec.page_width - sec.left_margin - sec.right_margin) * 0.95 / len(paths))
@@ -417,14 +542,12 @@ def _insert_images(doc, body_elm, cursor, paths, track):
         run.add_picture(path, width=width)
         if n < len(paths):
             run.add_text(" ")
-        if track:
-            ins = _make_element(
-                p._p,
-                "w:ins",
-                {qn("w:id"): str(90000 + n), qn("w:author"): AUTHOR, qn("w:date"): DATE},
-            )
+        if rev is not None:
+            ins = rev.mark(p._p, "w:ins")
             run._r.addprevious(ins)
             ins.append(run._r)
+    if rev is not None:
+        rev.mark_paragraph(p._p, "w:ins")
     return p._p
 
 
@@ -439,7 +562,9 @@ def default_output_path(md_path, docx_path, today=None):
     return Path(project_dir) / "out" / f"{stem}-{date}.docx"
 
 
-def render(md_path, docx_path, out_path, track_changes=True):
+def render(md_path, docx_path, out_path, revision):
+    """Patch `md_path` into a copy of `docx_path` at `out_path`. `revision` (a
+    `Revision`) writes every change as a tracked change; None writes a clean copy."""
     template_path = os.path.normcase(os.path.abspath(docx_path))
     output_path = os.path.normcase(os.path.abspath(out_path))
     same_file = template_path == output_path
@@ -451,8 +576,10 @@ def render(md_path, docx_path, out_path, track_changes=True):
     with open(md_path, encoding="utf-8") as f:
         md_text = f.read()
     doc = Document(docx_path)
-    if track_changes:
+    rev = revision
+    if rev is not None:
         enable_track_revisions(doc)
+        rev.start_ids_after(_highest_id(doc))
     body_elm = doc.element.body
     anchors = build_anchor_map(doc)
     link_part = doc.part
@@ -487,15 +614,15 @@ def render(md_path, docx_path, out_path, track_changes=True):
             kind, elm = entry
             if kind == "p" and block["kind"] != "table":
                 p = Paragraph(elm, doc)
-                set_paragraph_md(p, block.get("text", ""), link_part, track=track_changes)
+                set_paragraph_md(p, block.get("text", ""), link_part, rev=rev)
             elif kind == "tbl" and block["kind"] == "table":
-                sync_table(Table(elm, doc), block["rows"], link_part, track=track_changes)
+                sync_table(Table(elm, doc), block["rows"], link_part, rev=rev)
             if elm.getparent() is body_elm:  # only body blocks position inserts
                 cursor = elm
         else:
             if cursor is None:
                 cursor = body_elm[0]
-            cursor = insert_block(doc, body_elm, cursor, block, link_part, track=track_changes)
+            cursor = insert_block(doc, body_elm, cursor, block, link_part, rev=rev)
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
     doc.save(out_path)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
+import subprocess
 from pathlib import Path
 
 from academia.core.errors import UsageError
@@ -40,6 +41,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("template")
     p.add_argument(
         "output", nargs="?", help="Default: <markdown dir>/out/<template stem>-<yyMMdd>.docx."
+    )
+    p.add_argument(
+        "--author",
+        help="Revision author shown in Word's Review pane (default: git config user.name).",
     )
     p.add_argument(
         "--no-track-changes",
@@ -83,14 +88,32 @@ def run_extract(args: argparse.Namespace) -> int:
     return 0
 
 
+def git_user_name() -> str:
+    """The configured git user.name, or "" when git or the setting is absent."""
+    try:
+        result = subprocess.run(
+            ["git", "config", "user.name"], capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return ""
+    return result.stdout.strip()
+
+
 def run_render(args: argparse.Namespace) -> int:
     from academia.documents.docx import render
 
+    revision = None
+    if not args.no_track_changes:
+        author = args.author or git_user_name()
+        if not author:
+            raise UsageError(
+                "render: no revision author. Pass --author NAME, or set one with "
+                'git config --global user.name "NAME".'
+            )
+        revision = render.Revision.now(author)
     out = args.output or render.default_output_path(args.markdown, args.template)
     try:
-        path = render.render(
-            args.markdown, args.template, out, track_changes=not args.no_track_changes
-        )
+        path = render.render(args.markdown, args.template, out, revision)
     except ValueError as error:
         raise UsageError(str(error)) from error
     print(f"rendered: {path}")

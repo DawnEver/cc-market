@@ -1,6 +1,6 @@
 ---
 name: docx
-description: Word <-> Markdown round trip with tracked changes - transcribe a .docx (form, proposal, report) to anchored Markdown, iterate on the Markdown, render it back into the original template as Word revisions (w:ins, author "AI Agent"), build a structured document, diff two documents as tracked changes, convert to PDF on demand. Use for "fill this Word form", "edit the docx", "update the proposal in Word", "render with track changes", "compare these two versions" (including the same requests in Chinese).
+description: Word <-> Markdown round trip with tracked changes - transcribe a .docx (form, proposal, report) to anchored Markdown, iterate on the Markdown, render it back into the original template as Word revisions (w:del for the old text, w:ins for the new, by the user's name), build a structured document, diff two documents as tracked changes, convert to PDF on demand. Use for "fill this Word form", "edit the docx", "update the proposal in Word", "render with track changes", "compare these two versions" (including the same requests in Chinese).
 argument-hint: <command> [docx-file] [md-file]
 ---
 
@@ -26,7 +26,7 @@ on every substantive revision. Finished tasks move intact to `<data-root>/cc-doc
 |-------|------|---------|--------------|
 | Extract | `01-extract.md` | `academia-docx extract <in.docx> [out.md]` | Transcribe to Markdown; stamps invisible `ccxN` bookmarks into the docx so content can be patched back |
 | Edit | `02-edit.md` | edit the `.md` | AI and human iterate on Markdown; anchors (`<!-- ccxN -->`) are the map |
-| Render | `03-render.md` | `academia-docx render <in.md> <template.docx> [out.docx] [--no-track-changes]` | Patch the Markdown back into the anchored template, styles preserved, changes as revisions |
+| Render | `03-render.md` | `academia-docx render <in.md> <template.docx> [out.docx] [--author NAME] [--no-track-changes]` | Patch the Markdown back into the anchored template, styles preserved, changes as revisions |
 | PDF | `04-pdf.md` | `academia-docx pdf <in.docx> [out.pdf]` | Word conversion (Windows) — only when a PDF is needed |
 | Build | `reference/contract.md` | `academia-docx build <content.py> <out_dir> [--baseline <docx>] [--name <stem>]` | Structured content module -> clean Word document; with `--baseline` also a colour-coded review |
 | Diff | `reference/contract.md` | `academia-docx compare <original.docx> <revised.docx> <out.docx>` | Tracked-changes diff via Word's Compare engine (Windows) |

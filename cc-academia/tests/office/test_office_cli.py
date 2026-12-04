@@ -13,7 +13,7 @@ from academia.cli import docx as docx_cli
 from academia.cli import docx_main
 
 
-def test_extract_then_render_writes_revisions_by_the_agent(tmp_path):
+def test_extract_then_render_writes_revisions_by_the_author(tmp_path):
     template = tmp_path / "Form.docx"
     doc = Document()
     doc.add_paragraph("Original")
@@ -23,11 +23,11 @@ def test_extract_then_render_writes_revisions_by_the_agent(tmp_path):
     md = template.with_suffix(".md")
     md.write_text(md.read_text(encoding="utf-8").replace("Original", "Changed"), encoding="utf-8")
     out = tmp_path / "out" / "Form-new.docx"
-    assert docx_main(["render", str(md), str(template), str(out)]) == 0
+    assert docx_main(["render", str(md), str(template), str(out), "--author", "Agent"]) == 0
 
     body = Document(out).element.body
     inserted = body.findall(".//" + qn("w:ins"))
-    assert inserted and inserted[0].get(qn("w:author")) == "AI Agent"
+    assert inserted and inserted[0].get(qn("w:author")) == "Agent"
 
 
 def test_render_onto_the_template_is_a_usage_error(tmp_path):

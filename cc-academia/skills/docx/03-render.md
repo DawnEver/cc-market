@@ -6,7 +6,7 @@ academia-docx render <input.md> <template.docx> [output.docx] [--no-track-change
 
 Default output: `<md-project>/out/<template-stem>-<yyMMdd>.docx`. The renderer rejects an output path that resolves to the template itself.
 
-Review mode is the default for every project: changed content is written as revisions by "AI Agent" and Word tracking is enabled. Use `--no-track-changes` only when the user explicitly requests a clean copy with changes already accepted.
+Review mode is the default for every project: old text becomes a tracked deletion and new text a tracked insertion, both by the author (`--author NAME`, default `git config user.name`) at the render time, and Word tracking is enabled. Use `--no-track-changes` only when the user explicitly requests a clean copy with changes already accepted.
 
 ## What happens
 

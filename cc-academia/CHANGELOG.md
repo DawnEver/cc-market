@@ -15,6 +15,13 @@ build if they drift.
 - `academia-slides` (extra `slides`, skill `slides`): `inspect`, `build` (deck.toml patterns), `lint`, `preview`
   (PowerPoint + Ghostscript contact sheet), `pdf`, `extract` / `reword` (anchored wording round trip). Code in
   `documents.slides`.
+- `academia-docx render` writes complete revisions: old text as `w:del` beside new text as `w:ins`; inserted and
+  deleted paragraphs and table rows are revisions; author from `--author` (default `git config user.name`, never a
+  fixed name); date = render time in UTC; ids unique per document. `render.render` takes a `Revision` (or None for
+  a clean copy) instead of `track_changes`.
+- `academia-slides`: `$...$` / `$$...$$` native equations (`latex2mathml` in the `slides` extra), `table_style` on a
+  pattern and `academia-slides restyle`, `add_texts` / `add_images` / `add_tables`, Windows preview without
+  Ghostscript (ported from ai-agents `feat/cc-slides-equations-and-explanation-order`).
 - `academia doctor` reports the two extras. The standalone `scripts/*.py` entry points are gone; transcripts now
   start `<!-- academia-docx extract transcript of: ... -->` and `<!-- academia-slides source: ... -->`.
 

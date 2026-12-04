@@ -14,6 +14,8 @@ from docx.oxml.ns import qn
 
 from academia.documents.docx import extract, render
 
+REV = render.Revision.now("Test Author")
+
 
 class RoundTripSafetyTests(unittest.TestCase):
     def test_default_output_is_in_project_out_directory(self):
@@ -41,7 +43,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             doc.save(template)
 
             first_md.write_text(extract.to_markdown(str(template)), encoding="utf-8")
-            render.render(str(first_md), str(template), str(output))
+            render.render(str(first_md), str(template), str(output), REV)
             second_md.write_text(extract.to_markdown(str(output)), encoding="utf-8")
 
             first_lines = first_md.read_text(encoding="utf-8").splitlines()[1:]
@@ -59,12 +61,12 @@ class RoundTripSafetyTests(unittest.TestCase):
             extract.to_markdown(str(template))
             transcript.write_text("<!-- ccx1 --> Changed\n", encoding="utf-8")
 
-            render.render(str(transcript), str(template), str(output))
+            render.render(str(transcript), str(template), str(output), REV)
 
             with zipfile.ZipFile(output) as package:
                 document_xml = package.read("word/document.xml")
                 settings_xml = package.read("word/settings.xml")
-            self.assertIn(b'<w:ins w:id="1" w:author="AI Agent"', document_xml)
+            self.assertIn(b'w:author="Test Author"', document_xml)
             self.assertIn(b"<w:trackRevisions", settings_xml)
 
     def test_clean_render_requires_explicit_opt_out(self):
@@ -78,7 +80,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             extract.to_markdown(str(template))
             transcript.write_text("<!-- ccx1 --> Changed\n", encoding="utf-8")
 
-            render.render(str(transcript), str(template), str(output), track_changes=False)
+            render.render(str(transcript), str(template), str(output), None)
 
             with zipfile.ZipFile(output) as package:
                 document_xml = package.read("word/document.xml")
@@ -103,7 +105,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             transcript.write_text("<!-- ccx1 --> Changed\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "template"):
-                render.render(str(transcript), str(template), str(template))
+                render.render(str(transcript), str(template), str(template), REV)
 
     def test_render_rejects_unknown_anchor(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -117,7 +119,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             transcript.write_text("<!-- ccx999 --> Changed\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "ccx999"):
-                render.render(str(transcript), str(template), str(output))
+                render.render(str(transcript), str(template), str(output), REV)
             self.assertFalse(output.exists())
 
     def test_render_rejects_anchor_kind_mismatch(self):
@@ -132,7 +134,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             transcript.write_text("<!-- ccx1 -->\n| A |\n|---|\n| B |\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "ccx1"):
-                render.render(str(transcript), str(template), str(output))
+                render.render(str(transcript), str(template), str(output), REV)
             self.assertFalse(output.exists())
 
     def test_image_line_inserts_pictures_side_by_side(self):
@@ -154,7 +156,7 @@ class RoundTripSafetyTests(unittest.TestCase):
                 "<!-- ccx1 --> Original\n\n![a](fig.png) ![b](fig.png)\n", encoding="utf-8"
             )
 
-            render.render(str(transcript), str(template), str(output))
+            render.render(str(transcript), str(template), str(output), REV)
 
             out = Document(output)
             drawings = out.element.body.findall(".//" + qn("w:drawing"))
