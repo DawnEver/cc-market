@@ -360,6 +360,20 @@ def write_main(argv: list[str] | None = None) -> int:
     return _dispatch(write_cli.build_parser(), write_cli.handlers(), argv or sys.argv[1:])
 
 
+def docx_main(argv: list[str] | None = None) -> int:
+    _configure_standard_streams()
+    from academia.cli import docx as docx_cli
+
+    return _dispatch(docx_cli.build_parser(), docx_cli.handlers(), argv or sys.argv[1:])
+
+
+def slides_main(argv: list[str] | None = None) -> int:
+    _configure_standard_streams()
+    from academia.cli import slides as slides_cli
+
+    return _dispatch(slides_cli.build_parser(), slides_cli.handlers(), argv or sys.argv[1:])
+
+
 def referee_main(argv: list[str] | None = None) -> int:
     _configure_standard_streams()
     return _dispatch(build_referee_parser(), _referee_handlers(), argv or sys.argv[1:])

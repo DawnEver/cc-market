@@ -17,6 +17,8 @@ uv run --project "<plugin-root>" academia-read <command> [flags]
 uv run --project "<plugin-root>" academia-referee  <command> [flags]
 uv run --project "<plugin-root>" academia  <command> [flags]
 uv run --project "<plugin-root>" academia-write  <command> [flags]   # writing checks, from the LaTeX project root
+uv run --project "<plugin-root>" academia-docx  <command> [flags]    # Word <-> Markdown round trip
+uv run --project "<plugin-root>" academia-slides <command> [flags]   # PowerPoint decks
 ```
 
 Why `--project` rather than a bare `academia-read`: the playbook and the code it
@@ -64,6 +66,8 @@ Some commands need dependencies that are not installed by default:
 | `acquire` | HTTP PDF download |
 | `browser` | publisher sites that require a real browser |
 | `pdf` | PDF decomposition and manuscript ingest |
+| `docx` | `academia-docx` (Word round trip) |
+| `slides` | `academia-slides` (PowerPoint decks) |
 | `plot` | `academia-read stats --plots` |
 | `zotero` | the Zotero bridge |
 | `ai` | deep-read and synthesis through litellm |

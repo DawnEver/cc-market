@@ -1,0 +1,160 @@
+"""``academia-docx`` — the Word <-> Markdown round trip.
+
+Markdown is the working copy, the ``.docx`` the delivery, PDF on demand only. Command bodies live in
+``academia.documents.docx``; this module only parses arguments and reports paths.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import os
+from pathlib import Path
+
+from academia.core.errors import UsageError
+
+
+def build_parser() -> argparse.ArgumentParser:
+    from academia import __version__
+
+    parser = argparse.ArgumentParser(
+        prog="academia-docx",
+        description="Word <-> Markdown round trip: extract, render (review mode by default), build, "
+        "compare, pdf.",
+    )
+    parser.add_argument("--version", action="version", version=f"cc-academia docx {__version__}")
+    sub = parser.add_subparsers(dest="command")
+
+    p = sub.add_parser(
+        "extract",
+        help="Transcribe a .docx to anchored Markdown; stamps invisible ccxN bookmarks into the docx.",
+    )
+    p.add_argument("docx")
+    p.add_argument("output", nargs="?", help="Markdown path (default: beside the docx).")
+
+    p = sub.add_parser(
+        "render",
+        help="Patch edited Markdown back into its anchored template; changes are w:ins revisions.",
+    )
+    p.add_argument("markdown")
+    p.add_argument("template")
+    p.add_argument(
+        "output", nargs="?", help="Default: <markdown dir>/out/<template stem>-<yyMMdd>.docx."
+    )
+    p.add_argument(
+        "--no-track-changes",
+        action="store_true",
+        help="Write a clean copy without revisions. Only when the user asks for one.",
+    )
+
+    p = sub.add_parser(
+        "build",
+        help="Render a structured content module (TITLE, CONTENT) to a clean Word document.",
+    )
+    p.add_argument("content", help="Content module (.py) defining TITLE and CONTENT.")
+    p.add_argument("out_dir")
+    p.add_argument(
+        "--baseline", help="Baseline .docx: also write a colour-coded review against it."
+    )
+    p.add_argument("--name", help="Output stem (default: the content file's stem).")
+    p.add_argument("--label", default="baseline", help="Label shown in the review header.")
+
+    p = sub.add_parser(
+        "compare", help="Tracked-changes diff of two documents via Word's Compare engine (Windows)."
+    )
+    p.add_argument("original")
+    p.add_argument("revised")
+    p.add_argument("output")
+
+    p = sub.add_parser("pdf", help="Convert a .docx to PDF via Word (Windows). On demand only.")
+    p.add_argument("docx")
+    p.add_argument("output", nargs="?", help="Default: beside the input.")
+    return parser
+
+
+def run_extract(args: argparse.Namespace) -> int:
+    from academia.documents.docx import extract
+
+    out = Path(args.output) if args.output else Path(args.docx).with_suffix(".md")
+    text = extract.to_markdown(args.docx)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    print(f"transcribed: {args.docx} -> {out}")
+    return 0
+
+
+def run_render(args: argparse.Namespace) -> int:
+    from academia.documents.docx import render
+
+    out = args.output or render.default_output_path(args.markdown, args.template)
+    try:
+        path = render.render(
+            args.markdown, args.template, out, track_changes=not args.no_track_changes
+        )
+    except ValueError as error:
+        raise UsageError(str(error)) from error
+    print(f"rendered: {path}")
+    return 0
+
+
+def run_build(args: argparse.Namespace) -> int:
+    from academia.documents.docx import build
+
+    title, content = build.load_content_module(args.content)
+    name = args.name or Path(args.content).stem
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    clean = out_dir / f"{name}.docx"
+    build.build_clean(title, content).save(clean)
+    print(f"clean:  {clean}")
+    if args.baseline:
+        review = out_dir / f"{name}_review.docx"
+        build.build_review(title, content, args.baseline, args.label).save(review)
+        print(f"review: {review}")
+    print(f"word count (incl. table cells): {build.word_count(title, content)}")
+    return 0
+
+
+def run_compare(args: argparse.Namespace) -> int:
+    from academia.documents.docx import compare
+
+    out = os.path.abspath(args.output)
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+    path = compare.compare(os.path.abspath(args.original), os.path.abspath(args.revised), out)
+    print(f"tracked: {path}")
+    return 0
+
+
+def run_pdf(args: argparse.Namespace) -> int:
+    from academia.documents.docx import pdf
+
+    src = os.path.abspath(args.docx)
+    dst = os.path.abspath(args.output) if args.output else os.path.splitext(src)[0] + ".pdf"
+    os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
+    print(f"pdf: {pdf.convert(src, dst)}")
+    return 0
+
+
+def handlers() -> dict:
+    commands = {
+        "extract": run_extract,
+        "render": run_render,
+        "build": run_build,
+        "compare": run_compare,
+        "pdf": run_pdf,
+    }
+    return {name: _needs_extra(run) for name, run in commands.items()}
+
+
+def _needs_extra(run):
+    """Name the missing extra instead of failing on an import deep inside a command."""
+
+    def guarded(args: argparse.Namespace) -> int:
+        if importlib.util.find_spec("docx") is None:
+            raise UsageError(
+                "academia-docx requires the 'docx' extra: "
+                'uv sync --project "<plugin-root>" --extra docx'
+            )
+        return run(args)
+
+    return guarded

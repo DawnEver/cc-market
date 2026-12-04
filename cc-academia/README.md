@@ -4,7 +4,8 @@
 
 Academic research toolchain for Claude Code and Codex: systematic literature
 review, manuscript writing in LaTeX, manuscript peer review, and reviewer
-discovery for a journal editor.
+discovery for a journal editor; plus Word and PowerPoint deliverables built
+from Markdown and declarative specs.
 
 Skill workflows over one deterministic Python library, one public knowledge base
 (`knowledge/`) and one accumulating local database.
@@ -27,6 +28,8 @@ manifest refers to the other installation.
 | Review of your own edit | skill `review` with target `own` (lint, `review-writing` agent, compile, page budget) | invoke `review` with `own` |
 | Writing knowledge | skills `field-reading`, `style-profiling`, `ruling-capture` | same names |
 | Word counts | skill `count-tex` (`academia-write word-count`) | invoke `count-tex` |
+| Word documents | skill `docx` (`academia-docx`: Markdown round trip, tracked-change render, compare, PDF; extra `docx`) | invoke `docx` |
+| Slide decks | skill `slides` (`academia-slides`: template patterns, lint, PowerPoint preview; extra `slides`) | invoke `slides` |
 
 Literature review asks once for an output language (`workspace.toml` → `[output]
 language`, e.g. `"zh-CN"`, default `"en"`). Briefs, screening explanations, paper cards

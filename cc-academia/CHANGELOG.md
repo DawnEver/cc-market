@@ -6,6 +6,18 @@ build if they drift.
 
 ## [Unreleased]
 
+### Added: Word and PowerPoint tooling (moved from ai-agents cc-docx and cc-slides)
+
+- `academia-docx` (extra `docx`, skill `docx`): `extract` (docx -> anchored Markdown), `render` (patch back into the
+  template; changes as `w:ins` revisions by "AI Agent" unless `--no-track-changes`), `build` (content module -> clean
+  document, optional colour-coded review against a baseline), `compare` (Word Compare engine), `pdf`. Code in
+  `documents.docx`.
+- `academia-slides` (extra `slides`, skill `slides`): `inspect`, `build` (deck.toml patterns), `lint`, `preview`
+  (PowerPoint + Ghostscript contact sheet), `pdf`, `extract` / `reword` (anchored wording round trip). Code in
+  `documents.slides`.
+- `academia doctor` reports the two extras. The standalone `scripts/*.py` entry points are gone; transcripts now
+  start `<!-- academia-docx extract transcript of: ... -->` and `<!-- academia-slides source: ... -->`.
+
 ### Changed: author rulings 2026-12-03
 
 - `mech.compound-hyphen`: an adjective before an established noun compound (phrase vocabulary, when

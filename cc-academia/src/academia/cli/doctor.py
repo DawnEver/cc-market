@@ -21,6 +21,8 @@ OPTIONAL_MODULES = {
     "pdf": "paper_pdf_ingest",
     "plot": "matplotlib",
     "embed": "numpy",
+    "docx": "docx",
+    "slides": "pptx",
 }
 
 
