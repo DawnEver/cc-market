@@ -227,6 +227,8 @@ search_window_years = 0
 candidate_pool = 300
 top_papers = 50
 max_papers_per_candidate = 10
+# Leading pages of a fetched PDF read for author addresses; the last page
+# (biographies) is always read too. 0 reads the whole paper.
 pdf_front_pages = 30
 page_request_delay = 1.0
 host_failure_budget = 2

@@ -1157,3 +1157,19 @@ def test_pdf_text_falls_back_when_the_layout_reader_is_absent(monkeypatch):
     assert "fallback@uni.edu.example" in contact.pdf_text(
         _one_page_pdf("write to fallback@uni.edu.example")
     )
+
+
+def test_pdf_front_pages_bounds_the_pages_read_but_keeps_the_last_page():
+    """A long PDF is cut to its first pages plus the biography page."""
+    body = _three_page_pdf(
+        "front matter front@uni.edu.example",
+        "manuscript body body@uni.edu.example",
+        "author biography back@uni.edu.example",
+    )
+
+    text = contact.pdf_text(body, front_pages=1)
+
+    assert "front@uni.edu.example" in text
+    assert "body@uni.edu.example" not in text
+    assert "back@uni.edu.example" in text
+    assert "body@uni.edu.example" in contact.pdf_text(body, front_pages=0)

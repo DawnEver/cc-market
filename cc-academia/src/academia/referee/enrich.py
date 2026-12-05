@@ -491,6 +491,11 @@ MAX_PAGE_BYTES = 1_000_000
 #: run a few seconds, not a few minutes.
 HOST_FAILURE_BUDGET = 2
 
+#: Leading pages of a fetched PDF that are read; the last page (author
+#: biographies) is always read too. 0 reads the whole paper. The policy key
+#: ``retrieval.pdf_front_pages`` overrides it.
+PDF_FRONT_PAGES = 30
+
 #: Seconds between requests. One page per researcher, so politeness costs little.
 PAGE_REQUEST_DELAY = 1.0
 
@@ -516,7 +521,7 @@ class PageFetcher:
         max_bytes: int = MAX_PAGE_BYTES,
         failure_budget: int = HOST_FAILURE_BUDGET,
         timeout: int = 15,
-        pdf_front_pages: int = 1,
+        pdf_front_pages: int = PDF_FRONT_PAGES,
         fallback_getter=None,
         rescue_getter=None,
     ) -> None:
@@ -585,7 +590,7 @@ class PageFetcher:
         return (text or "")[: self._max_bytes]
 
 
-def _page_fetcher_as_text(result, url: str, *, pdf_front_pages: int = 1) -> tuple[str, str]:
+def _page_fetcher_as_text(result, url: str, *, pdf_front_pages: int = PDF_FRONT_PAGES) -> tuple[str, str]:
     """Normalise a getter's return value to ``(text, final_url)``.
 
     Bytes are the real fetch: an address printed only in a paper's PDF is

@@ -42,6 +42,7 @@ from academia.core import log
 from academia.core.models import Person
 from academia.referee.enrich import (
     EMAIL_CONFIDENCE,
+    PDF_FRONT_PAGES,
     EmailFinding,
     extract_emails,
     match_email_to_person,
@@ -146,9 +147,6 @@ def is_publisher_address(email: str) -> bool:
     return any(local.startswith(marker) for marker in _PUBLISHER_LOCALS)
 
 
-#: Compatibility argument; the fast path now scans the whole paper.
-PDF_FRONT_PAGES = 1
-
 #: A PDF whose bytes start with anything else is a publisher's error page.
 PDF_MAGIC = b"%PDF"
 
@@ -172,7 +170,7 @@ def pdf_text(body: bytes, *, front_pages: int = PDF_FRONT_PAGES) -> str:
     rather than the feature simply going dark: an address printed only in a PDF
     is the one the editorial system will not have.
     """
-    del front_pages  # retained for source-compatible callers and policy files
+    body = _front_and_last_pages(body, front_pages)
     try:
         from pathlib import Path
         from tempfile import TemporaryDirectory
@@ -194,6 +192,30 @@ def pdf_text(body: bytes, *, front_pages: int = PDF_FRONT_PAGES) -> str:
         # extra could make a PDF unreadable that had been readable without it.
         log.detail(f"paper_pdf_ingest could not read PDF: {error}")
         return _pdf_text_via_pymupdf(body)
+
+
+def _front_and_last_pages(body: bytes, front_pages: int) -> bytes:
+    """The PDF cut to its first ``front_pages`` pages plus its last page.
+
+    ``front_pages <= 0`` keeps the whole paper. Without PyMuPDF, or for a PDF it
+    cannot open, the body is returned whole: reading more is the safe failure.
+    """
+    if front_pages <= 0:
+        return body
+    try:
+        import pymupdf
+    except ImportError:  # pragma: no cover - depends on optional extra
+        return body
+    try:
+        with pymupdf.open(stream=body, filetype="pdf") as document:
+            count = document.page_count
+            if count <= front_pages + 1:
+                return body
+            document.select([*range(front_pages), count - 1])
+            return document.tobytes()
+    except Exception as error:  # a malformed PDF is read whole downstream
+        log.detail(f"could not cut PDF to its front pages: {error}")
+        return body
 
 
 def _pdf_text_via_pymupdf(body: bytes) -> str:
