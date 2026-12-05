@@ -300,8 +300,10 @@ A journal that genuinely requires exclusion rather than preference sets
 
 ## Presenting it
 
-Hand over the workbook, then walk the user through the top handful rather than
-dumping the table. For each:
+Hand over the workbook itself (`ongoing/<slug>/<slug>.xlsx`); everything in `5-shortlist/` is working material,
+kept so a verdict can be disputed, not sent to anybody. Do not paste a shortlist table into the conversation as a
+substitute: the workbook states the rule behind every column and a pasted table does not. Walk the user through
+the top handful. For each:
 
 - who they are and where
 - the two or three papers that make them a fit
@@ -315,12 +317,40 @@ Then flag what needs their judgement:
 - an unusually thin shortlist — nearly always a query problem, so offer to go
   back to step 01 rather than quietly lowering the bar
 
-Say plainly that **Clear\*** means *no detected conflict*. If the user reads it as
-a guarantee, correct that: a bibliographic database cannot prove the absence of a
-personal, financial or competitive relationship.
+What the shortlist means:
+
+- **Clear\*** is *no detected conflict*. Never report it as "no conflict": a
+  bibliographic database cannot prove the absence of a personal, financial or
+  competitive relationship. Say so if the user reads it as a guarantee.
+- **Blocked candidates stay on the list.** An editor needs to see that an obvious
+  name was considered and why it was set aside.
+- **A score is never the whole answer.** Every row carries its evidence, and each
+  dossier breaks the score into components.
+- **Email `not found` means not found.** No address is ever generated from a
+  name-and-domain pattern; a guess either bounces or reaches the wrong person.
 
 ## Afterwards
 
-Offer to record who was invited. Invitation history feeds the next manuscript's
-ranking; without it, someone who never responds keeps resurfacing at the top of
-every shortlist.
+Once invitations go out, record them — one command per candidate:
+
+```bash
+uv run --project "<plugin-root>" academia-referee invite --slug <slug> --person <person_id> --invited-at 2026-03-01 --responded yes --accepted no --note "thorough, on time"
+```
+
+When the editor can save the manuscript's ScholarOne *Assign Reviewers* page,
+`academia-referee import-scholarone` records every invitation on it at once, with its
+status — see `04-enrich.md`.
+
+Leave `--responded` unset while the outcome is still open. Run the command again
+for the same person when the answer arrives: it amends that invitation rather
+than adding a second one.
+
+**This is bookkeeping, not an input.** No rule and no score reads whether an
+invitation was answered — the two rules that did were removed, because they
+asked one question on two windows and abstained for everybody on any store
+without a long history. What the record buys you is knowing who you have
+already asked, on this submission and every earlier one; it is one of the few
+facts nobody can re-derive, so it travels between machines. It is reported
+beside a candidate in `shortlist.csv` and in their dossier.
+
+Offer this; do not do it unasked.

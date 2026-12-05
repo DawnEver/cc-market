@@ -3,7 +3,7 @@
 # Field habits: prose
 
 - Contribution lists: numbered contribution lists in the introduction are a field norm; a separate section roadmap is
-  usually absent in short papers. Related: argument.no-enumerative-scaffolding, introduction.roadmap.
+  usually absent in short papers. Related: introduction.contribution-list, introduction.roadmap.
 - Abstract numbers: abstracts state direction only, but give dataset sizes. Related: numbers.abstract-conclusion,
   position.detail-follows-position.
 - Self-reference: "this work" and "this paper" alternate; "we" is pervasive. Related: self-reference.

@@ -5,27 +5,12 @@ description: Manuscript writing in LaTeX or Markdown - drafting, revising and co
 
 # write
 
-Writing knowledge lives in `<plugin-root>/knowledge/` on two axes.
-
-- **Sources** (parallel, none overrides another): `common`, `venue`, `field`, `preset`, and `project` (one paper's
-  facts, in `<paper>/.academia/`, never in the plugin).
-- **Content types**: prose, figure, table, data, equation, reference, caption.
-
-Five forms per content type: **rule**, **dimension** (a choice; the owning source sets the value, else "default
-used"), **vocabulary**, **template**, **criterion** (a review question, shared with peer review). Schemas:
-`knowledge/README.md`.
+Writing knowledge lives in `<plugin-root>/knowledge/`; its model (sources, objects, scope, forms, jurisdiction)
+is `<plugin-root>/knowledge/README.md` - read it only to add or change knowledge.
 
 A project names its sources in `<paper>/.academia/profile.tsv` (`kind id value evidence`). Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` from the project root or any folder below it
 (the nearest `.academia/` above the working directory, or above the first file named, is the project; see
 `skills/_shared/running-the-cli.md`; `<plugin-root>` comes from this skill's path).
-
-**Markdown manuscripts.** `lint-prose`, `lint-table`, `check-data` and `word-count` read a `.md` file as well as
-LaTeX: name it (`academia-write lint-prose scratch/introduction.md`, `academia-write word-count
-scratch/introduction.md`). `#` headings are the sections (`## Introduction`, `## Abstract` set the part), IEEE
-numeric citations (`[3]`, `[5]–[9]`) read as citations, the `References`/`Bibliography` section is not prose,
-image alt text is the caption, `[^id]` is a footnote, `$$` blocks are display maths, pipe tables are tables. A
-check Markdown cannot express is printed as `skipped for Markdown: <rule> (<reason>)`; `compile` and
-`page-budget` need the LaTeX build.
 
 Load only what the part being edited needs (progressive disclosure):
 
@@ -75,6 +60,7 @@ human reader, not for drafting.
 | Figures (`academia.figure`, `academia-write check-figure`) | `figure.md` |
 | Tables (`academia-write lint-table`) | `table.md` |
 | Result numbers (`\val{id}` registry, `academia-write check-data`) | `data.md` |
+| A Markdown manuscript (`.md` instead of LaTeX) | `markdown.md` |
 | New field | the `field-reading` skill |
 | New style preset | the `style-profiling` skill |
 | The user corrects the writing | the `ruling-capture` skill |

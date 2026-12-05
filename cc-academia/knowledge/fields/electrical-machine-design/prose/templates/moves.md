@@ -17,7 +17,7 @@
 3. Survey of prior approaches grouped by method, each with a drawback -- 57/67.
 4. Gap: "However, ..." contrast naming what prior studies lack -- 61/67 (related: sentence.no-contrast-join).
 5. Purpose: "Therefore/In this paper ..." -- 64/67.
-6. Contribution list, numbered (1)-(3) or "First ... Second ..." -- 24/67 (more in 2025-26 papers; related: argument.no-enumerative-scaffolding, argument.no-announced-novelty).
+6. Contribution list, numbered (1)-(3) or "First ... Second ..." -- 24/67 (more in 2025-26 papers; related: introduction.contribution-list, argument.no-announced-novelty).
 7. Roadmap paragraph by section -- 30/67 (rare in 4-page digests, standard in journals).
 
 ### Method / model

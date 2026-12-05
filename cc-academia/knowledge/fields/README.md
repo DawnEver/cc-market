@@ -19,7 +19,7 @@ All four fields keep the same section skeleton: context, specific problem, prior
 this paper, then findings. They differ in register and in where numbers go. Five habits appear
 in every field; each field's `habits.md` gives its counts and links the related dimension or rule id.
 
-1. Numbered contribution lists and "organized as follows" roadmaps (argument.no-enumerative-scaffolding, introduction.roadmap, structure.no-structure-preview).
+1. Numbered contribution lists and "organized as follows" roadmaps (introduction.contribution-list, introduction.roadmap, structure.no-structure-preview).
 2. Announced novelty: "novel", "to the best of our knowledge" (argument.no-announced-novelty).
 3. ", which" tails, "while"/"although" contrasts, and "However" as the gap marker (sentence.relative-clause, sentence.no-contrast-join).
 4. Personified subjects for papers, methods and models: "results reveal", "the model learns"

@@ -64,6 +64,14 @@ HEADERS = {
     "criteria": "id content source scope angle applies question why provenance",
     "profile": "kind id value evidence",
 }
+#: A scope token that gates a reviewer rule or a criterion on a dimension value: ``<dimension>=<value>`` or
+#: ``<dimension>!=<value>`` (e.g. ``introduction.contribution-list!=none``).
+CONDITION = re.compile(r"([a-z][\w.-]*?)(!?=)([\w-]+)", re.ASCII)
+#: References an item or a template makes to another id: ``related: <id>, <id>`` and ``rule <id>``.
+REFERENCE = re.compile(
+    r"(?i:related):\s*((?:[a-z][\w-]*\.[\w.-]*\w\s*,\s*)*[a-z][\w-]*\.[\w.-]*\w)|\brule ([a-z][\w-]*\.[\w.-]*\w)",
+    re.ASCII,
+)
 #: Rule-id namespaces that are language correctness: common only, never relaxed.
 CORRECTNESS = re.compile(r"^(grammar|mech)\.")
 PROJECT_DIR = (".academia",)
@@ -323,13 +331,20 @@ def resolve(
     templates: list[dict] = []
     values: list[dict] = []
     data: dict[str, list[dict]] = {"units": [], "palettes": []}
+    gated: list[tuple[dict, str]] = []
     plugin = k.parent
 
     def where(s: dict, content: str, file: str) -> str:
         src = "common" if s["kind"] == "common" else f"{FOLDER[s['kind']]}/{s['name']}"
         return f"knowledge/{src}/{content}/{file}"
 
-    def scope_ok(item: dict, what: str) -> None:
+    def scope_ok(item: dict, what: str, conditions: bool = False) -> None:
+        if conditions:
+            gated.append((item, what))
+        elif conditions_of(item):
+            errors.append(
+                f"{item['_at']}: {what} scope has a dimension condition; only a reviewer rule or a criterion can be gated"
+            )
         bad = scope_errors(item.get("scope", ""))
         if bad:
             errors.append(
@@ -408,7 +423,7 @@ def resolve(
                             tail = "; each fact lives in one place"
                         errors.append(f"{at}: rule {rid} is already defined at {prev['_at']}{tail}")
                         continue
-                    scope_ok(r, f"rule {rid}")
+                    scope_ok(r, f"rule {rid}", not r["check"].startswith("lint:"))
                     rules[rid] = {**r, "origin": origin}
             elif name == "criteria.tsv":
                 rows, errs = read_tsv(file, "criteria", k)
@@ -433,7 +448,7 @@ def resolve(
                             f"{at}: criterion {cid} is already defined at {prev['_at']}; each fact lives in one place"
                         )
                         continue
-                    scope_ok(c, f"criterion {cid}")
+                    scope_ok(c, f"criterion {cid}", True)
                     criteria[cid] = {**c, "origin": origin}
             elif name == "dimensions.tsv":
                 if s["kind"] != "common":
@@ -448,7 +463,7 @@ def resolve(
                         errors.append(
                             f'{d["_at"]}: dimension {d["id"]} has content "{d["content"]}"; it belongs in knowledge/common/{d["content"]}/dimensions.tsv'
                         )
-                    if d["owner"] not in KINDS:
+                    if any(o not in KINDS for o in d["owner"].split(",")):
                         errors.append(
                             f'{d["_at"]}: dimension {d["id"]} owner "{d["owner"]}" must be one of {", ".join(KINDS)}'
                         )
@@ -492,7 +507,7 @@ def resolve(
                 data["palettes"] = read_tsv(file, None, k)[0]
             elif not name.endswith(".md"):
                 errors.append(
-                    f"{_rel(file, k)}: unknown knowledge file; see knowledge/README.md for the five forms"
+                    f"{_rel(file, k)}: unknown knowledge file; see knowledge/README.md for the six forms"
                 )
 
     # Project files: vocabulary.tsv and optional rules.tsv (project is a source like any other).
@@ -559,11 +574,12 @@ def resolve(
                 f'{v["_at"]}: no dimension "{v["id"]}" is defined; define it in knowledge/common/<content>/dimensions.tsv first'
             )
             continue
-        if d["owner"] != ok:
-            place = (
+        if ok not in d["owner"].split(","):
+            place = " or ".join(
                 '<paper>/.academia/profile.tsv, kind "dimension"'
-                if d["owner"] == "project"
-                else f"knowledge/{FOLDER.get(d['owner'], 'common')}/<name>/{d['content']}/values.tsv"
+                if o == "project"
+                else f"knowledge/{FOLDER.get(o, 'common')}/<name>/{d['content']}/values.tsv"
+                for o in d["owner"].split(",")
             )
             errors.append(
                 f"{v['_at']}: dimension {v['id']} is owned by {d['owner']}, not {ok}; set it in the {d['owner']} source ({place})"
@@ -613,6 +629,34 @@ def resolve(
             errors.append(
                 f'{v["_at"]}: term "{v["term"]}" names rule {rid}, which is not in the effective rules (add the source that defines it to the profile)'
             )
+
+    # Dimension conditions in a scope name a defined dimension and one of its options.
+    for item, what in gated:
+        for dim_id, _, value in conditions_of(item):
+            d = defs.get(dim_id)
+            cond = next(t for t in _tokens(item) if t.startswith(dim_id))
+            if not d:
+                errors.append(f'{item["_at"]}: {what} condition "{cond}": no dimension {dim_id}')
+            elif not _check_option(d, value):
+                errors.append(
+                    f'{item["_at"]}: {what} condition "{cond}": {value} is not an option of {dim_id} ({d["options"]})'
+                )
+
+    # Every "related: <id>" and "rule <id>" in a criterion or template names a live item.
+    live = {*rules, *criteria, *defs}
+    texts = [
+        (c["_at"], f"criterion {c['id']}", f"{c['question']} {c['why']}") for c in criteria.values()
+    ] + [
+        (t["path"], "template", (plugin / t["path"]).read_text(encoding="utf-8")) for t in templates
+    ]
+    for at, what, text in texts:
+        for listed, single in REFERENCE.findall(text):
+            for ref in [x.strip() for x in (listed or single).split(",")]:
+                if ref not in live:
+                    errors.append(
+                        f"{at}: {what} names {ref}, which is not a rule, criterion or dimension in the effective set; "
+                        "point it at the live id (MAPPING.tsv records retired ones)"
+                    )
 
     if root:
         sources.append({"kind": "project", "name": "project", "dir": root.joinpath(*PROJECT_DIR)})
@@ -710,7 +754,8 @@ def criteria_markdown(
     rows = [
         c
         for c in cfg.criteria.values()
-        if (not applies or c["applies"] in (applies, "both"))
+        if conditions_hold(cfg, c)
+        and (not applies or c["applies"] in (applies, "both"))
         and (not angles or c["angle"] in angles)
     ]
     out = ["# Review criteria", "", f"Sources: {source_list(cfg)}"]
@@ -724,16 +769,38 @@ def criteria_markdown(
     return "\n".join(out)
 
 
+def _tokens(item: dict) -> list[str]:
+    return [t.strip() for t in item.get("scope", "").split(",")]
+
+
+def conditions_of(item: dict) -> list[tuple[str, str, str]]:
+    """The dimension conditions of an item's scope: ``(dimension, "=" or "!=", value)``."""
+    return [m.groups() for t in _tokens(item) if (m := CONDITION.fullmatch(t))]
+
+
+def conditions_hold(cfg: Config, item: dict) -> bool:
+    """Whether every dimension condition of the item's scope holds for the effective values."""
+    for dim_id, op, value in conditions_of(item):
+        cur = cfg.dimensions.get(dim_id, {}).get("value")
+        if (cur == value) != (op == "="):
+            return False
+    return True
+
+
 def scope_errors(scope: str) -> list[str]:
-    """Tokens of a ``scope`` cell that are not in SCOPES."""
-    return [t for t in (x.strip().lstrip("!") for x in scope.split(",")) if t not in SCOPES]
+    """Tokens of a ``scope`` cell that are neither in SCOPES nor a dimension condition."""
+    return [
+        t
+        for t in (x.strip().lstrip("!") for x in scope.split(","))
+        if t not in SCOPES and not CONDITION.fullmatch(t)
+    ]
 
 
 def _scoped(item: dict, scope: str | None) -> bool:
     """An item applies to ``scope`` when it names it or ``all`` and does not exclude it."""
     if not scope:
         return True
-    tokens = [t.strip() for t in item.get("scope", "").split(",")]
+    tokens = [t for t in _tokens(item) if not CONDITION.fullmatch(t)]
     return f"!{scope}" not in tokens and (
         scope in tokens or "all" in tokens or all(t.startswith("!") for t in tokens)
     )
@@ -765,8 +832,8 @@ def _first_sentence(text: str) -> str:
     return m.group(1) if m else text.strip()
 
 
-def _in_index(item: dict, scope: str) -> bool:
-    if item.get("content") not in SCOPE_OBJECTS[scope]:
+def _in_index(cfg: Config, item: dict, scope: str) -> bool:
+    if item.get("content") not in SCOPE_OBJECTS[scope] or not conditions_hold(cfg, item):
         return False
     tokens = item.get("scope", "").split(",")
     if scope in _EXPLICIT:
@@ -780,7 +847,7 @@ def _in_index(item: dict, scope: str) -> bool:
 
 def _dimensions_of(cfg: Config, item: dict) -> list[dict]:
     """Dimensions an item follows: the one with its id, or each named in its statement."""
-    text = f"{item['id']} {item.get('statement', '')} {item.get('question', '')}"
+    text = f"{item['id']} {item.get('scope', '')} {item.get('statement', '')} {item.get('question', '')}"
     return [
         d
         for d in cfg.dimensions.values()
@@ -815,7 +882,7 @@ def context_index(
     out = [
         f"{r['id']} — {_first_sentence(r['statement'])}"
         for r in cfg.rules.values()
-        if task == "write" and not r["check"].startswith("lint:") and _in_index(r, scope)
+        if task == "write" and not r["check"].startswith("lint:") and _in_index(cfg, r, scope)
     ]
     if task == "review":
         who = applies or "self"
@@ -824,7 +891,7 @@ def context_index(
             for c in cfg.criteria.values()
             if c["applies"] in (who, "both")
             and (not angles or c["angle"] in angles)
-            and _in_index(c, scope)
+            and _in_index(cfg, c, scope)
         ]
     objects = SCOPE_OBJECTS[scope]
     out += [
@@ -879,7 +946,11 @@ def to_markdown(cfg: Config, scope: str | None = None) -> str:
         src = "default used" if d["defaultUsed"] else d["source"]
         out.append(f"| {d['id']} | {d['value']} | {src} | {d['evidence'].replace('|', '/')} |")
     for c in AREAS:
-        rs = [r for r in cfg.rules.values() if r.get("content") == c and _scoped(r, scope)]
+        rs = [
+            r
+            for r in cfg.rules.values()
+            if r.get("content") == c and _scoped(r, scope) and conditions_hold(cfg, r)
+        ]
         if not rs:
             continue
         out += ["", f"## Rules: {c}", ""]

@@ -75,7 +75,7 @@ other.
 
 | Variable | Default | What it controls |
 |----------|---------|------------------|
-| `ACADEMIA_CONFIG_DIR` | unset | user overlay: `coi.toml` replaces `knowledge/common/editorial/coi.toml`; `journals/<slug>.toml` replaces `knowledge/venues/<slug>/editorial/coi.toml` |
+| `ACADEMIA_CONFIG_DIR` | unset | user overlay: `coi.toml` replaces `knowledge/common/policy/coi.toml`; `journals/<slug>.toml` replaces `knowledge/venues/<slug>/policy/coi.toml` |
 | `ACADEMIA_LENS_DIR` | `knowledge/fields/*/lens.toml` | domain appraisal lenses (`<id>.toml` here wins) |
 | `ACADEMIA_DATA_ROOT` | `~/cc-academia-data` | where workflow data live |
 | `ACADEMIA_DB` | the platform's local application-state directory (`%LOCALAPPDATA%\cc-academia` on Windows, `~/Library/Application Support/cc-academia` on macOS, `$XDG_DATA_HOME/cc-academia` on Linux) | the accumulating store. Never under `Documents` or any folder a person would sync: WAL-mode SQLite and a file-level syncer corrupt each other |
@@ -159,12 +159,12 @@ score, eligibility is a gate.
 
 Every eligibility rule — the activity window, the doctoral year-of-study floor,
 the seniority floor and related-journal evidence — is a key in
-`knowledge/common/editorial/coi.toml` with its own `off` / `prefer` / `require` mode. A `require`
+`knowledge/common/policy/coi.toml` with its own `off` / `prefer` / `require` mode. A `require`
 failure sets the score to negative infinity for the same reason a `BLOCK` does.
 A `prefer` failure only annotates and feeds one score component, so an editor
 can see it and disagree.
 
-IEEE journals share one shipped policy in `knowledge/common/editorial/coi.toml`; their journal
+IEEE journals share one shipped policy in `knowledge/common/policy/coi.toml`; their journal
 files identify the venue rather than duplicate thresholds. Personal exceptions
 belong in the user's configuration overlay, not in the shipped policy.
 Address coverage is measured separately for invitable and excluded candidates,
@@ -272,10 +272,8 @@ Never hand-edit a version.
 ## One knowledge base
 
 `knowledge/` is the single public source of writing rules, review criteria, venue
-parameters and field lenses. Two axes: sources (common, venue, field, author,
-project; parallel, none overrides another) and content types (prose, figure,
-table, data, equation, reference, caption). Five forms: rule, dimension,
-vocabulary, template, criterion. `academia-write resolve` merges the sources a project
+parameters and field lenses; its model (sources, objects, scope, forms, jurisdiction)
+is `knowledge/README.md`. `academia-write resolve` merges the sources a project
 names and rejects an item written outside its jurisdiction, naming where it
 belongs.
 
@@ -324,6 +322,6 @@ Progressive disclosure — read as needed:
 - Workflow steps → `skills/<workflow>/`
 - Running the CLI → `skills/_shared/running-the-cli.md`
 - Host differences → `skills/_shared/host-adapters.md`
-- Editorial policy and journal parameters → `knowledge/common/editorial/coi.toml`, `knowledge/venues/<slug>/editorial/coi.toml`
-- Knowledge base (sources, content types, five forms, jurisdiction) → `knowledge/README.md`
+- Editorial policy and journal parameters → `knowledge/common/policy/coi.toml`, `knowledge/venues/<slug>/policy/coi.toml`
+- Knowledge base (sources, objects, forms, jurisdiction) → `knowledge/README.md`
 - Writing checks → `src/academia/check/`, skills `write`, `review`

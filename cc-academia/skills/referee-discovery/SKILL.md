@@ -55,22 +55,10 @@ Running the CLI: `_shared/running-the-cli.md`. Host differences:
 
 ## What travels between machines
 
-The store is a local cache and is never synced. What does travel is the handful
-of facts nobody can re-derive — invitations and their outcomes, verified ranks,
-addresses, corrected affiliations, doctorate years — as text in a synced folder,
-one directory per device:
-
-```bash
-uv run --project "<plugin-root>" academia-referee facts --json
-```
-
-Every command already does this automatically, merging in before it runs and
-publishing after. `--no-facts-sync` opts one command out; `ACADEMIA_FACTS_SYNC=0`
-opts out entirely. `academia doctor` prints the folder and whether it is synced.
-
-The folder holds real people's addresses and employment. It is not the place for
-manuscript content — nothing about a submission is written there — but it is
-personal data, so treat the location accordingly.
+The store is a local cache, never synced. The facts nobody can re-derive (invitations and outcomes, verified
+ranks, addresses, corrected affiliations, doctorate years) travel as text in a synced folder; every command merges
+them in before it runs and publishes after (`academia-referee facts --json` shows them; `--no-facts-sync` or
+`ACADEMIA_FACTS_SYNC=0` opts out). The folder holds personal data, never manuscript content.
 
 ## Confidentiality
 
@@ -104,68 +92,7 @@ uv run --project "<plugin-root>" academia-referee status --slug <slug>
 | `coi` | 06 report |
 | `report` | offer to widen the search, adjust the journal policy, or record invitations with `academia-referee invite` |
 
-## Journal policy
+## Journal policy, hand-over, invitations
 
-Every run is bound to a journal config (`knowledge/venues/<slug>/policy/coi.toml`), which
-sets the co-authorship window, the seniority and eligibility floors and whether
-geographic separation is a preference or a hard filter. An unknown journal slug
-stops the run rather than quietly applying defaults — reviewing a TIE submission
-under the wrong window is exactly the mistake worth failing on.
-
-Every constraint an editor might want to move is a key in `knowledge/common/policy/coi.toml` and
-a per-journal override, never a number in the code: the activity window, the
-doctoral-year floor, the seniority floor and preferred ceiling, the
-related-journal floor, the restricted countries, the identity-confidence
-threshold, and how strictly each is applied (`off`, `prefer`, `require`).
-`06-report.md` lists every table, and the handful of things that are
-deliberately fixed.
-
-Ask the user for the journal at intake if the manuscript does not say.
-
-## What is handed over
-
-One file: `ongoing/<slug>/<slug>.xlsx`, beside the manuscript it is about.
-Everything in `5-shortlist/` is working material — the audit CSVs, the reading
-list, the dossiers — kept so a verdict can be disputed, not sent to anybody.
-
-Hand over the workbook itself, and walk the user through the top handful as
-below. Do not paste a shortlist table into the conversation as a substitute:
-the workbook states the rule behind every column and a pasted table does not.
-
-## What the shortlist means
-
-- **Clear\*** is *no detected conflict*. Never report it as "no conflict": a
-  bibliographic database cannot prove the absence of a personal, financial or
-  competitive relationship. Say so if the user reads it as a guarantee.
-- **Blocked candidates stay on the list.** An editor needs to see that an obvious
-  name was considered and why it was set aside.
-- **A score is never the whole answer.** Every row carries its evidence, and each
-  dossier breaks the score into components.
-- **Email `not found` means not found.** No address is ever generated from a
-  name-and-domain pattern; a guess either bounces or reaches the wrong person.
-
-## After the shortlist
-
-Once invitations go out, record them — one command per candidate:
-
-```bash
-uv run --project "<plugin-root>" academia-referee invite --slug <slug>   --person <person_id> --invited-at 2026-03-01 --responded yes --accepted no   --note "thorough, on time"
-```
-
-When the editor can save the manuscript's ScholarOne *Assign Reviewers* page,
-`academia-referee import-scholarone` records every invitation on it at once, with its
-status — see `04-enrich.md`.
-
-Leave `--responded` unset while the outcome is still open. Run the command again
-for the same person when the answer arrives: it amends that invitation rather
-than adding a second one.
-
-**This is bookkeeping, not an input.** No rule and no score reads whether an
-invitation was answered — the two rules that did were removed, because they
-asked one question on two windows and abstained for everybody on any store
-without a long history. What the record buys you is knowing who you have
-already asked, on this submission and every earlier one; it is one of the few
-facts nobody can re-derive, so it travels between machines. It is reported
-beside a candidate in `shortlist.csv` and in their dossier.
-
-Offer this; do not do it unasked.
+The journal policy (`coi.toml`) is chosen at intake: `01-intake.md`. What the workbook is, what the shortlist
+means and how invitations are recorded afterwards: `06-report.md`.

@@ -47,20 +47,22 @@ interest, reviewer eligibility), read by the referee task and the review criteri
 parts `title`, `abstract`, `keywords`, `introduction`, `body` (every other section), `conclusion`; `caption`,
 `prose` (text outside captions), `table`; the figure kinds `data-plot`, `schematic`, `multi-panel`;
 `review-comment` (a referee report); `manuscript` (whole paper, review only). `!<token>` excludes one. `title`,
-`keywords`, `review-comment` and the roles take only items naming them; other parts also take `all`.
+`keywords`, `review-comment` and the roles take only items naming them; other parts also take `all`. A reviewer
+rule or a criterion may add a dimension condition, `<dimension>=<value>` or `<dimension>!=<value>`
+(e.g. `introduction,introduction.contribution-list!=none`): it enters the index only while the condition holds.
 
-**Genre** (document type): a project selects at most one with a profile row `genre <id>`; without one it is a
-paper as before. `genres/<genre>/genre.toml` names an optional parent (`extends = "<genre>"`, one level: a parent
+**Genre** (document type): a project selects at most one with a profile row `genre <id>`; without one, no genre
+source loads and the project is read as a paper. `genres/<genre>/genre.toml` names an optional parent (`extends = "<genre>"`, one level: a parent
 extends nothing) and maps roles to its section headings (`[roles]`, e.g. `objectives = ["Tutorial Goal"]`).
 Roles are generic Scope tokens: `summary`, `objectives`, `plan`, `bio`, `impact`. Load order: common, parent,
 genre, then venue, field, preset, project.
 
-## Five forms
+## Six forms
 
 | Form | File | Schema (tab-separated, header row) |
 |---|---|---|
 | rule | `<object>/rules.tsv` | `id content source kind scope check statement why good bad provenance`; kind = must, principle or process; check = `lint:<check>`, `reviewer` or `human` |
-| dimension | `common/<object>/dimensions.tsv` | `id content options unset_default owner why`; options = comma list, `int:a-b`, `num:a-b`, `range` or `words` (a comma word list, or `none`); owner = the one source kind that sets the value |
+| dimension | `common/<object>/dimensions.tsv` | `id content options unset_default owner why`; options = comma list, `int:a-b`, `num:a-b`, `range` or `words` (a comma word list, or `none`); owner = the source kind that sets the value, or a comma list of kinds (`venue,field`) |
 | dimension value | `<owner source>/<object>/values.tsv` | `id value evidence`; evidence = a dated user ruling or a quoted published sentence |
 | criterion | `<object or policy>/criteria.tsv` | `id content source scope angle applies question why provenance`; applies = `self` (`review own`), `peer` (`review submission`) or `both` |
 | vocabulary | `<object>/vocabulary/*.tsv` | `term class replace when why source scope` |
@@ -86,6 +88,8 @@ check needs sit beside their rules: `common/data/units.tsv`, `common/figure/pale
 6. A criterion id is defined once and never reuses a rule id.
 7. Every `scope` token is a Scope token; every flagged vocabulary entry names an existing rule.
 8. A project has one genre; `extends` is one level deep; every `[roles]` key is a role.
+9. Every `related: <id>` and `rule <id>` in a criterion or template names a live rule, criterion or dimension;
+   every scope condition names a dimension and one of its options.
 
 ## Unpublished text
 
@@ -94,6 +98,7 @@ with invented numbers, marked `paraphrase; original withheld until publication`,
 
 ## Provenance
 
-`MAPPING.tsv` maps every item of the pre-2.0 layout (writing-style rules, self-check lines, P1-P24, field-profile
+An item's `provenance` holds the rulings and published sources behind it now; an id it replaced is written
+`merged:<id>`. `MAPPING.tsv` is the sole migration record: it maps every item of the pre-2.0 layout (writing-style rules, self-check lines, P1-P24, field-profile
 sections, project writing.md bullets, old lint ids) to its current id or skill file, with the user decision that
 placed it. `common/SOURCES.md` lists the published guides behind common and venue rules.

@@ -6,6 +6,20 @@ build if they drift.
 
 ## [Unreleased]
 
+### Changed: knowledge base (audit 2026-12-04, rulings 2026-12-05)
+
+- Dimension `introduction.contribution-list` (`none`, `inline`, `numbered`; owner `venue,field`) replaces the
+  numbered-list ban in `argument.no-enumerative-scaffolding`; `numbered` for venue `tte` and fields
+  `electrical-machine-design`, `music-information-retrieval`. A dimension may name several owner kinds.
+- A reviewer rule or criterion may gate on a dimension in its scope (`<dimension>!=<value>`);
+  `emd.contributions-not-abstract-copy` applies only while a contribution list exists.
+- `resolve` checks every `related: <id>` and `rule <id>` in criteria and templates (`sentence.one-role` ->
+  `sentence.one-claim`).
+- Provenance holds current rulings; a retired id is written `merged:<id>`; `MAPPING.tsv` is the sole migration
+  record. Stale `editorial/` paths now read `policy/`.
+- `write/SKILL.md` points to `knowledge/README.md` for the model (six forms) and to `markdown.md` for Markdown
+  manuscripts; `referee-discovery/SKILL.md` keeps the map, its procedure moved into `01-intake.md` and `06-report.md`.
+
 ### Added: Word and PowerPoint tooling (moved from ai-agents cc-docx and cc-slides)
 
 - `academia-docx` (extra `docx`, skill `docx`): `extract` (docx -> anchored Markdown), `render` (patch back into the

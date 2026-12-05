@@ -580,3 +580,117 @@ def test_group7_preset_holds_only_values_and_phrases():
     )
     assert "a preset holds dimension values and recommended phrases only" in e
     assert e.count("a preset holds") >= 3
+
+
+def test_contribution_list_is_a_venue_or_field_dimension(project_dir):
+    """D2 (user ruling 2026-12-05): the numbered-list ban left common; venue or field sets the form."""
+    cfg = resolve(None)
+    assert "contribution" not in cfg.rules["argument.no-enumerative-scaffolding"]["statement"]
+    d = cfg.dimensions["introduction.contribution-list"]
+    assert d["options"] == "none,inline,numbered" and d["owner"] == "venue,field"
+    for rows in ([["venue", "tte"]], [["field", "electrical-machine-design"]]):
+        got = resolve(project_dir(rows)).dimensions["introduction.contribution-list"]
+        assert got["value"] == "numbered" and "user ruling 2026-12-05" in got["evidence"], rows
+    both = resolve(project_dir([["venue", "tte"], ["field", "electrical-machine-design"]]))
+    assert both.errors == []
+    mir = resolve(project_dir([["field", "music-information-retrieval"]]))
+    assert not mir.dimensions["introduction.contribution-list"]["defaultUsed"]
+
+
+def test_a_dimension_may_name_several_owner_kinds():
+    dims = tsv(
+        [
+            DIM_HEAD,
+            ["tone", "prose", "plain,ornate", "plain", "preset", "w"],
+            ["limit", "prose", "int:1-9,none", "none", "venue", "w"],
+            ["form", "prose", "a,b", "a", "venue,field", "w"],
+        ]
+    )
+    ok = errors_for(
+        {
+            "common/prose/dimensions.tsv": dims,
+            "fields/f1/prose/values.tsv": tsv([VAL_HEAD, ["form", "b", "ruling 2026-01-01"]]),
+        }
+    )
+    assert ok == ""
+    bad = errors_for(
+        {
+            "common/prose/dimensions.tsv": dims,
+            "presets/me/prose/values.tsv": tsv([VAL_HEAD, ["form", "b", "ruling 2026-01-01"]]),
+        }
+    )
+    assert "dimension form is owned by venue,field, not preset" in bad
+    assert "must be one of" in errors_for(
+        {"common/prose/dimensions.tsv": dims + tsv([["x", "prose", "a", "a", "venue,nobody", "w"]])}
+    )
+
+
+def test_scope_condition_gates_an_item_on_a_dimension_value(project_dir):
+    """emd.contributions-not-abstract-copy applies only when introduction.contribution-list is not none."""
+    crit = "emd.contributions-not-abstract-copy"
+    cfg = resolve(project_dir([["field", "electrical-machine-design"]]))
+    assert "introduction.contribution-list!=none" in cfg.criteria[crit]["scope"]
+    ids = [x.split(" ")[0] for x in resolve_mod.context_index(cfg, "review", "introduction")]
+    assert crit in ids
+    cfg.dimensions["introduction.contribution-list"]["value"] = "none"
+    ids = [x.split(" ")[0] for x in resolve_mod.context_index(cfg, "review", "introduction")]
+    assert crit not in ids
+    assert crit not in resolve_mod.criteria_markdown(cfg)
+    head = [*RULE_HEAD]
+    row = dict(zip(head, rule("f1.c", "prose", "field"), strict=True))
+    row["scope"] = "introduction,tone!=loud"
+    e = errors_for({"fields/f1/prose/rules.tsv": tsv([head, [row[h] for h in head]])})
+    assert 'rule f1.c condition "tone!=loud": loud is not an option of tone' in e
+    row["scope"] = "introduction,nodim=a"
+    e = errors_for({"fields/f1/prose/rules.tsv": tsv([head, [row[h] for h in head]])})
+    assert 'rule f1.c condition "nodim=a": no dimension nodim' in e
+
+
+def test_every_referenced_id_in_criteria_and_templates_exists(project_dir):
+    """H11: a "related: <id>" or "rule <id>" reference names a live rule, criterion or dimension."""
+    cfg = resolve(
+        project_dir(
+            [
+                *ALL_SOURCES,
+                ["field", "computational-mechanics-optimisation"],
+                ["field", "music-information-retrieval"],
+            ]
+        )
+    )
+    assert cfg.errors == []
+    e = errors_for(
+        {
+            "fields/f1/prose/criteria.tsv": tsv(
+                [
+                    resolve_mod.HEADERS["criteria"].split(" "),
+                    [
+                        "f1.q",
+                        "prose",
+                        "field",
+                        "all",
+                        "a",
+                        "both",
+                        "Q?",
+                        "related: style.y, gone.id.",
+                        "p",
+                    ],
+                ]
+            ),
+            "fields/f1/prose/templates/t.md": "Use the move (rule gone.two). Related: style.y, gone.three.\n",
+        }
+    )
+    assert "f1.q names gone.id" in e and "gone.two" in e and "gone.three" in e
+    assert "style.y" not in e
+
+
+def test_provenance_writes_retired_ids_as_merged():
+    """D4: MAPPING.tsv is the migration record; a provenance names a retired id only as merged:<id>."""
+    cfg = resolve(None, extra={"field": ["electrical-machine-design", "power-electronics-drives"]})
+    live = {*cfg.rules, *cfg.criteria, *cfg.dimensions}
+    for item in [*cfg.rules.values(), *cfg.criteria.values()]:
+        prov = item["provenance"]
+        parts = [p.strip() for p in prov.split(";")]
+        assert len(parts) == len(set(parts)), (item["id"], "repeated provenance")
+        bare = re.sub(r"merged:[\w.-]+", "", prov)
+        for tok in re.findall(r"(?<![\w/.:-])([a-z][a-z-]*\.[a-z][\w-]*)(?![\w/])", bare):
+            assert tok in live or tok.endswith((".md", ".toml")), (item["id"], tok)

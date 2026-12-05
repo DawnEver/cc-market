@@ -72,4 +72,22 @@ Show the topics and the queries, and ask specifically:
 Edit `1-manuscript/paper_profile.json` directly, or re-run `profile` after
 supplying better `--keywords` at `init`.
 
+## Journal policy
+
+Every run is bound to a journal config (`knowledge/venues/<slug>/policy/coi.toml`), which
+sets the co-authorship window, the seniority and eligibility floors and whether
+geographic separation is a preference or a hard filter. An unknown journal slug
+stops the run rather than quietly applying defaults — reviewing a TIE submission
+under the wrong window is exactly the mistake worth failing on.
+
+Every constraint an editor might want to move is a key in `knowledge/common/policy/coi.toml` and
+a per-journal override, never a number in the code: the activity window, the
+doctoral-year floor, the seniority floor and preferred ceiling, the
+related-journal floor, the restricted countries, the identity-confidence
+threshold, and how strictly each is applied (`off`, `prefer`, `require`).
+`06-report.md` lists every table, and the handful of things that are
+deliberately fixed.
+
+Ask the user for the journal at intake if the manuscript does not say.
+
 When the queries look right, continue to `02-search.md`.

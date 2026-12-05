@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import re
 
 import pytest
 
@@ -626,6 +627,7 @@ def test_ieee_abbreviation_used_before_its_definition():
     got = [x for x in hits(src, FULL) if x["rule"] == "ieee.abbreviations"]
     assert [x["line"] for x in got] == [2] and "VSD" in got[0]["message"]
 
+
 def test_empty_announcement_warns_content_sentences_do_not():
     rid = "sentence.no-empty-announcement"
     assert has("The state of the art is reviewed.\n", rid)
@@ -634,7 +636,6 @@ def test_empty_announcement_warns_content_sentences_do_not():
     assert not has("The tool is then introduced to handle connection constraints.\n", rid)
     assert not has("Insulation is verified by surge and hipot tests.\n", rid)
     assert not has("The state of the art now includes aluminium windings.\n", rid)
-
 
 
 def test_adjective_before_an_established_noun_compound_is_not_hyphenated():
@@ -669,9 +670,15 @@ def test_stub_after_long_sentence_is_flagged_with_cause_and_fix():
     long = "The " + " ".join(["winding"] * 31) + " carries current."
     h = [x for x in hits(f"{long} The end conductors add loss.\n") if x["rule"] == rid]
     assert h and "rewrite" in h[0]["message"]
-    assert not has(f"{long}\n\nThe end conductors add loss.\n", rid), "a new paragraph is not a stub"
+    assert not has(f"{long}\n\nThe end conductors add loss.\n", rid), (
+        "a new paragraph is not a stub"
+    )
     assert not has(f"{long} The " + " ".join(["loss"] * 12) + " rises.\n", rid)
-    m = next(x for x in hits("The " + " ".join(["noise"] * 40) + " rises.\n") if x["rule"] == "sentence.max-words")
+    m = next(
+        x
+        for x in hits("The " + " ".join(["noise"] * 40) + " rises.\n")
+        if x["rule"] == "sentence.max-words"
+    )
     assert "rewrite" in m["message"] and "stub" in m["message"]
 
 
@@ -684,7 +691,9 @@ def test_restrictive_that_identifying_the_noun_is_info_under_nonrestrictive_only
     s = "Traction motors that combine high power density with low loss are required.\n"
     h = [x for x in hits(s, PRESET) if x["rule"] == "sentence.relative-clause"]
     assert h and all(x["severity"] == "info" for x in h)
-    assert any(x["severity"] != "info" for x in hits(s) if x["rule"] == "sentence.relative-clause"), "forbid keeps it"
+    assert any(
+        x["severity"] != "info" for x in hits(s) if x["rule"] == "sentence.relative-clause"
+    ), "forbid keeps it"
 
 
 def test_sentence_initial_although_is_not_a_contrast_join():
@@ -694,3 +703,24 @@ def test_sentence_initial_although_is_not_a_contrast_join():
     ), "user ruling 2026-12-03"
     assert has("The bearing noise stays flat although the load rises.\n", rid)
     assert has("The load rises. While it rises, the bearing noise stays flat.\n", rid)
+
+
+def test_sentence_initial_although_passes_every_connective_and_opener_check():
+    """M15: "Although X, Y." is the recommended contrast form; no connective or opener check flags it."""
+    src = (
+        "The stator noise is measured at rated load.\n"
+        "Although the frame noise rises with the load, the bearing noise stays below 40 dB.\n"
+        "The rotor loss is measured at the same point.\n"
+    )
+    checks = {"sentence.no-contrast-join", "sentence.opener-variety"}
+    for cfg in (COMMON, PRESET, FULL):
+        assert not checks & set(ids(src, cfg))
+
+
+def test_however_and_whereas_are_avoided_only_through_preset_values():
+    """M15: the however/whereas ban lives in connective.avoid of a preset, not in a common or field term."""
+    for v in FULL.vocabulary:
+        if v["origin"]["kind"] != "preset":
+            assert not re.search(r"\bhowever\b|\bwhereas\b", v["term"], re.I), v["_at"]
+    assert COMMON.dimensions["connective.avoid"]["value"] == "none"
+    assert "however" in PRESET.dimensions["connective.avoid"]["value"]

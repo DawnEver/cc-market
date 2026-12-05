@@ -9,7 +9,7 @@ Descriptive counts of field practice; each item links the related dimension or r
 - **Tense**: present for the method and what tables show; past for experiments run; present perfect in conclusions
   (related: conclusion.tense).
 - **Contribution bullets**: numbered lists or inline "(1) ... (2) ..." in about half the papers; dataset papers list
-  artefacts (dataset, augmentation strategy, baseline results) (related: argument.no-enumerative-scaffolding).
+  artefacts (dataset, augmentation strategy, baseline results) (related: introduction.contribution-list).
 - **Hedging**: moderate; "likely", "could be due to", "preliminary results", stated hypotheses. Novelty claims with
   "to the best of our knowledge, the first ..." (3/11) and "first large-scale ..." (related: claim.hedging,
   argument.no-announced-novelty).
