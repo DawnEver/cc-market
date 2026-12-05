@@ -11,7 +11,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 
-from academia.documents.tex import _SPLIT, tokens, words
+from academia.documents.sentences import split as split_sentences
+from academia.documents.tex import tokens, words
 
 #: role -> section-heading names; the genre loader (academia.knowledge) supplies it.
 RoleMap = dict[str, list[str]]
@@ -128,12 +129,7 @@ def md_units(src: str, roles: RoleMap) -> list[dict]:
         for line, s in buf:
             starts.append((len(joined), line))
             joined += s + " "
-        last, pieces = 0, []
-        for m in _SPLIT.finditer(joined):
-            pieces.append((last, joined[last : m.start()]))
-            last = m.end()
-        pieces.append((last, joined[last:]))
-        for off, piece in pieces:
+        for off, piece in split_sentences(joined):
             raw = piece.strip()
             if not raw:
                 continue

@@ -6,6 +6,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from academia.documents.sentences import PROTECT
+from academia.documents.sentences import split as split_sentences
+
 A = re.ASCII
 SKIP_ENV = re.compile(
     r"\\(begin|end)\{(figure\*?|table\*?|tikzpicture|equation\*?|align\*?|gather\*?|multline\*?|tabular\*?|verbatim|lstlisting|minted|comment|thebibliography)\}",
@@ -73,7 +76,6 @@ def tokens(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-_SPLIT = re.compile("(?<=[.!?])\\s+(?=[A-Z\\\\\u0001])")
 _SECTION = re.compile(r"^\\section\*?\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}")
 _BREAK = re.compile(
     r"^\\(sub)*section|^\\label|^\\noindent\\textbf|^\\(begin|end)\{abstract\}|^\\vspace"
@@ -98,7 +100,7 @@ def sentences(src: str) -> list[dict]:
 
             def protect(m: re.Match) -> str:
                 maths.append(m.group(0))
-                return f"\u0001{len(maths) - 1}\u0002"
+                return f"{PROTECT}{len(maths) - 1}\u0002"
 
             joined += re.sub(r"\$[^$]*\$", protect, s) + " "
 
@@ -109,14 +111,9 @@ def sentences(src: str) -> list[dict]:
                     ln = start_line
             return ln
 
-        pieces, last = [], 0
-        for m in _SPLIT.finditer(joined):
-            pieces.append((last, joined[last : m.start()]))
-            last = m.end()
-        pieces.append((last, joined[last:]))
-        for off, piece in pieces:
+        for off, piece in split_sentences(joined):
             lead = len(piece) - len(piece.lstrip())
-            raw = re.sub("\u0001(\\d+)\u0002", lambda g: maths[int(g.group(1))], piece.strip())
+            raw = re.sub(PROTECT + "(\\d+)\u0002", lambda g: maths[int(g.group(1))], piece.strip())
             if not raw:
                 continue
             out.append(
