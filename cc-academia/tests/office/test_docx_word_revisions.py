@@ -183,3 +183,59 @@ def test_cli_granularity_option(tmp_path):
         assert docx_main([*args, "--revision-granularity", granularity]) == 0
         body = Document(out).element.body
         assert "".join(t.text for t in body.iter(qn("w:delText"))) == deleted
+
+
+def _deleted_mark(p):
+    return p.find(f"{qn('w:pPr')}/{qn('w:rPr')}/{qn('w:del')}") is not None
+
+
+def test_new_paragraph_inherits_the_preceding_block_properties(tmp_path):
+    def build(d):
+        p = d.add_paragraph("[1] First reference.", style="List Number")
+        p.paragraph_format.left_indent = 360000
+        num = f'<w:numPr {nsdecls("w")}><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
+        p._p.get_or_add_pPr().append(parse_xml(num))
+
+    _, new = _round_trip(
+        tmp_path, build, lambda t: t.rstrip() + "\n\n[2] Second reference.\n", _rev()
+    )
+    first, added = new
+    for tag in ("w:pStyle", "w:numPr", "w:ind"):
+        a, b = first.find(f"{qn('w:pPr')}/{qn(tag)}"), added.find(f"{qn('w:pPr')}/{qn(tag)}")
+        assert b is not None and (a is None or a.attrib == b.attrib), tag
+    assert added.find(f"{qn('w:pPr')}/{qn('w:rPr')}/{qn('w:ins')}") is not None
+
+
+def test_emptied_paragraph_deletes_its_paragraph_mark(tmp_path):
+    def build(d):
+        d.add_paragraph("Keep this.")
+        d.add_paragraph("Drop this.")
+
+    _, new = _round_trip(tmp_path, build, lambda t: t.replace("Drop this.", ""), _rev())
+    assert _deleted_mark(new[1]) and not _deleted_mark(new[0])
+    assert _text(_accept(new[1])) == "" and _text(_reject(new[1])) == "Drop this."
+
+
+def test_removed_block_is_deleted_with_its_paragraph_mark(tmp_path):
+    def build(d):
+        d.add_paragraph("Keep this.")
+        d.add_paragraph("Drop this.")
+
+    def edit(t):
+        return "\n".join(line for line in t.splitlines() if "Drop this." not in line)
+
+    _, new = _round_trip(tmp_path, build, edit, _rev())
+    assert _deleted_mark(new[1]) and _text(_reject(new[1])) == "Drop this."
+    assert _text(_accept(new[1])) == ""
+
+
+def test_quote_characters_are_compared_exactly(tmp_path):
+    _, new = _round_trip(
+        tmp_path,
+        lambda d: d.add_paragraph("A “quoted” word."),
+        lambda t: t.replace("“", '"').replace("”", '"'),
+        _rev(),
+    )
+    (p,) = new
+    assert _text(_accept(p)) == 'A "quoted" word.'
+    assert _text(_reject(p)) == "A “quoted” word."

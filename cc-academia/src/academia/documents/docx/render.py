@@ -273,14 +273,11 @@ def _md_plain(text):
 
 
 def _norm_ws(s):
-    """Normalise whitespace and curly quotes so unchanged template text
-    isn't misjudged as changed. The docx carries double spaces, NBSP and
-    curly quotes (' ' " ") that the md copy writes as single spaces and
-    straight quotes; without this, untouched template lines (e.g. "time.
-    We have already added..." or "Associate's holidays") get revision-
-    marked even though nothing changed."""
-    s = re.sub(r"\s+", " ", s).strip()
-    return s.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    """Collapse whitespace runs so unchanged template text isn't misjudged as
+    changed: the docx carries double spaces and NBSP that the md copy writes as
+    single spaces. Every other character (curly vs straight quotes, dashes) is
+    compared exactly — changing one is a real edit."""
+    return re.sub(r"\s+", " ", s).strip()
 
 
 def _has_bold(elm):
@@ -311,6 +308,9 @@ def set_paragraph_md(p, text, link_part, rev=None):
     elm = p._p
     if rev is not None and _unchanged(elm, text):
         return  # unchanged — template text stays pristine, no revision
+    if rev is not None and not _norm_ws(_md_plain(text)):
+        delete_paragraph(elm, rev)
+        return
     if rev is not None and rev.granularity == "word":
         _diff_paragraph(elm, text, link_part, rev)
         return
@@ -480,6 +480,25 @@ def _run_piece(run, text):
         t.set(qn("xml:space"), "preserve")
     piece.append(t)
     return piece
+
+
+def delete_paragraph(p_elm, rev):
+    """Delete a paragraph: its runs and its paragraph mark, so accepting removes it."""
+    rev.delete_runs(p_elm)
+    rev.mark_paragraph(p_elm, "w:del")
+
+
+def _delete_block(kind, elm, rev):
+    """A template block the md no longer carries: removed, or deleted as revisions."""
+    if rev is None:
+        elm.getparent().remove(elm)
+    elif kind == "p":
+        delete_paragraph(elm, rev)
+    else:
+        for tr in elm.iter(qn("w:tr")):
+            for p in tr.iter(qn("w:p")):
+                rev.delete_runs(p)
+            rev.mark_row(tr, "w:del")
 
 
 def _cell_plain(cell):
@@ -694,11 +713,29 @@ def insert_block(doc, body_elm, cursor, block, link_part, rev=None):
     p = doc.add_paragraph("", style=style) if style else doc.add_paragraph()
     body_elm.remove(p._p)
     cursor.addnext(p._p)
+    if style is None:
+        _inherit_paragraph_properties(p._p, cursor)
     if rev is not None:
         rev.mark_paragraph(p._p, "w:ins")
     for text_i, fmt in parse_inline(block.get("text", "")):
         _new_run(p, text_i, fmt, link_part, rev)
     return p._p
+
+
+def _inherit_paragraph_properties(p_elm, previous):
+    """A new paragraph continues the block before it: style, numbering, indentation and
+    spacing are copied from its w:pPr (without that paragraph's revision marks or section
+    break), so a reference added after a numbered reference stays numbered."""
+    if previous.tag != qn("w:p") or previous.find(qn("w:pPr")) is None:
+        return
+    ppr = copy.deepcopy(previous.find(qn("w:pPr")))
+    for tag in ("w:rPr", "w:sectPr", "w:pPrChange"):
+        for e in ppr.findall(qn(tag)):
+            ppr.remove(e)
+    old = p_elm.find(qn("w:pPr"))
+    if old is not None:
+        p_elm.remove(old)
+    p_elm.insert(0, ppr)
 
 
 def _fill_new_table(table, md_rows, link_part, rev):
@@ -795,6 +832,11 @@ def render(md_path, docx_path, out_path, revision):
             )
     if anchor_errors:
         raise ValueError("invalid markdown anchors: " + "; ".join(anchor_errors))
+
+    kept = {block["anchor"] for block in blocks if block["anchor"]}
+    for name, (kind, elm) in anchors.items():
+        if name not in kept:
+            _delete_block(kind, elm, rev)
 
     cursor = None
     for block in blocks:
