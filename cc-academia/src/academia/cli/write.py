@@ -168,6 +168,83 @@ def _config(root: Path | None) -> Config | None:
     return cfg
 
 
+def run_resolve(args: argparse.Namespace) -> int:
+    """``academia-write resolve``."""
+    from academia.knowledge.resolve import (
+        INDEX_SCOPES,
+        PROJECT_DIR,
+        context_index,
+        criteria_markdown,
+        find_project,
+        resolve,
+        source_list,
+        to_markdown,
+    )
+
+    extra = {k: getattr(args, k) or [] for k in ("genre", "venue", "field", "preset")}
+    if args.project:
+        root = Path(args.project).resolve()
+        if not root.joinpath(*PROJECT_DIR, "profile.tsv").exists():
+            print(
+                f"resolve: {root} has no .academia/profile.tsv; create one (kind id value evidence) "
+                "naming venues, fields and the preset",
+                file=sys.stderr,
+            )
+            return 2
+    else:
+        root = find_project()
+    cfg = resolve(root, extra=extra)
+    if args.json:
+        print(json.dumps(cfg.to_json(), indent=2, ensure_ascii=False))
+    elif args.task:
+        if not args.scope:
+            print(
+                f"resolve: --task needs --scope, one of {', '.join(INDEX_SCOPES)}", file=sys.stderr
+            )
+            return 2
+        try:
+            lines = context_index(cfg, args.task, args.scope, args.applies, args.angle)
+        except ValueError as e:
+            print(f"resolve: {e}", file=sys.stderr)
+            return 2
+        print(f"# {args.task} / {args.scope}; sources: {source_list(cfg)}; details: explain <id>")
+        print("\n".join(lines))
+    elif args.md:
+        print(to_markdown(cfg, args.scope))
+    elif args.criteria:
+        print(criteria_markdown(cfg, args.applies, args.angle))
+    else:
+        print(f"project: {root or '(none: common only)'}")
+        print(f"sources: {source_list(cfg)}")
+        print(
+            f"rules: {len(cfg.rules)}  criteria: {len(cfg.criteria)}  vocabulary: {len(cfg.vocabulary)}  templates: {len(cfg.templates)}"
+        )
+        for d in cfg.dimensions.values():
+            print(
+                f"  {d['id']} = {d['value']}  ({'default used' if d['default_used'] else d['source']})"
+            )
+    for e in cfg.errors:
+        print(f"jurisdiction: {e}", file=sys.stderr)
+    return 1 if cfg.errors else 0
+
+
+def run_explain(args: argparse.Namespace) -> int:
+    """``academia-write explain <id>``."""
+    from academia.knowledge.resolve import explain, find_project, resolve
+
+    root = Path(args.project).resolve() if args.project else find_project()
+    cfg = resolve(root)
+    try:
+        print(explain(cfg, args.id))
+    except KeyError as e:
+        print(
+            f"explain: {e.args[0]}; list ids with academia-write resolve --task write --scope <part>",
+            file=sys.stderr,
+        )
+        return 2
+    return 0
+
+
 def run_lint_prose(args: argparse.Namespace) -> int:
     """``academia-write lint-prose``. Exit codes: 0 no hit at or above --min (default warn), 1 hits, 2 usage
     or jurisdiction error."""
@@ -427,11 +504,9 @@ def run_check_figure(args: argparse.Namespace) -> int:
 
 
 def handlers() -> dict:
-    from academia.knowledge import resolve
-
     return {
-        "resolve": resolve.run,
-        "explain": resolve.run_explain,
+        "resolve": run_resolve,
+        "explain": run_explain,
         "lint-prose": run_lint_prose,
         "lint-table": run_lint_table,
         "check-data": run_check_data,

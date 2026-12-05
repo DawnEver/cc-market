@@ -10,7 +10,6 @@ Exit codes: 0 ok, 1 jurisdiction errors, 2 usage error.
 
 from __future__ import annotations
 
-import json
 import re
 import tomllib
 from dataclasses import dataclass
@@ -1045,71 +1044,3 @@ def to_markdown(cfg: Config, scope: str | None = None) -> str:
             when = f"; when {v['when']}" if v["when"] else ""
             out.append(f"- {v['term']} ({v['class']}{rep}{when}) {v['why']}")
     return "\n".join(out)
-
-
-def run(args) -> int:
-    """``academia-write resolve``."""
-    import sys
-
-    extra = {k: getattr(args, k) or [] for k in ("genre", "venue", "field", "preset")}
-    if args.project:
-        root = Path(args.project).resolve()
-        if not root.joinpath(*PROJECT_DIR, "profile.tsv").exists():
-            print(
-                f"resolve: {root} has no .academia/profile.tsv; create one (kind id value evidence) "
-                "naming venues, fields and the preset",
-                file=sys.stderr,
-            )
-            return 2
-    else:
-        root = find_project()
-    cfg = resolve(root, extra=extra)
-    if args.json:
-        print(json.dumps(cfg.to_json(), indent=2, ensure_ascii=False))
-    elif args.task:
-        if not args.scope:
-            print(
-                f"resolve: --task needs --scope, one of {', '.join(INDEX_SCOPES)}", file=sys.stderr
-            )
-            return 2
-        try:
-            lines = context_index(cfg, args.task, args.scope, args.applies, args.angle)
-        except ValueError as e:
-            print(f"resolve: {e}", file=sys.stderr)
-            return 2
-        print(f"# {args.task} / {args.scope}; sources: {source_list(cfg)}; details: explain <id>")
-        print("\n".join(lines))
-    elif args.md:
-        print(to_markdown(cfg, args.scope))
-    elif args.criteria:
-        print(criteria_markdown(cfg, args.applies, args.angle))
-    else:
-        print(f"project: {root or '(none: common only)'}")
-        print(f"sources: {source_list(cfg)}")
-        print(
-            f"rules: {len(cfg.rules)}  criteria: {len(cfg.criteria)}  vocabulary: {len(cfg.vocabulary)}  templates: {len(cfg.templates)}"
-        )
-        for d in cfg.dimensions.values():
-            print(
-                f"  {d['id']} = {d['value']}  ({'default used' if d['default_used'] else d['source']})"
-            )
-    for e in cfg.errors:
-        print(f"jurisdiction: {e}", file=sys.stderr)
-    return 1 if cfg.errors else 0
-
-
-def run_explain(args) -> int:
-    """``academia-write explain <id>``."""
-    import sys
-
-    root = Path(args.project).resolve() if args.project else find_project()
-    cfg = resolve(root)
-    try:
-        print(explain(cfg, args.id))
-    except KeyError as e:
-        print(
-            f"explain: {e.args[0]}; list ids with academia-write resolve --task write --scope <part>",
-            file=sys.stderr,
-        )
-        return 2
-    return 0
