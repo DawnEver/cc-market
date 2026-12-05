@@ -533,7 +533,7 @@ def test_contact_list_marks_every_candidate_and_explains_rejections(conn, policy
     """The one export whose only job is to address invitations."""
     from academia.core.models import Affiliation
     from academia.referee import report
-    from academia.referee.enrich import EmailFinding
+    from academia.referee.emails import EmailFinding
 
     def row(rank, name, blocked, email):
         person = Person(person_id=f"p-{name}", display_name=name)

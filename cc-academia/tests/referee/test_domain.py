@@ -7,6 +7,7 @@ import pytest
 
 from academia.core.errors import UsageError
 from academia.documents.manuscript import parse_author_spec
+from academia.referee import emails as email_module
 from academia.referee import enrich, rank
 from academia.referee.profile import Query, queries_fingerprint, require_approved_queries
 
@@ -88,7 +89,7 @@ def test_report_emails_prefer_audit_then_store_and_list_an_alternate(tmp_path):
         repo.record_email(conn, b, "bo@uni.example", source="orcid", confidence=0.9)
         repo.record_email(conn, b, "bo2@uni.example", source="page", confidence=0.5)
         audit = {a: {"email": {"email": "ann@uni.example", "source": "orcid", "confidence": 0.8}}}
-        emails, alternates = enrich.report_emails(conn, [a, b], audit)
+        emails, alternates = email_module.report_emails(conn, [a, b], audit)
         assert emails[a].email == "ann@uni.example"
         assert emails[b].email == "bo@uni.example"
         assert alternates[b].email == "bo2@uni.example" and a not in alternates

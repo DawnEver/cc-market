@@ -12,6 +12,8 @@ from academia.core.errors import EXIT_OK, UsageError
 from academia.core.models import stable_id
 from academia.referee import coi as coi_module
 from academia.referee import contact as contact_module
+from academia.referee import email_discovery
+from academia.referee import emails as email_module
 from academia.referee import enrich as enrich_module
 from academia.referee import lookups as lookup_module
 from academia.referee.policy import load_policy
@@ -71,18 +73,18 @@ def run_enrich(args: argparse.Namespace) -> int:
     fetcher = (
         None
         if args.no_email
-        else enrich_module.PageFetcher(
-            delay=policy.retrieval_float("page_request_delay", enrich_module.PAGE_REQUEST_DELAY),
-            max_bytes=policy.retrieval_int("max_page_bytes", enrich_module.MAX_PAGE_BYTES),
+        else email_discovery.PageFetcher(
+            delay=policy.retrieval_float("page_request_delay", email_discovery.PAGE_REQUEST_DELAY),
+            max_bytes=policy.retrieval_int("max_page_bytes", email_discovery.MAX_PAGE_BYTES),
             failure_budget=policy.retrieval_int(
-                "host_failure_budget", enrich_module.HOST_FAILURE_BUDGET
+                "host_failure_budget", email_discovery.HOST_FAILURE_BUDGET
             ),
             pdf_front_pages=policy.retrieval_int("pdf_front_pages", contact_module.PDF_FRONT_PAGES),
             fallback_getter=browser_getter,
         )
     )
-    email_confidence = {**enrich_module.EMAIL_CONFIDENCE, **policy.email_confidence}
-    email_precedence = policy.email_precedence or enrich_module.EMAIL_PRECEDENCE
+    email_confidence = {**email_module.EMAIL_CONFIDENCE, **policy.email_confidence}
+    email_precedence = policy.email_precedence or email_module.EMAIL_PRECEDENCE
     max_papers_per_candidate = policy.retrieval_int(
         "max_papers_per_candidate", contact_module.MAX_PAPERS_PER_CANDIDATE
     )
@@ -162,7 +164,7 @@ def run_enrich(args: argparse.Namespace) -> int:
             contact = (
                 enrich_module.Contact() if args.no_email else enrich_module.contact_for(person)
             )
-            finding = enrich_module.discover_email(
+            finding = email_discovery.discover_email(
                 conn,
                 person,
                 contact=contact,
@@ -213,12 +215,14 @@ def run_enrich(args: argparse.Namespace) -> int:
                 "pdf_front_pages", contact_module.PDF_FRONT_PAGES
             ),
             "page_request_delay": policy.retrieval_float(
-                "page_request_delay", enrich_module.PAGE_REQUEST_DELAY
+                "page_request_delay", email_discovery.PAGE_REQUEST_DELAY
             ),
             "host_failure_budget": policy.retrieval_int(
-                "host_failure_budget", enrich_module.HOST_FAILURE_BUDGET
+                "host_failure_budget", email_discovery.HOST_FAILURE_BUDGET
             ),
-            "max_page_bytes": policy.retrieval_int("max_page_bytes", enrich_module.MAX_PAGE_BYTES),
+            "max_page_bytes": policy.retrieval_int(
+                "max_page_bytes", email_discovery.MAX_PAGE_BYTES
+            ),
             "email_precedence": list(email_precedence),
         },
     }

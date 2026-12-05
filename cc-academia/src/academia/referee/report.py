@@ -26,7 +26,7 @@ from academia.referee import eligibility as eligibility_module
 from academia.referee import reviewing, trajectory
 from academia.referee.coi import CLEAR, CLEAR_WORDING
 from academia.referee.eligibility import invitation_readiness
-from academia.referee.enrich import EmailFinding
+from academia.referee.emails import EmailFinding
 from academia.referee.policy import Policy
 from academia.referee.profile import Profile
 from academia.referee.rank import Candidate

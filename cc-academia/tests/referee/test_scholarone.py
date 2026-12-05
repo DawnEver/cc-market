@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from academia.referee import scholarone
+from academia.referee import scholarone, scholarone_import
 from conftest import FIXTURE_DIR
 
 
@@ -161,7 +161,7 @@ def test_import_matches_by_orcid_then_email_then_name(conn, page):
     chen = _harvested(conn, "Chen Placeholder", openalex_id="A-chen")
     rows = [{"person_id": pid} for pid in (erin, frank, chen)]
 
-    result = scholarone.store_page(conn, page, "ms-1", candidate_rows=rows)
+    result = scholarone_import.store_page(conn, page, "ms-1", candidate_rows=rows)
 
     methods = {
         row["person_id"]: row["match_method"] for row in repo.locator_suggestions(conn, "ms-1")
@@ -181,7 +181,7 @@ def test_a_name_never_matches_outside_this_runs_candidates(conn, page):
     from academia.store import repository as repo
 
     stranger = _harvested(conn, "Frank Madeup", openalex_id="A-other-frank")
-    scholarone.store_page(conn, page, "ms-1", candidate_rows=[])
+    scholarone_import.store_page(conn, page, "ms-1", candidate_rows=[])
     frank = next(
         r for r in repo.locator_suggestions(conn, "ms-1") if r["data"]["name"] == "Frank Madeup"
     )
@@ -192,23 +192,23 @@ def test_a_name_never_matches_outside_this_runs_candidates(conn, page):
 def test_locator_people_join_the_candidate_pool_without_evidence(conn, page):
     ours = _harvested(conn, "E. Imaginary", orcid="0000-0000-0000-0001")
     rows = [{"person_id": ours, "evidence": [{"paper_id": "p"}], "relevant_papers": []}]
-    scholarone.store_page(conn, page, "ms-1", candidate_rows=rows)
+    scholarone_import.store_page(conn, page, "ms-1", candidate_rows=rows)
 
-    merged = scholarone.merge_candidates(conn, rows, "ms-1")
+    merged = scholarone_import.merge_candidates(conn, rows, "ms-1")
     assert merged[0] is rows[0]
     added = merged[1:]
     assert len(added) == 2
     assert all(row["evidence"] == [] and row["relevant_papers"] == [] for row in added)
     assert not any(row["harvested"] for row in added)
     # Merging twice adds nobody twice.
-    assert scholarone.merge_candidates(conn, merged, "ms-1") == merged
+    assert scholarone_import.merge_candidates(conn, merged, "ms-1") == merged
 
 
 def test_import_is_idempotent(conn, page):
     from academia.store import repository as repo
 
-    scholarone.store_page(conn, page, "ms-1", candidate_rows=[])
-    scholarone.store_page(conn, page, "ms-1", candidate_rows=[])
+    scholarone_import.store_page(conn, page, "ms-1", candidate_rows=[])
+    scholarone_import.store_page(conn, page, "ms-1", candidate_rows=[])
     assert len(repo.locator_suggestions(conn, "ms-1")) == 3
     assert conn.execute("SELECT count(*) FROM review_history").fetchone()[0] == 4
     summary = repo.editorial_import(conn, "ms-1")

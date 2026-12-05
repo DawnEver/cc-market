@@ -12,7 +12,7 @@ from academia.core.errors import EXIT_OK, UsageError
 from academia.core.models import stable_id
 from academia.core.text import title_hash
 from academia.documents.manuscript import Sanitized, parse_author_spec
-from academia.referee import discover, scholarone
+from academia.referee import discover, scholarone_import
 from academia.referee.policy import load_policy
 from academia.referee.profile import (
     build_profile,
@@ -298,7 +298,7 @@ def run_candidates(args: argparse.Namespace) -> int:
         ]
         # An imported editorial page adds its suggestions here, so a re-run of
         # this stage keeps them rather than silently dropping them.
-        return scores, scholarone.merge_candidates(conn, harvested, state.ms_id)
+        return scores, scholarone_import.merge_candidates(conn, harvested, state.ms_id)
 
     with common.session(args) as conn:
         scores, rows = harvest(conn)

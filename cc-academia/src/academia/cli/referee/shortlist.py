@@ -11,8 +11,8 @@ from academia.cli.referee import common
 from academia.core import log
 from academia.core.errors import EXIT_OK, UsageError
 from academia.referee import coi as coi_module
-from academia.referee import discover, geo, rank, report, reviewing, scholarone
-from academia.referee import enrich as enrich_module
+from academia.referee import discover, geo, rank, report, reviewing, scholarone, scholarone_import
+from academia.referee import emails as email_module
 from academia.referee import lookups as lookup_module
 from academia.referee import workbook as workbook_module
 from academia.referee.policy import load_policy
@@ -75,7 +75,7 @@ def run_report(args: argparse.Namespace) -> int:
 
         all_ordered = rank.rank(candidates)
         ordered = rank.take(all_ordered, args.top)
-        emails, alternates = enrich_module.report_emails(
+        emails, alternates = email_module.report_emails(
             conn, [candidate.person.person_id for candidate in ordered], email_rows
         )
 
@@ -228,9 +228,9 @@ def run_import_scholarone(args: argparse.Namespace) -> int:
     candidates_path = workspace.candidate_dir / "candidates.jsonl"
     rows = workspace.read_jsonl(candidates_path) if candidates_path.exists() else []
     with common.session(args) as conn:
-        result = scholarone.store_page(conn, page, state.ms_id, candidate_rows=rows)
+        result = scholarone_import.store_page(conn, page, state.ms_id, candidate_rows=rows)
         if candidates_path.exists():
-            merged = scholarone.merge_candidates(conn, rows, state.ms_id)
+            merged = scholarone_import.merge_candidates(conn, rows, state.ms_id)
     if candidates_path.exists():
         workspace.write_jsonl(candidates_path, merged)
 

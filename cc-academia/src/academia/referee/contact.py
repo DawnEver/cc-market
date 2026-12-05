@@ -40,9 +40,9 @@ from tempfile import TemporaryDirectory
 
 from academia.core import log
 from academia.core.models import Person
-from academia.referee.enrich import (
+from academia.referee.email_discovery import PDF_FRONT_PAGES
+from academia.referee.emails import (
     EMAIL_CONFIDENCE,
-    PDF_FRONT_PAGES,
     EmailFinding,
     extract_emails,
     match_email_to_person,

@@ -15,7 +15,7 @@ import pytest
 from academia.core.models import Affiliation, Education, Person
 from academia.referee import eligibility, report
 from academia.referee import rank as rank_module
-from academia.referee.enrich import EmailFinding
+from academia.referee.emails import EmailFinding
 from academia.referee.policy import Policy, load_policy
 from academia.referee.rank import Candidate, Evidence
 from academia.referee.record import CandidateRecord, RelevantRecord
