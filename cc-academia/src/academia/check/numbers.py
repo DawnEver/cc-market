@@ -4,22 +4,19 @@ whose first column is ``run``), compares the rounded result with the registered 
 emits numbers.tex defining ``\\val{id}``. It also reports numbers typed by hand in the prose that equal a
 registry value (data.registry).
 
-CLI: ``academia-write check-data [files] [--project DIR] [--write] [--out FILE] [--json]``.
-Exit codes: 0 registry consistent, 1 mismatch or hand-typed numbers, 2 usage error.
+Command: ``academia-write check-data`` (cli/write.py).
 """
 
 from __future__ import annotations
 
-import json
 import re
-import sys
 from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from academia.documents.source import default_files, parse, project_start
+from academia.documents.source import default_files, parse
 from academia.documents.tex import strip_code
-from academia.knowledge.resolve import PROJECT_DIR, find_project, read_tsv
+from academia.knowledge.resolve import PROJECT_DIR, read_tsv
 
 CHECKS = ["number-registry"]
 
@@ -224,47 +221,19 @@ def hand_typed(src: str, results: list[dict], file: str | Path) -> list[dict]:
     return out
 
 
-def run(args) -> int:
-    """``academia-write check-data``."""
-    files = [Path(f) for f in args.files]
-    root = Path(args.project).resolve() if args.project else find_project(project_start(files))
-    if not root or not root.joinpath(*PROJECT_DIR, "numbers.tsv").exists():
-        print(
-            "check-data: no .academia/numbers.tsv; create it with columns id value unit expr source round (workflow data)",
-            file=sys.stderr,
+def check_project(root: Path, files: list[Path]) -> dict:
+    """Check a project's number registry and the given manuscript files (default: the project's own):
+    {results, handTyped}. Raises FileNotFoundError when the project has no registry."""
+    registry = root.joinpath(*PROJECT_DIR, "numbers.tsv")
+    if not registry.exists():
+        raise FileNotFoundError(
+            f"no {registry}; create .academia/numbers.tsv with columns id value unit expr source "
+            "round (workflow data)"
         )
-        return 2
     results = check_registry(root)
-    files = files or default_files(root)
     typed = [
         {"file": f.name, **h}
-        for f in files
+        for f in files or default_files(root)
         for h in hand_typed(f.read_text(encoding="utf-8"), results, f)
     ]
-    if args.json:
-        print(json.dumps({"results": results, "handTyped": typed}, indent=2, ensure_ascii=False))
-    else:
-        for r in results:
-            head = f"{'ok   ' if r['ok'] else '[error data.registry]'} {r['id']} = {r['value']} {r['unit']}"
-            print(
-                head
-                + (
-                    f": {r['error']}"
-                    if r.get("error")
-                    else f"  (computed {to_precision(r['computed'])} -> {r['rounded']})"
-                )
-            )
-        for h in typed:
-            print(
-                f'{h["file"]}:{h["line"]}  [error data.registry] "{h["text"]}" -> \\val{{{h["id"]}}}'
-            )
-    bad = [r for r in results if not r["ok"]]
-    if args.write:
-        if bad:
-            print("check-data: registry has errors; numbers.tex not written", file=sys.stderr)
-            return 1
-        target = Path(args.out).resolve() if args.out else root / "numbers.tex"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(numbers_tex(results), encoding="utf-8")
-        print(f"wrote {target}")
-    return 1 if bad or typed else 0
+    return {"results": results, "handTyped": typed}

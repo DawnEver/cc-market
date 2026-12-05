@@ -11,8 +11,11 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import inspect
+import json
 import sys
 from pathlib import Path
+
+from academia.knowledge.resolve import Config
 
 
 def _number(raw: str) -> float | int:
@@ -143,10 +146,225 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _files_and_root(args: argparse.Namespace) -> tuple[list[Path], Path | None]:
+    """Named files and the project root: --project, else the nearest profile above the first file."""
+    from academia.documents.source import project_start
+    from academia.knowledge.resolve import find_project
+
+    files = [Path(f) for f in getattr(args, "files", [])]
+    root = Path(args.project).resolve() if args.project else find_project(project_start(files))
+    return files, root
+
+
+def _config(root: Path | None) -> Config | None:
+    """The resolved configuration, or None after printing its jurisdiction errors."""
+    from academia.knowledge.resolve import resolve
+
+    cfg = resolve(root)
+    if cfg.errors:
+        for e in cfg.errors:
+            print(f"jurisdiction: {e}", file=sys.stderr)
+        return None
+    return cfg
+
+
+def run_lint_prose(args: argparse.Namespace) -> int:
+    """``academia-write lint-prose``. Exit codes: 0 no hit at or above --min (default warn), 1 hits, 2 usage
+    or jurisdiction error."""
+    from academia.check import prose
+    from academia.documents.source import default_files
+    from academia.knowledge.resolve import defaults_note, source_list
+
+    if args.min not in prose.RANK:
+        print("lint-prose: --min takes error, warn or info", file=sys.stderr)
+        return 2
+    files, root = _files_and_root(args)
+    cfg = _config(root)
+    if cfg is None:
+        return 2
+    files = files or default_files(root or Path("."))
+    if not files:
+        print(
+            "lint-prose: no manuscript files (.tex under Sections/ or the project root, else .md "
+            "in the project root); name the files to lint",
+            file=sys.stderr,
+        )
+        return 2
+    res = prose.lint_files(cfg, files, args.min)
+    hits, skipped = res["hits"], res["skipped"]
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "project": str(root) if root else None,
+                    "defaults": res["defaults"],
+                    "skipped": skipped,
+                    "hits": hits,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(
+            f"sources: {source_list(cfg)}"
+            + ("" if root else " (no .academia/profile.tsv found: common only)")
+        )
+        if note := defaults_note(set(res["defaults"])):
+            print(note)
+        for name, why in skipped.items():
+            for rule_id, reason in why.items():
+                print(f"{name}: skipped for {res['formats'][name]}: {rule_id} ({reason})")
+        for h in hits:
+            print(
+                f"{h['file']}:{h['line']}  [{h['severity']} {h['rule']}] {h['message']}"
+                + (f"\n    {h['text'][:160]}" if h["text"] else "")
+            )
+        n = {s: sum(1 for h in hits if h["severity"] == s) for s in prose.RANK}
+        print(f"{len(hits)} hits ({n['error']} error, {n['warn']} warn, {n['info']} info)")
+    return 1 if hits else 0
+
+
+def run_lint_table(args: argparse.Namespace) -> int:
+    """``academia-write lint-table``. Exit codes: 0 no hits, 1 hits, 2 usage or jurisdiction error."""
+    from academia.check import table
+    from academia.documents.source import default_files
+    from academia.knowledge.resolve import defaults_note
+
+    files, root = _files_and_root(args)
+    cfg = _config(root)
+    if cfg is None:
+        return 2
+    res = table.lint_table_files(cfg, files or default_files(root or Path(".")))
+    hits = res["hits"]
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        if res["defaults"]:
+            print(defaults_note(set(res["defaults"])))
+        for h in hits:
+            print(f"{h['file']}:{h['line']}  [{h['severity']} {h['rule']}] {h['message']}")
+        print(f"{len(hits)} table hits")
+    return 1 if hits else 0
+
+
+def run_check_data(args: argparse.Namespace) -> int:
+    """``academia-write check-data``. Exit codes: 0 registry consistent, 1 mismatch or hand-typed numbers,
+    2 usage error."""
+    from academia.check import numbers
+
+    files, root = _files_and_root(args)
+    try:
+        if root is None:
+            raise FileNotFoundError("no project")
+        res = numbers.check_project(root, files)
+    except FileNotFoundError:
+        print(
+            "check-data: no .academia/numbers.tsv; create it with columns id value unit expr source round (workflow data)",
+            file=sys.stderr,
+        )
+        return 2
+    results, typed = res["results"], res["handTyped"]
+    if args.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    else:
+        for r in results:
+            head = f"{'ok   ' if r['ok'] else '[error data.registry]'} {r['id']} = {r['value']} {r['unit']}"
+            print(
+                head
+                + (
+                    f": {r['error']}"
+                    if r.get("error")
+                    else f"  (computed {numbers.to_precision(r['computed'])} -> {r['rounded']})"
+                )
+            )
+        for h in typed:
+            print(
+                f'{h["file"]}:{h["line"]}  [error data.registry] "{h["text"]}" -> \\val{{{h["id"]}}}'
+            )
+    bad = [r for r in results if not r["ok"]]
+    if args.write:
+        if bad:
+            print("check-data: registry has errors; numbers.tex not written", file=sys.stderr)
+            return 1
+        target = Path(args.out).resolve() if args.out else root / "numbers.tex"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(numbers.numbers_tex(results), encoding="utf-8")
+        print(f"wrote {target}")
+    return 1 if bad or typed else 0
+
+
+def run_page_budget(args: argparse.Namespace) -> int:
+    """``academia-write page-budget``. Exit codes: 0 within the limit (or no limit set) and fresh, 1 over the
+    limit or stale, 2 usage error."""
+    from academia.check import pages
+    from academia.knowledge.resolve import defaults_note, find_project
+
+    root = Path(args.project).resolve() if args.project else find_project()
+    pdf = Path(args.pdf).resolve() if args.pdf else (root or Path(".")).resolve() / "main.pdf"
+    if not pdf.exists():
+        print(f"page-budget: {pdf} not found; compile first", file=sys.stderr)
+        return 2
+    cfg = _config(root)
+    if cfg is None:
+        return 2
+    res = pages.page_budget(cfg, pdf)
+    limit, count, stale = res["limit"], res["pages"], res["staleAgainst"]
+    if args.json:
+        print(json.dumps(res, indent=2))
+    else:
+        refs = (
+            f", references {'inside' if res['referencesInside'] == 'yes' else 'outside'} the limit"
+            if limit != "none"
+            else ""
+        )
+        print(f"{pdf}: {count} pages (PDF time {res['pdfTime']}); limit {limit}{refs}")
+        if res["defaults"]:
+            print(defaults_note(set(res["defaults"])))
+        if res["over"]:
+            print(
+                f"[error document.page-limit] {count - int(limit)} page(s) over the limit: say so; "
+                "compress only after the logic and data are final (document.compress-when-final)"
+            )
+        if stale:
+            print(
+                f"[error document.compile-read-pages] the PDF is older than {Path(stale).relative_to(pdf.parent)}: recompile"
+            )
+        print(
+            "next: render every changed page to an image and read it (document.compile-read-pages)"
+        )
+        if res["referencesInside"] == "no" and limit != "none":
+            print("note: references are outside the limit; the count above includes them")
+    return 1 if res["over"] or stale else 0
+
+
+def run_word_count(args: argparse.Namespace) -> int:
+    """``academia-write word-count``. Exit codes: 0 ok, 1 texcount missing or failed, 2 usage or discovery
+    error."""
+    from academia.check import words
+    from academia.core import environment
+
+    command = args.texcount or environment.text("TEXCOUNT") or "texcount"
+    try:
+        res = words.count_words(args.root, command)
+    except words.TexcountError as e:
+        print(e, file=sys.stderr)
+        return 1
+    except (ValueError, OSError) as e:
+        print(e, file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps({**res, "target": args.target}, indent=2))
+    else:
+        print(f"Counting {res['main']} in {res['root']}")
+        print(words.format_table(res["sections"], res["total"]))
+        if args.target is not None:
+            print(words.target_line(res["total"], args.target))
+    return 0
+
+
 def run_check_figure(args: argparse.Namespace) -> int:
     """``academia-write check-figure``: build the figure, run figure.check_figure; exit 1 on any issue."""
-    import json
-
     try:
         import matplotlib
     except ImportError:
@@ -209,16 +427,15 @@ def run_check_figure(args: argparse.Namespace) -> int:
 
 
 def handlers() -> dict:
-    from academia.check import numbers, pages, prose, table, words
     from academia.knowledge import resolve
 
     return {
         "resolve": resolve.run,
         "explain": resolve.run_explain,
-        "lint-prose": prose.run,
-        "lint-table": table.run,
-        "check-data": numbers.run,
-        "page-budget": pages.run,
-        "word-count": words.run,
+        "lint-prose": run_lint_prose,
+        "lint-table": run_lint_table,
+        "check-data": run_check_data,
+        "page-budget": run_page_budget,
+        "word-count": run_word_count,
         "check-figure": run_check_figure,
     }

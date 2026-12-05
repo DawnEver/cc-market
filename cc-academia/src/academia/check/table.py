@@ -3,26 +3,20 @@ quantities, units in value cells, unit bracket style (dimension table.unit-brack
 a number is a value cell; any other non-empty cell is a name cell (tables may hold several name-value pairs
 per row).
 
-CLI: ``academia-write lint-table [files] [--project DIR] [--json]``. Exit codes: 0 no hits, 1 hits, 2 usage or
-jurisdiction error.
+Command: ``academia-write lint-table`` (cli/write.py).
 """
 
 from __future__ import annotations
 
-import json
 import re
-import sys
 from pathlib import Path
 
-from academia.documents.source import default_files, parse, project_start
+from academia.documents.source import parse
 from academia.documents.tex import words
 from academia.knowledge.resolve import (
     Config,
     compile_term,
-    defaults_note,
     dim,
-    find_project,
-    resolve,
 )
 
 CHECKS = ["table-abbreviation", "table-slash", "table-unit"]
@@ -101,24 +95,8 @@ def lint_tables(src: str, file: str, cfg: Config, used: set[str] | None = None) 
     return hits
 
 
-def run(args) -> int:
-    """``academia-write lint-table``."""
-    files = [Path(f) for f in args.files]
-    root = Path(args.project).resolve() if args.project else find_project(project_start(files))
-    cfg = resolve(root)
-    if cfg.errors:
-        for e in cfg.errors:
-            print(f"jurisdiction: {e}", file=sys.stderr)
-        return 2
-    files = files or default_files(root or Path("."))
+def lint_table_files(cfg: Config, files: list[Path]) -> dict:
+    """Table checks over manuscript files: {defaults, hits}."""
     used: set[str] = set()
     hits = [h for f in files for h in lint_tables(f.read_text(encoding="utf-8"), f.name, cfg, used)]
-    if args.json:
-        print(json.dumps({"defaults": sorted(used), "hits": hits}, indent=2, ensure_ascii=False))
-    else:
-        if used:
-            print(defaults_note(used))
-        for h in hits:
-            print(f"{h['file']}:{h['line']}  [{h['severity']} {h['rule']}] {h['message']}")
-        print(f"{len(hits)} table hits")
-    return 1 if hits else 0
+    return {"defaults": sorted(used), "hits": hits}

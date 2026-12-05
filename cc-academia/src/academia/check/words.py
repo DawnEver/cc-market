@@ -1,26 +1,22 @@
 """Count words in a LaTeX project with texcount, or in a Markdown manuscript.
 
 Finds main.tex (project root, the single ``*/main.tex`` beneath it, or an explicit path argument), runs
-``texcount -inc -sum -sub=section``, and prints a breakdown (per section for article-style documents, per
+``texcount -inc -sum -sub=section``, and returns a breakdown (per section for article-style documents, per
 file for chapter-style documents) plus the grand total. The bibliography is never counted: references live
 in .bib files, outside the \\input chain. Sums follow texcount's "Sum count": text + headers + captions +
 math (inline and displayed). A ``.md`` file argument is counted without texcount: the running-text words of
 each section (``documents.source``; headings, captions, maths, tables and the References section excluded).
 
-CLI: ``academia-write word-count [root] [--target N] [--json] [--texcount "cmd"]``
-(texcount command default: $TEXCOUNT or "texcount").
-Exit codes: 0 ok, 1 texcount missing or failed, 2 usage or discovery error.
+Command: ``academia-write word-count`` (cli/write.py).
 """
 
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-from academia.core import environment
 from academia.documents.source import is_markdown, parse
 
 # texcount 3.x subcount line: "  7+1+0 (1/0/0/0) Section: Abstract", and the trailing per-file summary
@@ -118,27 +114,6 @@ def count_markdown(path: Path) -> dict:
     return {"sections": sections, "total": sum(counts.values())}
 
 
-def _report(args, where: dict, parsed: dict) -> int:
-    if args.json:
-        print(
-            json.dumps(
-                {
-                    **where,
-                    "total": parsed["total"],
-                    "target": args.target,
-                    "sections": parsed["sections"],
-                },
-                indent=2,
-            )
-        )
-    else:
-        print(f"Counting {where['main']} in {where['root']}")
-        print(format_table(parsed["sections"], parsed["total"]))
-        if args.target is not None:
-            print(target_line(parsed["total"], args.target))
-    return 0
-
-
 def fmt(n: int) -> str:
     return f"{n:,}"
 
@@ -162,37 +137,33 @@ def target_line(total: int, target: float) -> str:
     return f"Target: {fmt(total)} / {fmt(int(target))} ({pct}%)"
 
 
-def run(args) -> int:
-    """``academia-write word-count``."""
-    path = Path(args.root)
+class TexcountError(RuntimeError):
+    """texcount is missing, failed, or printed output without a grand total."""
+
+
+def count_words(root: Path | str, command: str) -> dict:
+    """{root, main, total, sections} of a LaTeX project (project dir or main.tex, counted by ``command``) or
+    of a ``.md`` manuscript (counted directly). Raises FileNotFoundError or ValueError when no manuscript is
+    found, TexcountError when texcount cannot count it."""
+    path = Path(root)
     if is_markdown(path):
         if not path.is_file():
-            print(f"word-count: {path} not found", file=sys.stderr)
-            return 2
+            raise FileNotFoundError(f"word-count: {path} not found")
         path = path.resolve()
-        return _report(args, {"root": str(path.parent), "main": path.name}, count_markdown(path))
-    command = args.texcount or environment.text("TEXCOUNT") or "texcount"
-    try:
-        found = find_main_tex(args.root)
-    except (ValueError, OSError) as e:
-        print(e, file=sys.stderr)
-        return 2
+        return {"root": str(path.parent), "main": path.name, **count_markdown(path)}
+    found = find_main_tex(root)
     try:
         r = run_texcount(found["dir"], found["main"], command)
-    except OSError:
-        print(
-            f"texcount not found: {command} — install it (tlmgr install texcount)", file=sys.stderr
-        )
-        return 1
+    except OSError as e:
+        raise TexcountError(
+            f"texcount not found: {command} — install it (tlmgr install texcount)"
+        ) from e
     if r.returncode != 0:
-        print(
-            f"texcount failed (exit {r.returncode}):\n{(r.stderr or r.stdout).strip()}",
-            file=sys.stderr,
+        raise TexcountError(
+            f"texcount failed (exit {r.returncode}):\n{(r.stderr or r.stdout).strip()}"
         )
-        return 1
     try:
         parsed = parse_texcount(r.stdout)
     except ValueError as e:
-        print(e, file=sys.stderr)
-        return 1
-    return _report(args, {"root": found["dir"], "main": found["main"]}, parsed)
+        raise TexcountError(str(e)) from e
+    return {"root": found["dir"], "main": found["main"], **parsed}

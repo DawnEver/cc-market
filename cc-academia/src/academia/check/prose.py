@@ -6,33 +6,27 @@ enforces and a severity:
 * warn  — principle rules; caution and canonical vocabulary
 * info  — process rules (e.g. semantic line breaks)
 
-Hits are candidates: the reviewer confirms or dismisses each (review own).
-CLI: ``academia-write lint-prose [files] [--project DIR] [--json] [--min error|warn|info]``.
-Exit codes: 0 no hit at or above --min (default warn), 1 hits, 2 usage or jurisdiction error.
+Hits are candidates: the reviewer confirms or dismisses each (review own). Command: ``academia-write
+lint-prose`` (cli/write.py).
 """
 
 from __future__ import annotations
 
-import json
 import re
-import sys
 from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 
 from academia.check import schedule
 from academia.documents.markdown import RoleMap
-from academia.documents.source import Source, citation_groups, default_files, parse, project_start
+from academia.documents.source import Source, citation_groups, parse
 from academia.documents.tex import prose_only, strip_code, text_lines
 from academia.knowledge.resolve import (
     Config,
     compile_term,
-    defaults_note,
     dim,
-    find_project,
     js_sub,
     resolve,
-    source_list,
 )
 
 A = re.ASCII
@@ -880,26 +874,12 @@ def lint(
     return lint_source(src, file, prepare(cfg or resolve(project)))
 
 
-def run(args) -> int:
-    """``academia-write lint-prose``."""
-    if args.min not in RANK:
-        print("lint-prose: --min takes error, warn or info", file=sys.stderr)
-        return 2
-    files = [Path(f) for f in args.files]
-    root = Path(args.project).resolve() if args.project else find_project(project_start(files))
-    cfg = resolve(root)
-    if cfg.errors:
-        for e in cfg.errors:
-            print(f"jurisdiction: {e}", file=sys.stderr)
-        return 2
-    files = files or default_files(root or Path("."))
-    if not files:
-        print(
-            "lint-prose: no manuscript files (.tex under Sections/ or the project root, else .md "
-            "in the project root); name the files to lint",
-            file=sys.stderr,
-        )
-        return 2
+def lint_files(cfg: Config, files: list[Path], min_severity: str = "warn") -> dict:
+    """Lint manuscript files against a resolved configuration: {defaults, skipped, formats, hits}; ``hits``
+    keeps those at or above ``min_severity`` (error, warn or info); ``skipped`` names, per file, the rules its
+    format cannot carry, and ``formats`` that file's format."""
+    if min_severity not in RANK:
+        raise ValueError(f"severity {min_severity!r}: choose error, warn or info")
     st = prepare(cfg)
     hits, skipped, formats = [], {}, {}
     for f in files:
@@ -910,37 +890,6 @@ def run(args) -> int:
         hits += [
             h
             for h in lint_source(src, f.name, st, doc=doc)
-            if RANK[h["severity"]] >= RANK[args.min]
+            if RANK[h["severity"]] >= RANK[min_severity]
         ]
-    note = defaults_note(st.used)
-    if args.json:
-        print(
-            json.dumps(
-                {
-                    "project": str(root) if root else None,
-                    "defaults": sorted(st.used),
-                    "skipped": skipped,
-                    "hits": hits,
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
-    else:
-        print(
-            f"sources: {source_list(cfg)}"
-            + ("" if root else " (no .academia/profile.tsv found: common only)")
-        )
-        if note:
-            print(note)
-        for name, why in skipped.items():
-            for rule_id, reason in why.items():
-                print(f"{name}: skipped for {formats[name]}: {rule_id} ({reason})")
-        for h in hits:
-            print(
-                f"{h['file']}:{h['line']}  [{h['severity']} {h['rule']}] {h['message']}"
-                + (f"\n    {h['text'][:160]}" if h["text"] else "")
-            )
-        n = {s: sum(1 for h in hits if h["severity"] == s) for s in RANK}
-        print(f"{len(hits)} hits ({n['error']} error, {n['warn']} warn, {n['info']} info)")
-    return 1 if hits else 0
+    return {"defaults": sorted(st.used), "skipped": skipped, "formats": formats, "hits": hits}
