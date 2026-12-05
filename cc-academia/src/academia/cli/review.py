@@ -2,10 +2,8 @@
 
 Only ingest and status live here. Everything else the workflow does is a model
 reading the paper and arguing with itself about it, which belongs in the skill
-rather than in a command. The reason this exists at all is that
-``skills/review/01-ingest.md`` needs a command that will still be
-there after the migration; it used to call ``python -m scripts.ingest`` from a
-repository layout that no longer exists.
+rather than in a command. ``skills/review/01-ingest.md`` calls the ingest
+command; the review skill reads the status.
 """
 
 from __future__ import annotations

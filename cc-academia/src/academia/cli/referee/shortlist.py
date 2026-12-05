@@ -12,9 +12,9 @@ from academia.core import log
 from academia.core.errors import EXIT_OK, UsageError
 from academia.referee import coi as coi_module
 from academia.referee import (
-    contacts,
     discover,
     geo,
+    invitation_list,
     rank,
     report,
     reviewing,
@@ -101,7 +101,7 @@ def run_report(args: argparse.Namespace) -> int:
             for candidate in ordered
         }
         rows = shortlist.build_rows(ordered, emails, alternates, signals)
-        coverage = contacts.email_coverage(rows, policy)
+        coverage = invitation_list.email_coverage(rows, policy)
 
         # candidate_scores is the ranking table, and a blocked candidate has no
         # ranking — score_candidate leaves its components empty by design. The

@@ -11,8 +11,7 @@ from academia.core import log
 from academia.core.errors import EXIT_OK, UsageError
 from academia.core.models import stable_id
 from academia.referee import coi as coi_module
-from academia.referee import contact as contact_module
-from academia.referee import email_discovery
+from academia.referee import email_discovery, paper_addresses
 from academia.referee import emails as email_module
 from academia.referee import enrich as enrich_module
 from academia.referee import lookups as lookup_module
@@ -69,7 +68,7 @@ def run_enrich(args: argparse.Namespace) -> int:
 
         profile = Path(args.browser_profile) if args.browser_profile else None
         page, close_browser = playwright_page(profile=profile, browser_channel=args.browser_channel)
-        browser_getter = contact_module.BrowserGetter(page)
+        browser_getter = paper_addresses.BrowserGetter(page)
     fetcher = (
         None
         if args.no_email
@@ -79,14 +78,16 @@ def run_enrich(args: argparse.Namespace) -> int:
             failure_budget=policy.retrieval_int(
                 "host_failure_budget", email_discovery.HOST_FAILURE_BUDGET
             ),
-            pdf_front_pages=policy.retrieval_int("pdf_front_pages", contact_module.PDF_FRONT_PAGES),
+            pdf_front_pages=policy.retrieval_int(
+                "pdf_front_pages", paper_addresses.PDF_FRONT_PAGES
+            ),
             fallback_getter=browser_getter,
         )
     )
     email_confidence = {**email_module.EMAIL_CONFIDENCE, **policy.email_confidence}
     email_precedence = policy.email_precedence or email_module.EMAIL_PRECEDENCE
     max_papers_per_candidate = policy.retrieval_int(
-        "max_papers_per_candidate", contact_module.MAX_PAPERS_PER_CANDIDATE
+        "max_papers_per_candidate", paper_addresses.MAX_PAPERS_PER_CANDIDATE
     )
     homepages = _homepage_overrides(args.homepage)
     lookup_attempts = [
@@ -129,13 +130,13 @@ def run_enrich(args: argparse.Namespace) -> int:
                     for row in subset
                     if (person := profile_store.load_person(conn, row["person_id"])) is not None
                 ]
-                contact_module.hydrate_recent_publications(
+                paper_addresses.hydrate_recent_publications(
                     conn,
                     people,
                     year_from=datetime.now(UTC).year - 3,
                     limit=max_papers_per_candidate,
                 )
-                contact_module.hydrate_open_access_pdfs(conn, [row["person_id"] for row in subset])
+                paper_addresses.hydrate_open_access_pdfs(conn, [row["person_id"] for row in subset])
             except Exception as error:
                 log.warn(f"open-access PDF resolution failed: {error}")
         for row in subset:
@@ -212,7 +213,7 @@ def run_enrich(args: argparse.Namespace) -> int:
         "retrieval": {
             "max_papers_per_candidate": max_papers_per_candidate,
             "pdf_front_pages": policy.retrieval_int(
-                "pdf_front_pages", contact_module.PDF_FRONT_PAGES
+                "pdf_front_pages", paper_addresses.PDF_FRONT_PAGES
             ),
             "page_request_delay": policy.retrieval_float(
                 "page_request_delay", email_discovery.PAGE_REQUEST_DELAY

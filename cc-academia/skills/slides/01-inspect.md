@@ -10,7 +10,7 @@
    ```
 
 3. If the user named a page ("like page 19"), that is the pattern. Otherwise preview the template
-   (`preview_slides.py`) and pick by looking, not by layout names.
+   (`academia slides preview <task>/src/Template.pptx`) and pick by looking, not by layout names.
 4. Note for each pattern: the slot labels (`title`, `image[0..]`, `text[0..]`, `table[0..]`) and
    which shapes should *not* be slots (a logo picture, a static label) → `static = [...]`.
 5. Slot numbering is reading order: rows top→bottom, then left→right. A three-up with two boxes on

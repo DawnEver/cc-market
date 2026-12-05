@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import urllib.error
-import urllib.request
 from typing import Any
 
-from academia.core.http import open_web
+from academia.core.errors import SourceError
+from academia.core.http import request
 
 BBT_CAYW_URL = "http://127.0.0.1:23119/better-bibtex/cayw"
 
@@ -35,23 +34,23 @@ def paper_to_bibtex(paper: dict[str, Any], cite_key: str) -> str:
 
 def cayw_import(bibtex: str) -> bool:
     try:
-        with open_web(
+        request(
             f"{BBT_CAYW_URL}?progid=cc-academia",
-            data=bibtex.encode("utf-8"),
-            headers={"Content-Type": "text/plain"},
+            "zotero-cayw",
             method="POST",
+            body=bibtex.encode("utf-8"),
+            headers={"Content-Type": "text/plain"},
             timeout=10,
-        ):
-            return True
-    except (urllib.error.HTTPError, OSError):
+        )
+    except SourceError:
         return False
+    return True
 
 
 def cayw_available() -> bool:
+    """True when Better BibTeX answers at all; any HTTP status means it is running."""
     try:
-        urllib.request.urlopen(urllib.request.Request(BBT_CAYW_URL, method="HEAD"), timeout=2)
-        return True
-    except urllib.error.HTTPError:
-        return True
-    except OSError:
+        request(BBT_CAYW_URL, "zotero-cayw", method="HEAD", timeout=2, raise_for_status=False)
+    except SourceError:
         return False
+    return True

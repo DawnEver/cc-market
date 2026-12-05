@@ -1,11 +1,10 @@
-"""Finding a reviewer's address in the literature they published.
+"""Finding a candidate's email address in the papers they published.
 
 This is where an editor looks by hand: the corresponding-author footnote of the
 candidate's own papers. It is the highest-confidence source in the precedence
-table and, until now, the only unwired one.
+table.
 
-The approach is shaped by measurement rather than by what ought to work. On a
-live sample of stored papers:
+The order of attempts follows measurement. On a live sample of stored papers:
 
 * the open-access **landing page** returned an address in 7 of 12 fetches,
   because it renders the footnote as HTML;
@@ -23,7 +22,7 @@ What it cannot reach is a paper that is paywalled with no open copy at all: the
 store then holds no URL to try, and the honest answer is ``not_found`` rather
 than a pattern-generated address.
 
-The safety property is unchanged and is the whole point: an address is only ever
+The safety property is the whole point: an address is only ever
 attributed to a candidate when their own name matches its local part, or when
 the structured record says they are the corresponding author of that exact
 paper. A footnote address belongs to whoever corresponded, not to every author
@@ -47,28 +46,14 @@ from academia.referee.emails import (
     extract_emails,
     match_email_to_person,
 )
-from academia.referee.lookups import (
-    LookupAttempt,
-    annotate_lookup_status,
-    lookup_worklist,
-    read_homepage_file,
-    read_lookup_attempts,
-    read_lookups,
-)
 from academia.store import paper_store, person_store
 
 __all__ = (
     "BrowserGetter",
-    "LookupAttempt",
-    "annotate_lookup_status",
     "email_from_publications",
     "extract_page_emails",
     "looks_like_pdf",
-    "lookup_worklist",
     "pdf_text",
-    "read_homepage_file",
-    "read_lookup_attempts",
-    "read_lookups",
 )
 
 

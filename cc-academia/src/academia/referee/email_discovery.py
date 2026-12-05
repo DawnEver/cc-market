@@ -149,7 +149,7 @@ def _page_fetcher_as_text(
     inject a plain string, and a two-tuple of text is what the older getter
     returned, so both keep working.
     """
-    from academia.referee.contact import looks_like_pdf, pdf_text
+    from academia.referee.paper_addresses import looks_like_pdf, pdf_text
 
     if isinstance(result, tuple) and len(result) == 3:
         body, content_type, final = result
@@ -281,7 +281,7 @@ def discover_email(
     # up to N papers for that person adds minutes to a batch lookup without
     # changing the evidence the editor just supplied.
     if fetcher is not None and not candidates:
-        from academia.referee.contact import email_from_publications
+        from academia.referee.paper_addresses import email_from_publications
 
         published = email_from_publications(
             conn,

@@ -1,25 +1,13 @@
-"""Cross-provider dedupe and ranking of candidate records, and the DOI/title normalizers it keys on."""
+"""Cross-provider dedupe and ranking of candidate records, keyed on ``core.text`` DOI/title keys."""
 
 from __future__ import annotations
 
 import csv
 import json
-import re
-import unicodedata
 from pathlib import Path
 from typing import Any
 
-
-def normalize_doi(value: Any) -> str:
-    """Normalize a DOI string for comparison."""
-    text = str(value or "").strip().lower()
-    return re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", "", text).rstrip(" .")
-
-
-def normalize_title(value: Any) -> str:
-    """Normalize a title for fuzzy matching."""
-    text = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    return " ".join(re.findall(r"[\w]+", text, flags=re.UNICODE))
+from academia.core.text import normalize_doi, normalize_title
 
 
 def _keys(row: dict[str, Any]) -> list[str]:

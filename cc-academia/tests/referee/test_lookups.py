@@ -1,11 +1,11 @@
-"""The manual bridge: lookup worklists and the editor- or agent-supplied lookups file."""
+"""Tests for academia.referee.lookups: worklists and the editor- or agent-supplied lookups file."""
 
 from __future__ import annotations
 
 import pytest
 
 from academia.core.models import Author
-from academia.referee import contact
+from academia.referee import lookups as lookup_module
 from academia.store import person_store, profile_store
 
 # ------------------------------------------------------- the manual bridge
@@ -26,7 +26,7 @@ def test_lookup_worklist_names_who_is_missing_and_where_they_work(conn):
     )
     person = profile_store.load_person(conn, person_id)
 
-    items = contact.lookup_worklist([person])
+    items = lookup_module.lookup_worklist([person])
 
     assert len(items) == 1
     assert items[0]["name"] == "Guohai Liu"
@@ -42,7 +42,7 @@ def test_a_candidate_with_nothing_missing_drops_off_the_worklist(conn):
     )
     person = profile_store.load_person(conn, person_id)
 
-    assert contact.lookup_worklist([person], resolved={person_id}) == []
+    assert lookup_module.lookup_worklist([person], resolved={person_id}) == []
 
 
 def test_batch_homepages_are_read_from_a_file(tmp_path):
@@ -55,7 +55,7 @@ def test_batch_homepages_are_read_from_a_file(tmp_path):
         encoding="utf-8",
     )
 
-    assert contact.read_homepage_file(path) == {
+    assert lookup_module.read_homepage_file(path) == {
         "person-1": ["https://a.edu/x"],
         "person-2": ["https://b.edu/y"],
     }
@@ -80,7 +80,7 @@ def test_lookup_answers_record_empty_searches_as_attempts(tmp_path):
         encoding="utf-8",
     )
 
-    lookups = contact.read_lookups(path)
+    lookups = lookup_module.read_lookups(path)
 
     assert lookups.attempts[0].person_id == "person-1"
     assert lookups.attempts[0].outcome == "no_public_data"
@@ -92,11 +92,11 @@ def test_lookup_answers_record_empty_searches_as_attempts(tmp_path):
 def test_lookup_coverage_distinguishes_unsearched_from_searched_empty():
     items = [{"person_id": f"person-{index}"} for index in range(5)]
     attempts = [
-        contact.LookupAttempt(person_id="person-0", outcome="no_public_data"),
-        contact.LookupAttempt(person_id="person-1", outcome="no_public_data"),
+        lookup_module.LookupAttempt(person_id="person-0", outcome="no_public_data"),
+        lookup_module.LookupAttempt(person_id="person-1", outcome="no_public_data"),
     ]
 
-    annotated, summary = contact.annotate_lookup_status(items, attempts, total=5)
+    annotated, summary = lookup_module.annotate_lookup_status(items, attempts, total=5)
 
     assert summary == {"missing": 5, "resolved": 0, "never_searched": 3}
     assert [item["searched"] for item in annotated] == [True, True, False, False, False]
@@ -111,7 +111,7 @@ def test_a_malformed_homepage_file_is_a_usage_error(tmp_path):
     path.write_text('["not", "a", "mapping"]', encoding="utf-8")
 
     with pytest.raises(UsageError):
-        contact.read_homepage_file(path)
+        lookup_module.read_homepage_file(path)
 
 
 # ------------------------------------------------- supplying a verified rank
@@ -140,7 +140,7 @@ def test_lookups_accept_a_rank_with_its_source(tmp_path):
         encoding="utf-8",
     )
 
-    lookups = contact.read_lookups(path)
+    lookups = lookup_module.read_lookups(path)
 
     assert lookups.urls["person-1"] == [
         "https://www.eng.mcmaster.ca.example/ece/faculty/dr-berker-bilgin/"
@@ -170,7 +170,9 @@ def test_doctorate_years_arrive_with_the_page_that_stated_them(tmp_path):
         encoding="utf-8",
     )
 
-    institution, year_from, year_to, source = contact.read_lookups(path).doctorates["person-1"]
+    institution, year_from, year_to, source = lookup_module.read_lookups(path).doctorates[
+        "person-1"
+    ]
     assert (institution, year_from, year_to) == ("Some Uni", 2022, None)
     assert source.endswith("/document/1")
 
@@ -185,7 +187,7 @@ def test_a_doctorate_year_without_a_source_is_refused(tmp_path):
     path.write_text(json.dumps({"person-1": {"phd_year": 2015}}), encoding="utf-8")
 
     with pytest.raises(UsageError, match="doctorate_source"):
-        contact.read_lookups(path)
+        lookup_module.read_lookups(path)
 
 
 def test_an_implausible_doctorate_year_stops_the_run(tmp_path):
@@ -200,7 +202,7 @@ def test_an_implausible_doctorate_year_stops_the_run(tmp_path):
     )
 
     with pytest.raises(UsageError, match="plausible year"):
-        contact.read_lookups(path)
+        lookup_module.read_lookups(path)
 
 
 def test_a_corrected_affiliation_arrives_with_its_page(tmp_path):
@@ -221,7 +223,7 @@ def test_a_corrected_affiliation_arrives_with_its_page(tmp_path):
         encoding="utf-8",
     )
 
-    name, country, source = contact.read_lookups(path).affiliations["person-1"]
+    name, country, source = lookup_module.read_lookups(path).affiliations["person-1"]
     assert (name, country) == ("University of Sheffield", "GB")
     assert source.startswith("https://sheffield")
 
@@ -235,7 +237,7 @@ def test_an_affiliation_without_a_source_is_refused(tmp_path):
     path.write_text(json.dumps({"person-1": {"institution": "Somewhere"}}), encoding="utf-8")
 
     with pytest.raises(UsageError, match="institution_source"):
-        contact.read_lookups(path)
+        lookup_module.read_lookups(path)
 
 
 def test_a_rank_without_a_source_is_refused(tmp_path):
@@ -248,7 +250,7 @@ def test_a_rank_without_a_source_is_refused(tmp_path):
     path.write_text(json.dumps({"person-1": {"rank": "professor"}}), encoding="utf-8")
 
     with pytest.raises(UsageError, match="rank_source"):
-        contact.read_lookups(path)
+        lookup_module.read_lookups(path)
 
 
 def test_an_unrecognised_rank_is_refused_rather_than_ignored(tmp_path):
@@ -264,7 +266,7 @@ def test_an_unrecognised_rank_is_refused_rather_than_ignored(tmp_path):
     )
 
     with pytest.raises(UsageError, match="assocaite_professor"):
-        contact.read_lookups(path)
+        lookup_module.read_lookups(path)
 
 
 def test_the_worklist_says_what_each_candidate_is_missing(conn):
@@ -274,7 +276,7 @@ def test_the_worklist_says_what_each_candidate_is_missing(conn):
     )
     person = profile_store.load_person(conn, person_id)
 
-    items = contact.lookup_worklist([person])
+    items = lookup_module.lookup_worklist([person])
 
     assert items[0]["needs"] == ["email", "position"]
 
@@ -283,7 +285,7 @@ def test_a_candidate_needing_only_a_position_says_so(conn):
     person_id = person_store.upsert_person(conn, Author(name="Ada Mail", idx=0, openalex_id="A9"))
     person = profile_store.load_person(conn, person_id)
 
-    items = contact.lookup_worklist([person], resolved={person_id})
+    items = lookup_module.lookup_worklist([person], resolved={person_id})
 
     assert items[0]["needs"] == ["position"]
 

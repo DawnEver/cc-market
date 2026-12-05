@@ -1,10 +1,11 @@
-"""Tests for literature_review/export/zotero_maintenance.py."""
+"""Tests for academia.read.zotero.maintenance."""
 
 from __future__ import annotations
 
 import pytest
 
-from academia.read.zotero import zotero_maintenance as zm
+from academia.core.http import Response
+from academia.read.zotero import maintenance as zm
 
 # ── identifier extraction ───────────────────────────────────────────
 
@@ -261,7 +262,7 @@ def test_mirror_scopes_to_registry_parents(monkeypatch, tmp_path):
             _attachment("A2", "PARENT2", md5=md5),
         ],
     )
-    monkeypatch.setattr(zm, "_request", lambda *a, **k: (200, content))
+    monkeypatch.setattr(zm, "request", lambda *a, **k: Response(200, content, "", ""))
     results = zm.mirror_attachments("lib", "key", storage_dir=tmp_path, only_keys={"PARENT1"})
     assert len(results) == 1 and results[0].status == "downloaded"
     assert (tmp_path / "A1" / "p.pdf").read_bytes() == content
@@ -269,7 +270,7 @@ def test_mirror_scopes_to_registry_parents(monkeypatch, tmp_path):
 
 def test_mirror_rejects_md5_mismatch(monkeypatch, tmp_path):
     monkeypatch.setattr(zm, "iter_items", lambda *a, **k: [_attachment("A1", "P1", md5="deadbeef")])
-    monkeypatch.setattr(zm, "_request", lambda *a, **k: (200, b"tampered"))
+    monkeypatch.setattr(zm, "request", lambda *a, **k: Response(200, b"tampered", "", ""))
     results = zm.mirror_attachments("lib", "key", storage_dir=tmp_path)
     assert results[0].status == "error" and "md5" in results[0].detail
     assert not (tmp_path / "A1").exists()
@@ -291,6 +292,16 @@ def test_mirror_accepts_non_pdf_attachments(monkeypatch, tmp_path):
             _attachment("A1", "P1", md5=hashlib.md5(body).hexdigest(), filename="snap.html")
         ],
     )
-    monkeypatch.setattr(zm, "_request", lambda *a, **k: (200, body))
+    monkeypatch.setattr(zm, "request", lambda *a, **k: Response(200, body, "", ""))
     results = zm.mirror_attachments("lib", "key", storage_dir=tmp_path)
     assert results[0].status == "downloaded"
+
+
+def test_workspace_zotero_settings(tmp_path):
+    assert zm.workspace_zotero(tmp_path)["collection_name"] == ""
+    (tmp_path / "workspace.toml").write_text('[zotero]\ncollection_name = "c"\n', "utf-8")
+    assert zm.workspace_zotero(tmp_path) == {
+        "collection_key": "",
+        "collection_name": "c",
+        "tags": [],
+    }

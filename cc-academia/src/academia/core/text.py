@@ -16,6 +16,7 @@ from academia.core.errors import UsageError
 
 _DOI_PREFIX = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.IGNORECASE)
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
+_TITLE_WORD = re.compile(r"[^\W_]+")  # letters and digits of any script
 _WORD = re.compile(r"[a-z0-9][a-z0-9\-']*")
 #: One counted word: letters/digits, joined through internal apostrophes and hyphens ("don't",
 #: "high-speed" are one word each), so punctuation and dashes standing alone count as nothing.
@@ -92,10 +93,14 @@ def normalize_doi(value: Any) -> str:
 
 
 def normalize_title(value: Any) -> str:
-    """Aggressive title key for de-duplication: fold accents, drop punctuation."""
-    text = unicodedata.normalize("NFKD", as_text(value).lower())
+    """Title key for de-duplication: case- and accent-insensitive, punctuation dropped.
+
+    Words of any script survive, so a title with no Latin letters
+    still yields a key rather than an empty string.
+    """
+    text = unicodedata.normalize("NFKD", as_text(value).casefold())
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    return _NON_ALNUM.sub(" ", text).strip()
+    return " ".join(_TITLE_WORD.findall(text))
 
 
 def normalize_orcid(value: Any) -> str:

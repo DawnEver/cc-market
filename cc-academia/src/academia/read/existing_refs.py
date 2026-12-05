@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from academia.core.errors import UsageError
-from academia.read.dedupe import normalize_doi, normalize_title
+from academia.core.text import normalize_doi, normalize_title
 from academia.read.models import ExistingReferences
 
 

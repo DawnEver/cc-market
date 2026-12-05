@@ -1,4 +1,4 @@
-"""Tests for literature_review/export/zotero_import.py."""
+"""Tests for academia.read.zotero.importer."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from academia.read.zotero import zotero_import as zi
+from academia.read.zotero import importer as zi
 
 # ── normalize_stem ──────────────────────────────────────────────────
 

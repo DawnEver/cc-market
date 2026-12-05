@@ -10,7 +10,7 @@ from typing import Any
 from xml.etree import ElementTree
 
 from academia.core.errors import SourceError
-from academia.core.http import _request, build_url
+from academia.core.http import build_url, request
 from academia.core.models import Author, Paper, position_label
 from academia.core.text import as_text, optional_int
 from academia.sources.base import PaperSource, SearchPage
@@ -136,7 +136,9 @@ class ArXiv(PaperSource):
                 "max_results": per_page,
             },
         )
-        body, _ = _request(url, SOURCE, headers={"Accept": "application/atom+xml"}, timeout=timeout)
+        body = request(
+            url, SOURCE, headers={"Accept": "application/atom+xml"}, timeout=timeout
+        ).text
         papers, total = parse_feed(body)
 
         # arXiv has no server-side year filter, so it is applied here.

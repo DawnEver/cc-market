@@ -28,20 +28,21 @@ from typing import Any
 
 from academia.core.errors import UsageError
 from academia.core.jsonl import read_jsonl
-from academia.read.zotero.zotero_cayw import (
+from academia.core.text import normalize_doi
+from academia.read.zotero.cayw import (
     cayw_available,
     cayw_import,
     paper_to_bibtex,
 )
-from academia.read.zotero.zotero_mcp_client import ZoteroMCPClient, ZoteroMCPError
-from academia.read.zotero.zotero_registry import (
+from academia.read.zotero.mcp_client import ZoteroMCPClient, ZoteroMCPError
+from academia.read.zotero.registry import (
     find_in_registry,
     load_registry,
     registry_path,
     save_registry,
     upsert_registry,
 )
-from academia.read.zotero.zotero_sqlite import (
+from academia.read.zotero.sqlite import (
     ZOTERO_DB,
     sqlite_add_paper,
     sqlite_add_to_collection,
@@ -66,7 +67,7 @@ class SyncResult:
 
 
 def _dedup_key(paper: dict[str, Any]) -> str | None:
-    doi = str(paper.get("doi", "")).strip().lower()
+    doi = normalize_doi(paper.get("doi"))
     if doi:
         return f"doi:{doi}"
     arxiv = str((paper.get("provider_raw") or {}).get("arxiv_id", "")).strip()

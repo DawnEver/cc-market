@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from academia.core.models import Person
-from academia.referee import contact
+from academia.referee import paper_addresses
 from conftest import extra
 
 from .pdf_fixtures import one_page_pdf, three_page_pdf
@@ -21,11 +21,11 @@ from .pdf_fixtures import one_page_pdf, three_page_pdf
     ],
 )
 def test_known_publisher_domains_are_rejected(address):
-    assert contact.is_publisher_address(address)
+    assert paper_addresses.is_publisher_address(address)
 
 
 def test_a_university_address_is_not_rejected():
-    assert not contact.is_publisher_address("g.liu@ujs.edu.cn.example")
+    assert not paper_addresses.is_publisher_address("g.liu@ujs.edu.cn.example")
 
 
 def test_grouped_pdf_addresses_are_expanded_before_matching():
@@ -106,7 +106,7 @@ def test_numbered_initials_are_weak_and_ambiguous_matches_stay_blank():
 
 
 def test_percent_encoded_mailto_is_decoded():
-    assert contact.extract_page_emails('<a href="mailto:alice.smith%40example.edu">') == [
+    assert paper_addresses.extract_page_emails('<a href="mailto:alice.smith%40example.edu">') == [
         "alice.smith@example.edu"
     ]
 
@@ -293,7 +293,7 @@ def test_pdf_text_falls_back_when_the_layout_reader_is_absent(monkeypatch):
 
     monkeypatch.setattr(builtins, "__import__", without_ingest)
 
-    assert "fallback@uni.edu.example" in contact.pdf_text(
+    assert "fallback@uni.edu.example" in paper_addresses.pdf_text(
         one_page_pdf("write to fallback@uni.edu.example")
     )
 
@@ -306,9 +306,9 @@ def test_pdf_front_pages_bounds_the_pages_read_but_keeps_the_last_page():
         "author biography back@uni.edu.example",
     )
 
-    text = contact.pdf_text(body, front_pages=1)
+    text = paper_addresses.pdf_text(body, front_pages=1)
 
     assert "front@uni.edu.example" in text
     assert "body@uni.edu.example" not in text
     assert "back@uni.edu.example" in text
-    assert "body@uni.edu.example" in contact.pdf_text(body, front_pages=0)
+    assert "body@uni.edu.example" in paper_addresses.pdf_text(body, front_pages=0)

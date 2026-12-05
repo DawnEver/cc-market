@@ -28,8 +28,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from academia.read.zotero import zotero_maintenance as zm
-from academia.read.zotero.zotero_registry import load_registry, save_registry, upsert_registry
+from academia.read.zotero import maintenance as zm
+from academia.read.zotero.registry import load_registry, save_registry, upsert_registry
 
 PDF_DIRS = ("download/pdfs", "papers", "pdfs")  # priority order; ingest/ excluded
 

@@ -14,7 +14,7 @@ import pytest
 
 from academia.core.errors import UsageError
 from academia.core.models import Author, Education, Paper, Person
-from academia.referee import contacts, eligibility, rank, shortlist
+from academia.referee import eligibility, invitation_list, rank, shortlist
 from academia.referee.policy import Constraint, Policy, load_policy
 from academia.referee.record import CandidateRecord
 from academia.store import db, manuscript_store, paper_store, person_store
@@ -196,7 +196,8 @@ def test_exactly_one_rule_measures_a_career_length(conn, policy):
         o
         for o in outcomes
         if any(
-            k.endswith("_years") and not k.endswith(contacts.THRESHOLD_SUFFIXES) for k in o.facts
+            k.endswith("_years") and not k.endswith(invitation_list.THRESHOLD_SUFFIXES)
+            for k in o.facts
         )
     ]
 
@@ -535,7 +536,7 @@ def test_a_verified_affiliation_outranks_a_bibliographic_guess(conn, policy):
 def test_contact_list_marks_every_candidate_and_explains_rejections(conn, policy):
     """The one export whose only job is to address invitations."""
     from academia.core.models import Affiliation
-    from academia.referee import contacts
+    from academia.referee import invitation_list
     from academia.referee.emails import EmailFinding
 
     def row(rank, name, blocked, email):
@@ -558,7 +559,7 @@ def test_contact_list_marks_every_candidate_and_explains_rejections(conn, policy
         row(3, "Conflicted", True, EmailFinding(email="c@uni.edu.example", source="orcid_public")),
     ]
 
-    lines = contacts.render_contact_list(rows, load_policy()).strip().split("\n")
+    lines = invitation_list.render_contact_list(rows, load_policy()).strip().split("\n")
     assert lines[0] == "reviewer,institution,email,status,decision_reason"
     assert lines[1].startswith("Invitable,Some Uni,a@uni.edu.example,manual_review,")
     # A missing address asks for a human, and never excludes: the editorial

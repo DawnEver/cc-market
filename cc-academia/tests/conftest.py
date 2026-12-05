@@ -83,7 +83,7 @@ def no_network(monkeypatch):
     def blocked(*args, **kwargs):
         raise AssertionError("tests must not perform network I/O; use a recorded fixture")
 
-    monkeypatch.setattr("academia.core.http._request", blocked)
+    monkeypatch.setattr("academia.core.http.urlopen", blocked)
 
 
 @pytest.fixture(autouse=True)

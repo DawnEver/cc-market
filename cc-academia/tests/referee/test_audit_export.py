@@ -13,7 +13,7 @@ import io
 import pytest
 
 from academia.core.models import Affiliation, Education, Person
-from academia.referee import contacts, eligibility, shortlist
+from academia.referee import eligibility, invitation_list, shortlist
 from academia.referee import rank as rank_module
 from academia.referee.emails import EmailFinding
 from academia.referee.policy import Policy, load_policy
@@ -62,7 +62,7 @@ def test_a_rule_that_ran_contributes_its_verdict_and_its_numbers():
         outcomes=[journal_outcome([paper("Journal"), paper("Journal"), paper("Conference")])]
     )
 
-    header, rows = read(contacts.render_audit([row(cand)], load_policy()))
+    header, rows = read(invitation_list.render_audit([row(cand)], load_policy()))
 
     # Every column a rule produces is named after that rule, which is what lets
     # a workbook group them without a hand-kept table of prefixes.
@@ -85,7 +85,7 @@ def test_a_rule_that_was_switched_off_leaves_no_column():
     cand = candidate()
     cand.eligibility = eligibility.assess(CandidateRecord(person=cand.person, now_year=2026), off)
 
-    header, _ = read(contacts.render_audit([row(cand)], off))
+    header, _ = read(invitation_list.render_audit([row(cand)], off))
 
     assert not [name for name in header if name.startswith("filter_related")]
 
@@ -99,7 +99,7 @@ def test_an_abstention_reads_as_verify_rather_than_as_a_pass():
 
     cand = candidate()
     cand.eligibility = eligibility.Assessment(outcomes=[outcome])
-    _, rows = read(contacts.render_audit([row(cand)], load_policy()))
+    _, rows = read(invitation_list.render_audit([row(cand)], load_policy()))
     assert rows[0]["filter_invitation_response"] == "VERIFY"
 
 
@@ -184,7 +184,7 @@ def test_coverage_holds_the_invitable_classes_to_the_higher_bar():
         *(coverage_row(100 + i, blocked=True, found=i <= 6) for i in range(1, 11)),  # 6/10
     ]
 
-    summary = contacts.email_coverage(rows, neutral(load_policy()))
+    summary = invitation_list.email_coverage(rows, neutral(load_policy()))
 
     assert (summary["invitable"]["with_address"], summary["invitable"]["total"]) == (9, 10)
     assert summary["invitable"]["met"] is True
@@ -202,7 +202,7 @@ def test_the_coverage_bars_are_policy_and_a_shortfall_is_reported_not_hidden():
         sources=base.sources,
         journal=base.journal,
     )
-    summary = contacts.email_coverage(rows, strict)
+    summary = invitation_list.email_coverage(rows, strict)
 
     assert summary["invitable"]["required"] == 0.95
     assert summary["invitable"]["met"] is False
@@ -214,7 +214,7 @@ def test_a_class_with_nobody_in_it_is_not_a_shortfall():
     the coverage it was judged by rather than dividing by zero."""
     rows = [coverage_row(1, blocked=True, found=True)]
 
-    summary = contacts.email_coverage(rows, neutral(load_policy()))
+    summary = invitation_list.email_coverage(rows, neutral(load_policy()))
 
     assert summary["invitable"]["total"] == 0
     assert summary["invitable"]["rate"] == 1.0
@@ -229,7 +229,7 @@ def test_a_preference_that_was_missed_is_not_a_failure():
 def test_the_person_id_never_reaches_the_sheet():
     cand = candidate()
     cand.eligibility = eligibility.Assessment()
-    header, _ = read(contacts.render_audit([row(cand)], load_policy()))
+    header, _ = read(invitation_list.render_audit([row(cand)], load_policy()))
     assert "person_id" not in header
 
 
@@ -274,7 +274,7 @@ def test_the_conflict_verdict_and_its_severity_are_stated():
     cand.verdict = coi.Verdict(person_id="p1")
     cand.verdict.add(coi.Finding("manuscript_author", coi.BLOCK, {"matched_by": "name"}))
 
-    _, rows = read(contacts.render_audit([row(cand)], load_policy()))
+    _, rows = read(invitation_list.render_audit([row(cand)], load_policy()))
     assert rows[0]["filter_coi"] == "BLOCK"
     assert rows[0]["filter_coi_severity"] == "2"
     assert rows[0]["recommendation"] == "do_not_invite"
@@ -285,14 +285,16 @@ def test_a_missing_address_leaves_the_cell_empty_rather_than_guessing(found):
     cand = candidate()
     cand.eligibility = eligibility.Assessment()
     _, rows = read(
-        contacts.render_audit([row(cand, email="a@b.edu.example" if found else "")], load_policy())
+        invitation_list.render_audit(
+            [row(cand, email="a@b.edu.example" if found else "")], load_policy()
+        )
     )
     assert rows[0]["email"] == ("a@b.edu.example" if found else "")
 
 
 def test_the_recommendation_column_keeps_all_three_states():
     """ "Meets every rule, address unverified" is not a rejection."""
-    assert set(contacts.RECOMMENDATION.values()) == {
+    assert set(invitation_list.RECOMMENDATION.values()) == {
         "recommend",
         "check_first",
         "do_not_invite",

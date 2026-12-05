@@ -1,8 +1,8 @@
-"""One HTTP layer for every scholarly source.
+"""The one HTTP layer: every web request in the package goes through :func:`request`.
 
-The four legacy providers each grew their own ``_api_get``, their own retry loop
-and their own idea of which failures were worth retrying. That duplication is the
-single largest source of drift in the old codebase, so it lives here once.
+It owns the User-Agent, the API-key header, the typed ``SourceError`` (with
+remedy) for every failure, and the retry policy (:func:`with_retries`); the
+``get_*``/``post_*`` helpers are thin shapes over it.
 
 Only stdlib — no ``requests``/``httpx`` dependency for what amounts to GET and POST.
 """
@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import time
 import urllib.parse
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -125,45 +126,64 @@ def build_url(base: str, params: dict[str, Any]) -> str:
     return f"{base}{joiner}{encoded}"
 
 
-def _request(
+@dataclass(frozen=True)
+class Response:
+    """What one HTTP exchange returned: status, raw body, content type, served URL."""
+
+    status: int
+    body: bytes
+    content_type: str
+    url: str
+
+    @property
+    def text(self) -> str:
+        return self.body.decode("utf-8", errors="replace")
+
+
+def request(
     url: str,
     source: str,
     *,
     method: str = "GET",
     body: bytes | None = None,
     headers: dict[str, str] | None = None,
-    timeout: int = 30,
-) -> tuple[str, str]:
-    """Perform one request. Returns ``(body_text, content_type)``."""
-    return _request_resolved(
-        url, source, method=method, body=body, headers=headers, timeout=timeout
-    )[:2]
+    key: tuple[str, str] | None = None,
+    timeout: float = 30,
+    raise_for_status: bool = True,
+) -> Response:
+    """Perform one HTTP request; the one place the package talks to the web.
 
+    Sends the polite User-Agent unless ``headers`` names another. ``key`` is a
+    ``(header, secret)`` pair for an API key, kept apart from ``headers`` so the
+    caller never has to build the credential into a dict it might log. A
+    non-2xx status raises a ``SourceError`` (``http_<status>``) unless
+    ``raise_for_status`` is false, in which case the status and body come back
+    for the caller to read (an API whose 412 or 404 is an answer, not a
+    failure). Every transport failure raises a ``SourceError`` carrying its
+    remedy.
 
-def _request_resolved(
-    url: str,
-    source: str,
-    *,
-    method: str = "GET",
-    body: bytes | None = None,
-    headers: dict[str, str] | None = None,
-    timeout: int = 30,
-) -> tuple[str, str, str]:
-    """As ``_request``, but also reports the URL actually served.
-
-    Almost every open-access landing page is a ``doi.org`` link that redirects
-    to a publisher. Callers that track which hosts are failing need the host
-    that failed, not the redirector every one of them shares.
+    The ``final url`` is reported because almost every open-access landing page
+    is a ``doi.org`` link that redirects to a publisher: a caller that tracks
+    failing hosts needs the host that failed, not the redirector.
     """
+    merged = {"User-Agent": polite_user_agent()}
+    merged.update(headers or {})
+    if key:
+        merged[key[0]] = key[1]
     try:
-        with open_web(url, data=body, method=method, headers=headers, timeout=timeout) as response:
-            return (
-                response.read().decode("utf-8", errors="replace"),
+        with open_web(url, data=body, method=method, headers=merged, timeout=timeout) as response:
+            return Response(
+                getattr(response, "status", 200),
+                response.read(),
                 response.headers.get("content-type", ""),
                 getattr(response, "url", url) or url,
             )
     except HTTPError as exc:
-        text = exc.read().decode("utf-8", errors="replace")
+        raw = exc.read()
+        if not raise_for_status:
+            content_type = exc.headers.get("content-type", "") if exc.headers else ""
+            return Response(exc.code, raw, content_type, url)
+        text = raw.decode("utf-8", errors="replace")
         raise _failure(
             f"http_{exc.code}", source, {"status": exc.code, "body": text[:500]}
         ) from exc
@@ -179,9 +199,8 @@ def _request_resolved(
         # connection reset mid-body (WinError 10054) arrives as a bare
         # ConnectionResetError: it is raised *after* urlopen has returned the
         # response object, so there is no URLError around it. Uncaught, it
-        # escaped every caller's handling and took a whole enrich run down,
-        # losing the work already done — an expensive way to lose one
-        # unreachable host, which is all this ever is.
+        # escapes every caller's ``except SourceError`` and takes a whole run
+        # down with the work already done.
         #
         # URLError and TimeoutError are OSError subclasses, so this arm is
         # reached only by what the three above do not already claim.
@@ -207,8 +226,7 @@ def get_json(
 ) -> dict[str, Any]:
     merged = {"User-Agent": polite_user_agent(), "Accept": "application/json"}
     merged.update(headers or {})
-    text, _ = _request(url, source, headers=merged, timeout=timeout)
-    return _parse_json(text, source)
+    return _parse_json(request(url, source, headers=merged, timeout=timeout).text, source)
 
 
 def get_text(
@@ -238,8 +256,8 @@ def get_text_resolved(
     """Fetch a page as text, reporting ``(text, final_url)`` after redirects."""
     merged = dict(BROWSER_HEADERS)
     merged.update(headers or {})
-    text, _, final = _request_resolved(url, source, headers=merged, timeout=timeout)
-    return text, final
+    response = request(url, source, headers=merged, timeout=timeout)
+    return response.text, response.url
 
 
 def get_body_resolved(
@@ -257,34 +275,8 @@ def get_body_resolved(
     """
     merged = {**BROWSER_HEADERS, "Accept": "text/html,application/pdf,*/*"}
     merged.update(headers or {})
-    try:
-        with open_web(url, headers=merged, method="GET", timeout=timeout) as response:
-            return (
-                response.read(),
-                response.headers.get("content-type", ""),
-                getattr(response, "url", url) or url,
-            )
-    except HTTPError as exc:
-        raise _failure(f"http_{exc.code}", source, {"status": exc.code}) from exc
-    except URLError as exc:
-        raise _failure(f"network_error: {exc.reason}", source) from exc
-    except (ValueError, UsageError) as exc:
-        # A non-http(s) scheme ``open_web`` refused, or a URL urllib cannot parse.
-        raise _failure(f"bad_url: {exc}", source) from exc
-    except TimeoutError as exc:
-        raise _failure("timeout", source) from exc
-    except OSError as exc:
-        # Everything the socket layer does that urllib does not wrap. A
-        # connection reset mid-body (WinError 10054) arrives as a bare
-        # ConnectionResetError: it is raised *after* urlopen has returned the
-        # response object, so there is no URLError around it. Uncaught, it
-        # escaped every caller's handling and took a whole enrich run down,
-        # losing the work already done — an expensive way to lose one
-        # unreachable host, which is all this ever is.
-        #
-        # URLError and TimeoutError are OSError subclasses, so this arm is
-        # reached only by what the three above do not already claim.
-        raise _failure(f"network_error: {exc}", source) from exc
+    response = request(url, source, headers=merged, timeout=timeout)
+    return response.body, response.content_type, response.url
 
 
 def get_body_via_curl(
@@ -362,14 +354,14 @@ def post_json(
         "Content-Type": "application/json",
     }
     merged.update(headers or {})
-    text, _ = _request(
+    text = request(
         url,
         source,
         method="POST",
         body=json.dumps(payload).encode("utf-8"),
         headers=merged,
         timeout=timeout,
-    )
+    ).text
     return _parse_json(text, source), text
 
 
@@ -388,14 +380,14 @@ def post_json_list(
         "Content-Type": "application/json",
     }
     merged.update(headers or {})
-    text, _ = _request(
+    text = request(
         url,
         source,
         method="POST",
         body=json.dumps(payload).encode("utf-8"),
         headers=merged,
         timeout=timeout,
-    )
+    ).text
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:

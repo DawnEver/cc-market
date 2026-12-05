@@ -10,7 +10,7 @@ not PDFs.
 from __future__ import annotations
 
 from academia.core.models import Author, Paper, Person
-from academia.referee import contact
+from academia.referee import paper_addresses
 from academia.store import paper_store, person_store, profile_store
 
 from .pdf_fixtures import one_page_pdf, three_page_pdf
@@ -25,7 +25,7 @@ SPRINGER_PAGE = """
 
 def test_publisher_boilerplate_is_not_a_reviewer_address():
     """A landing page carries the journal's own addresses beside the author's."""
-    found = contact.extract_page_emails(SPRINGER_PAGE)
+    found = paper_addresses.extract_page_emails(SPRINGER_PAGE)
     assert "g.liu@ujs.edu.cn.example" in found
     assert "journalpermissions@springernature.com" not in found
 
@@ -56,7 +56,9 @@ def test_email_is_taken_from_the_candidates_own_paper(conn):
         ),
     )
 
-    finding = contact.email_from_publications(conn, person, fetcher=lambda url: SPRINGER_PAGE)
+    finding = paper_addresses.email_from_publications(
+        conn, person, fetcher=lambda url: SPRINGER_PAGE
+    )
 
     assert finding.email == "g.liu@ujs.edu.cn.example"
     assert finding.source == "published_corresponding"
@@ -75,7 +77,9 @@ def test_a_co_authors_address_is_not_attributed_to_the_candidate(conn):
         ),
     )
 
-    finding = contact.email_from_publications(conn, person, fetcher=lambda url: SPRINGER_PAGE)
+    finding = paper_addresses.email_from_publications(
+        conn, person, fetcher=lambda url: SPRINGER_PAGE
+    )
 
     assert finding.email == ""
 
@@ -91,7 +95,7 @@ def test_named_non_corresponding_author_address_has_its_own_source(conn):
         ),
     )
 
-    finding = contact.email_from_publications(
+    finding = paper_addresses.email_from_publications(
         conn, person, fetcher=lambda url: "yanglu@bjtu.edu.cn.example"
     )
 
@@ -120,7 +124,7 @@ def test_unique_given_name_student_id_is_attributed_to_paper_author(conn):
         ),
     )
 
-    finding = contact.email_from_publications(
+    finding = paper_addresses.email_from_publications(
         conn, person, fetcher=lambda url: "isiaka_22000514@utp.edu.my.example"
     )
 
@@ -149,7 +153,7 @@ def test_unique_one_character_full_name_typo_is_attributed(conn):
         ),
     )
 
-    finding = contact.email_from_publications(
+    finding = paper_addresses.email_from_publications(
         conn, person, fetcher=lambda url: "weiwng@qti.qualcomm.com.example"
     )
 
@@ -182,7 +186,7 @@ def test_a_sole_address_is_not_assigned_to_the_wrong_co_corresponding_author(con
     )
     person = profile_store.load_person(conn, person_id)
 
-    finding = contact.email_from_publications(
+    finding = paper_addresses.email_from_publications(
         conn,
         person,
         fetcher=lambda url: "Contact: rundhuang2@cityu.edu.hk.example",
@@ -203,7 +207,9 @@ def test_papers_where_the_candidate_corresponded_are_tried_first(conn):
     )
 
     order = []
-    contact.email_from_publications(conn, person, fetcher=lambda url: order.append(url) or "")
+    paper_addresses.email_from_publications(
+        conn, person, fetcher=lambda url: order.append(url) or ""
+    )
 
     assert order[0] == "https://a/2"
 
@@ -218,7 +224,7 @@ def test_nothing_is_fetched_without_a_landing_page(conn):
     )
 
     calls = []
-    finding = contact.email_from_publications(
+    finding = paper_addresses.email_from_publications(
         conn, person, fetcher=lambda url: calls.append(url) or ""
     )
 
@@ -233,8 +239,10 @@ def test_a_footnote_printed_only_in_the_pdf_is_still_found():
     """Publishers render some author blocks nowhere but the PDF itself."""
     body = one_page_pdf("L. Author is with Some Uni (e-mail: l.author@some.edu.example).")
 
-    assert contact.looks_like_pdf(body)
-    assert "l.author@some.edu.example" in contact.extract_page_emails(contact.pdf_text(body))
+    assert paper_addresses.looks_like_pdf(body)
+    assert "l.author@some.edu.example" in paper_addresses.extract_page_emails(
+        paper_addresses.pdf_text(body)
+    )
 
 
 def test_publication_lookup_honours_the_configured_paper_budget(conn):
@@ -254,7 +262,7 @@ def test_publication_lookup_honours_the_configured_paper_budget(conn):
     person = profile_store.load_person(conn, person_id)
     calls = []
 
-    contact.email_from_publications(
+    paper_addresses.email_from_publications(
         conn,
         person,
         fetcher=lambda url: calls.append(url) or "",
@@ -280,7 +288,7 @@ def test_corresponding_author_accepts_the_sole_opaque_address(conn):
     paper_store.ingest_paper(conn, paper)
     person = profile_store.load_person(conn, person_id)
 
-    finding = contact.email_from_publications(
+    finding = paper_addresses.email_from_publications(
         conn,
         person,
         fetcher=lambda url: "Correspondence: staff1234@example.edu",
@@ -296,18 +304,20 @@ def test_pdf_ingest_reads_front_matter_and_end_biographies():
         "author biography back@uni.edu.example",
     )
 
-    text = contact.pdf_text(body)
+    text = paper_addresses.pdf_text(body)
 
     assert "front@uni.edu.example" in text
     assert "back@uni.edu.example" in text
 
 
 def test_html_bytes_are_not_mistaken_for_a_pdf():
-    assert not contact.looks_like_pdf(b"<html><body>hi</body></html>", "text/html", "https://a/b")
+    assert not paper_addresses.looks_like_pdf(
+        b"<html><body>hi</body></html>", "text/html", "https://a/b"
+    )
 
 
 def test_a_url_ending_in_pdf_is_treated_as_one_even_without_a_content_type():
-    assert contact.looks_like_pdf(b"", "", "https://repo.example/paper.pdf?download=1")
+    assert paper_addresses.looks_like_pdf(b"", "", "https://repo.example/paper.pdf?download=1")
 
 
 def test_the_fetcher_decodes_html_and_extracts_pdfs():
@@ -328,7 +338,7 @@ def test_the_fetcher_decodes_html_and_extracts_pdfs():
 
 def test_oa_pdf_urls_are_hydrated_in_one_batch(tmp_path):
     from academia.core.models import Author, Paper
-    from academia.referee.contact import hydrate_open_access_pdfs
+    from academia.referee.paper_addresses import hydrate_open_access_pdfs
     from academia.store import db, paper_store
 
     conn = db.connect(tmp_path / "oa.db")
@@ -361,7 +371,9 @@ def test_recent_publications_are_loaded_by_stable_author_id(conn):
         return [paper]
 
     assert (
-        contact.hydrate_recent_publications(conn, [person], year_from=2023, limit=8, loader=load)
+        paper_addresses.hydrate_recent_publications(
+            conn, [person], year_from=2023, limit=8, loader=load
+        )
         == 1
     )
     assert seen == {"author_id": "A123", "year_from": 2023, "limit": 8}
@@ -490,7 +502,6 @@ def test_a_settled_address_is_not_re_crawled_every_run(tmp_path, monkeypatch):
     stays as cheap on the tenth run as on the first.
     """
     from academia.core.models import Author
-    from academia.referee import contact as contact_module
     from academia.referee.email_discovery import discover_email
     from academia.store import db, person_store
 
@@ -511,7 +522,7 @@ def test_a_settled_address_is_not_re_crawled_every_run(tmp_path, monkeypatch):
     def refuse(*args, **kwargs):
         raise AssertionError("papers were re-crawled for a settled address")
 
-    monkeypatch.setattr(contact_module, "email_from_publications", refuse)
+    monkeypatch.setattr(paper_addresses, "email_from_publications", refuse)
 
     finding = discover_email(conn, person, fetcher=lambda url: "")
 
@@ -521,7 +532,6 @@ def test_a_settled_address_is_not_re_crawled_every_run(tmp_path, monkeypatch):
 def test_a_supplied_url_still_reopens_a_settled_address(tmp_path, monkeypatch):
     """The saving above must not switch the correction path back off."""
     from academia.core.models import Author
-    from academia.referee import contact as contact_module
     from academia.referee.email_discovery import discover_email
     from academia.store import db, person_store
 
@@ -538,7 +548,7 @@ def test_a_supplied_url_still_reopens_a_settled_address(tmp_path, monkeypatch):
         confidence=0.7,
     )
     monkeypatch.setattr(
-        contact_module,
+        paper_addresses,
         "email_from_publications",
         lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("publication recrawl")),
     )

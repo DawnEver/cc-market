@@ -14,11 +14,22 @@ from academia.core import text
         ("http://dx.doi.org/10.1109/ABC", "10.1109/abc"),
         ("doi: 10.1109/XYZ.", "10.1109/xyz"),
         ("  10.1109/Q  ", "10.1109/q"),
+        ("10.1109/TPEL.2024.1/", "10.1109/tpel.2024.1"),
+        ("10.1109/TPEL.2024.1 .", "10.1109/tpel.2024.1"),
         (None, ""),
     ],
 )
 def test_normalize_doi(raw, expected):
     assert text.normalize_doi(raw) == expected
+
+
+def test_normalize_title_is_accent_insensitive():
+    assert text.normalize_title("Café") == text.normalize_title("Cafe") == "cafe"
+
+
+def test_normalize_title_keeps_non_latin_words():
+    """A title in another script is still a key, not an empty string."""
+    assert text.normalize_title("电机 设计: Motor_Design") == "电机 设计 motor design"
 
 
 def test_normalize_title_folds_accents_and_punctuation():

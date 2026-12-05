@@ -14,7 +14,7 @@ from pathlib import Path
 import openpyxl
 import pytest
 
-from academia.referee import contacts, reviewing, workbook_columns
+from academia.referee import invitation_list, reviewing, workbook_columns
 from academia.referee import workbook as script
 
 #: The audit CSV as a run writes it: identity, the decision, then one verdict
@@ -337,7 +337,7 @@ def test_every_fact_a_rule_emits_is_named_and_explained():
     """
     for key in sorted(every_fact_key()):
         assert key in workbook_columns.LABELS, f"{key} would print as a field name"
-        if key.endswith(contacts.THRESHOLD_SUFFIXES):
+        if key.endswith(invitation_list.THRESHOLD_SUFFIXES):
             continue
         assert key in workbook_columns.GLOSSARY, f"{key} would print as (undocumented)"
 
@@ -402,5 +402,5 @@ def test_every_reviewing_column_is_named_and_explained():
     for column in reviewing.COLUMNS:
         assert column in workbook_columns.LABELS, f"{column} would print as a field name"
         assert workbook_columns.dimension_of(column), f"{column} belongs to no block"
-        if not column.endswith(contacts.THRESHOLD_SUFFIXES):
+        if not column.endswith(invitation_list.THRESHOLD_SUFFIXES):
             assert column in workbook_columns.GLOSSARY, f"{column} would print as (undocumented)"

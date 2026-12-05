@@ -12,7 +12,7 @@ Two failure modes appear when papers enter Zotero through automated paths:
    down. Mirroring the bytes into ``~/Zotero/storage/<key>/<filename>`` makes
    them openable immediately.
 
-Both operations use the Zotero web API via stdlib ``urllib`` — no pyzotero
+Both operations use the Zotero web API through ``academia.core.http`` — no pyzotero
 dependency here (this module also runs inside the project's own venv).
 
 Identifier strategy, in order:
@@ -26,15 +26,16 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import urllib.error
 import urllib.parse
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from academia.core.errors import SourceError
-from academia.core.http import open_web
+from academia.core.http import request
+
+SOURCE = "zotero"
+API_KEY_HEADER = "Zotero-API-Key"
 
 ARXIV_RE = re.compile(r"(?<![\d.])(\d{4}\.\d{4,5})(?!\d)")
 DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>)\]]+")
@@ -42,8 +43,6 @@ ARXIV_API = "https://export.arxiv.org/api/query?id_list={}"
 CROSSREF_WORKS = "https://api.crossref.org/works/{}"
 CROSSREF_QUERY = "https://api.crossref.org/works?query.bibliographic={}&rows=3"
 ZOTERO_API = "https://api.zotero.org"
-
-_UA = "cc-academia-zotero-maintain/1.0"
 
 
 # ── pure helpers (unit-tested) ──────────────────────────────────────
@@ -194,26 +193,6 @@ def crossref_to_update(work: dict[str, Any]) -> dict[str, Any]:
 # ── web API plumbing ────────────────────────────────────────────────
 
 
-def _request(
-    url: str,
-    api_key: str | None = None,
-    method: str = "GET",
-    body: bytes | None = None,
-    headers: dict[str, str] | None = None,
-    timeout: int = 60,
-) -> tuple[int, bytes]:
-    hdrs = {"User-Agent": _UA}
-    if api_key:
-        hdrs["Zotero-API-Key"] = api_key
-    if headers:
-        hdrs.update(headers)
-    try:
-        with open_web(url, data=body, headers=hdrs, method=method, timeout=timeout) as resp:
-            return resp.status, resp.read()
-    except urllib.error.HTTPError as e:
-        return e.code, e.read()
-
-
 def _library_base(library_id: str, library_type: str) -> str:
     kind = "groups" if library_type == "group" else "users"
     return f"{ZOTERO_API}/{kind}/{library_id}"
@@ -236,16 +215,18 @@ def iter_items(
     out: list[dict[str, Any]] = []
     while True:
         qs = urllib.parse.urlencode(params)
-        status, raw = _request(f"{base}/items?{qs}", api_key)
-        if status != 200:
+        response = request(
+            f"{base}/items?{qs}", SOURCE, key=(API_KEY_HEADER, api_key), raise_for_status=False
+        )
+        if response.status != 200:
             raise SourceError(
-                f"http_{status}",
+                f"http_{response.status}",
                 "zotero",
-                {"status": status, "body": raw[:200]},
+                {"status": response.status, "body": response.body[:200]},
                 remedy="check ZOTERO_API_KEY / ZOTERO_LIBRARY_ID in the research tree's .env "
                 "(zotero.org/settings/keys); on http_429 or 5xx wait and retry",
             )
-        batch = json.loads(raw)
+        batch = json.loads(response.body)
         if not batch:
             return out
         out.extend(batch)
@@ -266,10 +247,15 @@ def find_collection_key(
     matches: list[str] = []
     start = 0
     while True:
-        status, raw = _request(f"{base}/collections?limit=100&start={start}", api_key)
-        if status != 200:
+        response = request(
+            f"{base}/collections?limit=100&start={start}",
+            SOURCE,
+            key=(API_KEY_HEADER, api_key),
+            raise_for_status=False,
+        )
+        if response.status != 200:
             return None
-        batch = json.loads(raw)
+        batch = json.loads(response.body)
         if not batch:
             break
         matches += [c["key"] for c in batch if c.get("data", {}).get("name") == name]
@@ -294,10 +280,15 @@ def update_item(
     the server's error body is preserved on failure instead of being dropped.
     """
     base = _library_base(library_id, library_type)
-    status, raw = _request(f"{base}/items/{key}?include=data", api_key)
-    if status != 200:
-        return False, f"GET {key}: http {status}"
-    item = json.loads(raw)
+    response = request(
+        f"{base}/items/{key}?include=data",
+        SOURCE,
+        key=(API_KEY_HEADER, api_key),
+        raise_for_status=False,
+    )
+    if response.status != 200:
+        return False, f"GET {key}: http {response.status}"
+    item = json.loads(response.body)
     data = item["data"]
     item_type = update.pop("itemType", None)
     if item_type and item_type != data.get("itemType"):
@@ -306,9 +297,11 @@ def update_item(
         if value not in (None, "", []):
             data[field_name] = value
     body = json.dumps(data).encode()
-    status, raw = _request(
+    response = request(
         f"{base}/items/{key}",
-        api_key,
+        SOURCE,
+        key=(API_KEY_HEADER, api_key),
+        raise_for_status=False,
         method="PUT",
         body=body,
         headers={
@@ -316,7 +309,10 @@ def update_item(
             "If-Unmodified-Since-Version": str(version),
         },
     )
-    return status == 204, "" if status == 204 else f"http {status}: {raw[:200]!r}"
+    return (
+        response.status == 204,
+        "" if response.status == 204 else f"http {response.status}: {response.body[:200]!r}",
+    )
 
 
 # ── enrichment ──────────────────────────────────────────────────────
@@ -332,18 +328,20 @@ class EnrichResult:
 
 
 def fetch_arxiv_meta(arxiv_id: str) -> dict[str, Any] | None:
-    status, raw = _request(ARXIV_API.format(arxiv_id))
-    if status != 200:
+    response = request(ARXIV_API.format(arxiv_id), SOURCE, raise_for_status=False)
+    if response.status != 200:
         return None
-    return parse_arxiv_atom(raw.decode("utf-8", "replace"))
+    return parse_arxiv_atom(response.body.decode("utf-8", "replace"))
 
 
 def fetch_crossref_doi(doi: str) -> dict[str, Any] | None:
-    status, raw = _request(CROSSREF_WORKS.format(urllib.parse.quote(doi)))
-    if status != 200:
+    response = request(
+        CROSSREF_WORKS.format(urllib.parse.quote(doi)), SOURCE, raise_for_status=False
+    )
+    if response.status != 200:
         return None
     try:
-        return crossref_to_update(json.loads(raw)["message"])
+        return crossref_to_update(json.loads(response.body)["message"])
     except (KeyError, json.JSONDecodeError):
         return None
 
@@ -364,11 +362,13 @@ def fetch_crossref_title(title: str, min_overlap: float = 0.6) -> dict[str, Any]
     ("SimEvents User's Guide" matched "User guide to seed tracing"), so weak
     matches return None and the item is left for manual review instead.
     """
-    status, raw = _request(CROSSREF_QUERY.format(urllib.parse.quote(title)))
-    if status != 200:
+    response = request(
+        CROSSREF_QUERY.format(urllib.parse.quote(title)), SOURCE, raise_for_status=False
+    )
+    if response.status != 200:
         return None
     try:
-        items = json.loads(raw)["message"]["items"]
+        items = json.loads(response.body)["message"]["items"]
     except (KeyError, json.JSONDecodeError):
         return None
     for work in items:
@@ -534,13 +534,19 @@ def mirror_attachments(
         if dry_run:
             results.append(MirrorResult(key, filename, "downloaded", "dry-run"))
             continue
-        status, raw = _request(f"{base}/items/{key}/file", api_key, timeout=300)
-        if status != 200 or not raw:
-            results.append(MirrorResult(key, filename, "error", f"http {status}"))
+        response = request(
+            f"{base}/items/{key}/file",
+            SOURCE,
+            key=(API_KEY_HEADER, api_key),
+            timeout=300,
+            raise_for_status=False,
+        )
+        if response.status != 200 or not response.body:
+            results.append(MirrorResult(key, filename, "error", f"http {response.status}"))
             continue
         expected_md5 = (data.get("md5") or "").lower()
         if expected_md5:
-            got_md5 = hashlib.md5(raw, usedforsecurity=False).hexdigest()
+            got_md5 = hashlib.md5(response.body, usedforsecurity=False).hexdigest()
             if got_md5 != expected_md5:
                 results.append(
                     MirrorResult(
@@ -549,7 +555,7 @@ def mirror_attachments(
                 )
                 continue
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(raw)
+        dest.write_bytes(response.body)
         results.append(MirrorResult(key, filename, "downloaded"))
     return results
 

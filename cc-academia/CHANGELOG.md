@@ -82,7 +82,7 @@ build if they drift.
   `numbers.check_project`, `pages.page_budget`, `words.count_words`); argument parsing, project discovery,
   printing, JSON and exit codes live in `cli/write.py`.
 - `documents.sentences.split` is the one format-neutral sentence splitter LaTeX and Markdown share.
-- The `academia referee` parser and handlers moved from `cli/dispatch.py` to `cli/referee.py`; the facts sync
+- The `academia referee` parser and handlers moved from `cli/dispatch.py` to `cli/referee/`; the facts sync
   session is `store.facts.synced_session` (with `exchange` for the `facts` command); referee and literature-review
   domain helpers moved from the CLI into `referee/`, `read/` (`read.workspace`) and `documents/`.
 
@@ -217,7 +217,7 @@ build if they drift.
   revise, compress, figure, table, data), `self-review`, `field-reading`, `author-profiling`, `ruling-capture` and
   `count-tex`, agent `writing-reviewer`, and the `academia write` commands (`resolve`, `lint-prose`, `lint-table`,
   `check-data`, `page-budget`, `word-count`, `check-figure`). The Node engine was ported to Python
-  (`academia.write`); no Node code remains. No alias or shim keeps the old plugin name.
+  (`academia write`); no Node code remains. No alias or shim keeps the old plugin name.
 - One knowledge base, `knowledge/`: the writing knowledge (sources x content types), a fifth form `criterion`
   (review questions shared by self-review and the `manuscript-reviewer-*` agents), venue parameters
   (under `policy/`, below; formerly `configs/journals/<slug>.toml`; the user overlay
@@ -340,7 +340,7 @@ build if they drift.
 - **The eligibility rule layer, rebuilt from first principles.** No
   compatibility kept: `eligibility.assess` takes a `CandidateRecord` and the
   policy exposes `constraint(<rule name>)` instead of a property per rule.
-  - **One derivation per quantity** (`reviewer/record.py`). Career length was
+  - **One derivation per quantity** (`referee/record.py`). Career length was
     derived twice — `career_length` from the run's harvest, `unresponsive_veteran`
     from the person's publication profile — and on a live case the two
     disagreed for 158 of 197 candidates by as much as 28 years, in adjacent
@@ -374,11 +374,11 @@ build if they drift.
   which submission it belongs to on its own. Everything in `5-shortlist/` —
   the two CSVs, the reading list, the dossiers — stays behind as working
   material for disputing a verdict.
-  - `scripts/audit_xlsx.py` becomes `academia.reviewer.workbook`, and
+  - `scripts/audit_xlsx.py` becomes `academia.referee.workbook`, and
     `openpyxl` moves from the optional `xlsx` extra into the dependencies: a
     run that cannot write a workbook has produced nothing to hand over. Rebuild
     one from a CSV already on disk with
-    `python -m academia.reviewer.workbook <...>/contact-list-audit.csv`.
+    `python -m academia.referee.workbook <...>/contact-list-audit.csv`.
   - Writing over a workbook that is open in Excel now reports which file to
     close instead of an errno.
 
@@ -449,7 +449,7 @@ build if they drift.
     endpoint answers with front matter whatever it is asked.
 
   `run_probe`'s artifacts had no test coverage at all, which is how the
-  mislabelling survived; `tests/litreview/test_probe_artifacts.py` and
+  mislabelling survived; `tests/read/test_probe_artifacts.py` and
   `test_query_kwargs.py` now pin the verdict, the reason, the HTTP status, the
   exit code and the abort.
 

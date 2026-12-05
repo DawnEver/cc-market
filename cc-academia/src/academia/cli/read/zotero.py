@@ -30,7 +30,7 @@ def collection_not_found(name: str) -> UsageError:
 
 
 def handle_zotero_sync(args: argparse.Namespace) -> int:
-    from academia.read.zotero.zotero import screening_to_sync, sync_papers
+    from academia.read.zotero.sync import screening_to_sync, sync_papers
 
     td = topic_dir(args.topic)
     to_sync = screening_to_sync(td)
@@ -61,7 +61,7 @@ def handle_zotero_sync(args: argparse.Namespace) -> int:
 
 
 def handle_zotero_status(args: argparse.Namespace) -> int:
-    from academia.read.zotero.zotero_registry import registry_summary
+    from academia.read.zotero.registry import registry_summary
 
     td = topic_dir(args.topic)
     summary = registry_summary(td)
@@ -86,8 +86,8 @@ def handle_zotero_status(args: argparse.Namespace) -> int:
 
 
 def handle_zotero_import(args: argparse.Namespace) -> int:
-    from academia.read.zotero import zotero_maintenance as zm
-    from academia.read.zotero.zotero_import import import_workspace_pdfs
+    from academia.read.zotero import maintenance as zm
+    from academia.read.zotero.importer import import_workspace_pdfs
 
     api_key, library_id, library_type = zotero_credentials(required=not args.dry_run)
     td = topic_dir(args.topic)
@@ -139,7 +139,7 @@ def handle_zotero_import(args: argparse.Namespace) -> int:
 
 
 def handle_zotero_maintain(args: argparse.Namespace) -> int:
-    from academia.read.zotero import zotero_maintenance as zm
+    from academia.read.zotero import maintenance as zm
 
     api_key, library_id, library_type = zotero_credentials()
     td = topic_dir(args.topic)
@@ -158,7 +158,7 @@ def handle_zotero_maintain(args: argparse.Namespace) -> int:
     # an unscoped run against the shared collection.
     only_keys: set[str] | None = None
     if not args.whole_library:
-        from academia.read.zotero.zotero_registry import load_registry
+        from academia.read.zotero.registry import load_registry
 
         only_keys = {e["zotero_key"] for e in load_registry(td) if e.get("zotero_key")}
         log.info(f"Scope: {len(only_keys)} registry items (use --all for the whole collection)")

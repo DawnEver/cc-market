@@ -42,7 +42,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from academia.referee.contacts import THRESHOLD_SUFFIXES
+from academia.referee.invitation_list import THRESHOLD_SUFFIXES
 from academia.referee.workbook_columns import (
     BLOCKING_REASONS,
     COUNTRY_NAMES,

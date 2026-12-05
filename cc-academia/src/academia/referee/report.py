@@ -18,7 +18,6 @@ from pathlib import Path
 
 from academia.referee import trajectory
 from academia.referee.coi import CLEAR_WORDING
-from academia.referee.contacts import render_audit, render_contact_list
 from academia.referee.export import (
     EXPORT_COLUMNS,
     export_record,
@@ -26,6 +25,7 @@ from academia.referee.export import (
     render_editorial,
     render_works,
 )
+from academia.referee.invitation_list import render_audit, render_contact_list
 from academia.referee.policy import Policy
 from academia.referee.profile import Profile
 from academia.referee.shortlist import Row, email_affiliation_domain

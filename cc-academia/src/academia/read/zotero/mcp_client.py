@@ -7,12 +7,11 @@ import json
 import subprocess
 import threading
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 from typing import Any
 
-from academia.core.http import open_web
+from academia.core.errors import SourceError
+from academia.core.http import request
 
 # Default HTTP port for zotero-mcp serve
 MCP_DEFAULT_PORT = 8484
@@ -70,18 +69,17 @@ class ZoteroMCPClient:
         }
         data = json.dumps(payload).encode("utf-8")
         try:
-            with open_web(
+            response = request(
                 f"{self._http_url}/mcp",
-                data=data,
+                "zotero-mcp",
                 method="POST",
+                body=data,
                 headers={"Content-Type": "application/json"},
                 timeout=self._timeout,
-            ) as resp:
-                body = json.loads(resp.read().decode("utf-8", errors="replace"))
-        except urllib.error.URLError as e:
-            raise ZoteroMCPError(f"Connection failed: {e.reason}") from e
-        except OSError as e:
-            raise ZoteroMCPError(f"OS error: {e}") from e
+            )
+        except SourceError as e:
+            raise ZoteroMCPError(f"Connection failed: {e}") from e
+        body = json.loads(response.text)
         if "error" in body:
             err = body["error"]
             raise ZoteroMCPError(err.get("message", "?"), err.get("code", -1))
@@ -128,8 +126,7 @@ class ZoteroMCPClient:
         """
         # 1) Quick HTTP check
         try:
-            with open_web(f"{self._http_url}/mcp", method="HEAD", timeout=2):
-                pass
+            request(f"{self._http_url}/mcp", "zotero-mcp", method="HEAD", timeout=2)
             # If reachable, do full initialize
             self._http_rpc(
                 "initialize",
@@ -141,7 +138,7 @@ class ZoteroMCPClient:
             )
             self._initialized = True
             return True
-        except (OSError, ValueError, ZoteroMCPError):
+        except (SourceError, ValueError, ZoteroMCPError):
             pass  # no HTTP server answering: fall through to the stdio spawn
 
         # 2) Try spawning stdio process

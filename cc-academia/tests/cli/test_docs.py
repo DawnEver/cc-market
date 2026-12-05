@@ -114,3 +114,89 @@ def test_every_doc_invocation_parses(doc, invocation):
     except SystemExit as error:  # pragma: no cover - the message is the failure
         pytest.fail(f"{doc}: `academia {invocation}` does not parse ({error})")
     assert getattr(args, "handler", None) is not None, f"{doc}: `academia {invocation}`"
+
+
+# ------------------------------------------- named scripts and modules exist
+
+#: Docs that name code: every skill playbook, the README, AGENTS.md and the
+#: changelog's Unreleased section.
+NAMING_DOCS = sorted([*PLUGIN.glob("skills/**/*.md"), PLUGIN / "README.md", PLUGIN / "AGENTS.md"])
+SCRIPT = re.compile(r"`([^`\s]*?[\w-]+\.py)\b")
+MODULE = re.compile(r"\bacademia(?:\.[A-Za-z_]\w*)+")
+#: A changelog line that says a file went away names a file that no longer exists.
+RETIRED = re.compile(r"\b(gone|becomes|split into|removed|renamed|replaced|retired|deleted)\b")
+CODE_ROOTS = (PLUGIN, PLUGIN / "src", PLUGIN / "src" / "academia")
+
+
+def _unreleased() -> str:
+    text = (PLUGIN / "CHANGELOG.md").read_text(encoding="utf-8")
+    match = re.search(r"^## \[Unreleased\]\n(.*?)(?=^## \[|\Z)", text, re.S | re.M)
+    return match.group(1) if match else ""
+
+
+def _naming_lines() -> list[tuple[str, str]]:
+    lines = [
+        (doc.relative_to(PLUGIN).as_posix(), line)
+        for doc in NAMING_DOCS
+        for line in doc.read_text(encoding="utf-8").splitlines()
+    ]
+    lines += [
+        ("CHANGELOG.md", line) for line in _unreleased().splitlines() if not RETIRED.search(line)
+    ]
+    return lines
+
+
+@functools.cache
+def _script_names() -> frozenset[str]:
+    return frozenset(
+        p.name for p in PLUGIN.rglob("*.py") if not {".venv", "__pycache__"} & set(p.parts)
+    )
+
+
+def _script_exists(name: str) -> bool:
+    if "/" in name:
+        return any((root / name).is_file() for root in CODE_ROOTS)
+    return name in _script_names()
+
+
+def _module_exists(dotted: str) -> bool:
+    """A package, a module, or one top-level name defined in a module."""
+    path = PLUGIN / "src"
+    parts = dotted.split(".")
+    while parts and (path / parts[0]).is_dir():
+        path = path / parts.pop(0)
+    if not parts:
+        return True
+    if (path / f"{parts[0]}.py").is_file():
+        path = path / f"{parts.pop(0)}.py"
+    elif path.is_dir():
+        path = path / "__init__.py"
+    if not parts:
+        return True
+    if len(parts) > 1 or not path.is_file():
+        return False
+    pattern = rf"^(?:def|class)\s+{parts[0]}\b|^{parts[0]}\s*[:=]"
+    return re.search(pattern, path.read_text(encoding="utf-8"), re.M) is not None
+
+
+def test_every_named_script_and_module_exists():
+    """A doc that names ``foo.py`` or ``academia.x.y`` points at code that is there.
+
+    A rename that leaves a playbook pointing at the old file sends the agent
+    reading it to a path that does not exist.
+    """
+    missing = sorted(
+        {
+            f"{doc}: {name}"
+            for doc, line in _naming_lines()
+            for name in [m.group(1) for m in SCRIPT.finditer(line)]
+            if not _script_exists(name)
+        }
+        | {
+            f"{doc}: {name}"
+            for doc, line in _naming_lines()
+            for name in [m.group(0) for m in MODULE.finditer(line)]
+            if not _module_exists(name)
+        }
+    )
+    assert not missing, "docs name code that does not exist:\n" + "\n".join(missing)
