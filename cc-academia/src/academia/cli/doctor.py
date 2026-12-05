@@ -8,26 +8,11 @@ play, whether the database exists, and which optional extras are installed.
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import sys
 
 from academia import __version__
-from academia.core import environment, log, paths
+from academia.core import environment, extras, log, paths
 from academia.core.errors import EXIT_OK
-
-OPTIONAL_MODULES = {
-    "ai": "litellm",
-    "browser": "playwright",
-    "pdf": "paper_pdf_ingest",
-    "plot": "matplotlib",
-    "embed": "numpy",
-    "docx": "docx",
-    "slides": "pptx",
-}
-
-
-def _installed(module: str) -> bool:
-    return importlib.util.find_spec(module) is not None
 
 
 def collect() -> dict:
@@ -51,7 +36,7 @@ def collect() -> dict:
             "enabled": paths.facts_sync_enabled(),
         },
         "contact_email": paths.contact_email() or None,
-        "extras": {name: _installed(mod) for name, mod in OPTIONAL_MODULES.items()},
+        "extras": {name: extras.installed(name) for name in extras.MODULES},
         "s2_api_key": bool(environment.text("S2_API_KEY")),
         "openalex_api_key": bool(environment.text("OPENALEX_API_KEY")),
         "scopus_api_key": bool(environment.text("SCOPUS_API_KEY")),
@@ -78,12 +63,8 @@ def run(args: argparse.Namespace) -> int:
     how = "export on" if facts["enabled"] else "export off"
     where = facts["path"] or f"{facts['resting_path']} (local only)"
     log.info(f"  facts       : {where} ({how}, device '{facts['device']}')")
-    if facts["enabled"] and not facts["path"]:
-        log.warn(
-            "ACADEMIA_FACTS_SYNC is on but no data root was found above the "
-            "working directory, so nothing is published. Name the folder with "
-            "ACADEMIA_FACTS_DIR."
-        )
+    if warning := paths.unpublished_facts_warning():
+        log.warn(warning)
     extras = ", ".join(k for k, v in report["extras"].items() if v) or "none"
     log.info(f"  extras      : {extras}")
     if not report["facts"]["enabled"]:

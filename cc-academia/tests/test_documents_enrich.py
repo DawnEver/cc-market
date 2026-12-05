@@ -6,6 +6,7 @@ import pathlib
 
 import pytest
 
+from academia.core import extras
 from academia.core.errors import SourceError
 from academia.core.models import Author, Person
 from academia.documents import pdf as ingest_pdf
@@ -127,7 +128,7 @@ def test_decomposition_refuses_without_the_optional_extra(tmp_path, monkeypatch)
     """A half-decomposed directory reads as success to every later step."""
     from academia.core.errors import UsageError
 
-    monkeypatch.setattr(ingest_pdf, "_has_ingest", lambda: False)
+    monkeypatch.setitem(extras.MODULES, "pdf", "academia_no_such_module")
     with pytest.raises(UsageError):
         ingest_pdf.decompose(tmp_path / "x.pdf", tmp_path / "out")
 

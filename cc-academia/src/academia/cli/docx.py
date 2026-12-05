@@ -7,11 +7,11 @@ Markdown is the working copy, the ``.docx`` the delivery, PDF on demand only. Co
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import os
 import subprocess
 from pathlib import Path
 
+from academia.core import extras
 from academia.core.errors import UsageError
 
 
@@ -193,18 +193,4 @@ def handlers() -> dict:
         "compare": run_compare,
         "pdf": run_pdf,
     }
-    return {name: _needs_extra(run) for name, run in commands.items()}
-
-
-def _needs_extra(run):
-    """Name the missing extra instead of failing on an import deep inside a command."""
-
-    def guarded(args: argparse.Namespace) -> int:
-        if importlib.util.find_spec("docx") is None:
-            raise UsageError(
-                "academia-docx requires the 'docx' extra: "
-                'uv sync --project "<plugin-root>" --extra docx'
-            )
-        return run(args)
-
-    return guarded
+    return {name: extras.requiring("docx", "academia-docx", run) for name, run in commands.items()}

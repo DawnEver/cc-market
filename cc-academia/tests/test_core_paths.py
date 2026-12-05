@@ -152,3 +152,15 @@ def test_an_explicit_facts_dir_still_wins(monkeypatch, tmp_path):
     monkeypatch.setenv(paths.ENV_FACTS_SYNC, "1")
     monkeypatch.setenv(paths.ENV_FACTS_DIR, str(tmp_path / "elsewhere"))
     assert paths.facts_dir() == tmp_path / "elsewhere"
+
+
+def test_unpublished_facts_warning_only_when_export_is_on_with_nowhere_to_go(tmp_path, monkeypatch):
+    monkeypatch.delenv(paths.ENV_FACTS_DIR, raising=False)
+    monkeypatch.setattr(paths, "find_data_root", lambda: None)
+    monkeypatch.delenv(paths.ENV_FACTS_SYNC, raising=False)
+    assert paths.unpublished_facts_warning() is None
+    monkeypatch.setenv(paths.ENV_FACTS_SYNC, "1")
+    warning = paths.unpublished_facts_warning()
+    assert paths.ENV_FACTS_SYNC in warning and paths.ENV_FACTS_DIR in warning
+    monkeypatch.setenv(paths.ENV_FACTS_DIR, str(tmp_path))
+    assert paths.unpublished_facts_warning() is None

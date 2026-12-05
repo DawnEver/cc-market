@@ -8,12 +8,12 @@ every build is linted and rendered to be looked at. Command bodies live in
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import subprocess
 import sys
 from pathlib import Path
 
+from academia.core import extras
 from academia.core.errors import UsageError
 
 
@@ -180,18 +180,6 @@ def handlers() -> dict:
         "extract": run_extract,
         "reword": run_reword,
     }
-    return {name: _needs_extra(run) for name, run in commands.items()}
-
-
-def _needs_extra(run):
-    """Name the missing extra instead of failing on an import deep inside a command."""
-
-    def guarded(args: argparse.Namespace) -> int:
-        if importlib.util.find_spec("pptx") is None:
-            raise UsageError(
-                "academia-slides requires the 'slides' extra: "
-                'uv sync --project "<plugin-root>" --extra slides'
-            )
-        return run(args)
-
-    return guarded
+    return {
+        name: extras.requiring("slides", "academia-slides", run) for name, run in commands.items()
+    }

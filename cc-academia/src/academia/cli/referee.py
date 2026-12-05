@@ -63,12 +63,8 @@ def store(*, sync: bool = True):
     from academia.store import facts
 
     directory = paths.export_facts_dir() if sync else None
-    if sync and paths.facts_sync_enabled() and directory is None:
-        log.warn(
-            "ACADEMIA_FACTS_SYNC is on but no data root was found above this "
-            "directory — facts are staying in the local store. Set "
-            "ACADEMIA_FACTS_DIR to say where they belong."
-        )
+    if sync and (warning := paths.unpublished_facts_warning()):
+        log.warn(warning)
     enabled = directory is not None
     with db.session() as conn:
         if enabled:

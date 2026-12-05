@@ -34,7 +34,6 @@ def test_decompose_converts_in_a_space_free_dir(tmp_path, monkeypatch):
         convert=convert, split_sections=lambda m: [m], write_paper_output=write_paper_output
     )
     monkeypatch.setitem(sys.modules, "paper_pdf_ingest", fake)
-    monkeypatch.setattr(pdf_mod, "_has_ingest", lambda: True)
     monkeypatch.setattr(pdf_mod, "_without_cover_pages", lambda p, o: p)
 
     result = pdf_mod.decompose(pdf, out_dir)

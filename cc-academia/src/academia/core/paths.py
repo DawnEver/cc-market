@@ -283,6 +283,16 @@ def export_facts_dir() -> Path | None:
     return root / FACTS_DIRNAME if root is not None else None
 
 
+def unpublished_facts_warning() -> str | None:
+    """The warning for export switched on with nowhere to publish (``export_facts_dir`` is None), else None."""
+    if facts_sync_enabled() and export_facts_dir() is None:
+        return (
+            f"{ENV_FACTS_SYNC} is on but no data root was found above the working directory, "
+            f"so facts stay in the local store. Name the folder with {ENV_FACTS_DIR}."
+        )
+    return None
+
+
 def device_id() -> str:
     """A short, stable name for this machine, used as its facts subdirectory."""
     import platform

@@ -9,8 +9,8 @@ pytest.importorskip("docx", reason="the docx extra is not installed")
 from docx import Document
 from docx.oxml.ns import qn
 
-from academia.cli import docx as docx_cli
 from academia.cli import docx_main
+from academia.core import extras, paths
 
 
 def test_extract_then_render_writes_revisions_by_the_author(tmp_path):
@@ -40,6 +40,7 @@ def test_render_onto_the_template_is_a_usage_error(tmp_path):
 
 
 def test_missing_extra_names_the_extra(monkeypatch, capsys):
-    monkeypatch.setattr(docx_cli.importlib.util, "find_spec", lambda name: None)
+    monkeypatch.setitem(extras.MODULES, "docx", "academia_no_such_module")
     assert docx_main(["pdf", "x.docx"]) == 2
-    assert "--extra docx" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "--extra docx" in err and str(paths.plugin_root()) in err

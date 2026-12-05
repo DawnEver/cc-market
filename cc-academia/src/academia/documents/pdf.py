@@ -18,7 +18,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from academia.core import log
+from academia.core import extras, log
 from academia.core.errors import UsageError
 from academia.core.text import as_text, normalize_doi
 
@@ -35,12 +35,6 @@ _KEYWORDS = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _DOI = re.compile(r"\b10\.\d{4,9}/[-._;()/:A-Z0-9]+\b", re.IGNORECASE)
-
-
-def _has_ingest() -> bool:
-    import importlib.util
-
-    return importlib.util.find_spec("paper_pdf_ingest") is not None
 
 
 @dataclass
@@ -99,8 +93,7 @@ def decompose(pdf: Path, out_dir: Path) -> Decomposed:
     a partial decomposition is worse than none, because downstream steps treat
     the presence of an output directory as proof the work was done.
     """
-    if not _has_ingest():
-        raise UsageError("PDF decomposition requires the 'pdf' extra: uv sync --extra pdf")
+    extras.require("pdf", "PDF decomposition")
     # paper_pdf_ingest exposes the stages, not a single entry point: convert
     # picks the extraction tool and yields markdown, split_sections finds the
     # section boundaries, write_paper_output lays out paper.md, md/ and img/.
