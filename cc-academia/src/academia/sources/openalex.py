@@ -21,7 +21,7 @@ from academia.core.http import build_url, get_json
 from academia.core.models import Author, Paper, Person, position_label
 from academia.core.paths import contact_email
 from academia.core.text import as_text, invert_abstract, normalize_orcid, optional_int
-from academia.sources.base import AuthorSource, PaperSource, SearchPage
+from academia.sources.base import AuthorSource, PaperSource, SearchPage, id_tail
 
 WORKS_URL = "https://api.openalex.org/works"
 AUTHORS_URL = "https://api.openalex.org/authors"
@@ -30,43 +30,6 @@ SOURCE = "openalex"
 
 #: Keywords come with a relevance score; below this they are noise.
 KEYWORD_SCORE_FLOOR = 0.3
-
-
-def resolve_open_access_pdfs(dois: list[str], *, timeout: int = 60) -> dict[str, str]:
-    """Return repository/publisher PDF locations for many DOIs per request."""
-    unique = list(dict.fromkeys(doi.strip().lower() for doi in dois if doi.strip()))
-    resolved: dict[str, str] = {}
-    # Keep URLs comfortably below common proxy limits while still replacing
-    # dozens of per-paper calls with one indexed query.
-    for start in range(0, len(unique), 50):
-        batch = unique[start : start + 50]
-        data = get_json(
-            build_url(
-                WORKS_URL,
-                _identified(
-                    {
-                        "filter": "doi:" + "|".join(batch),
-                        "per-page": 50,
-                        "select": "doi,locations",
-                    }
-                ),
-            ),
-            SOURCE,
-            timeout=timeout,
-        )
-        for record in data.get("results") or []:
-            if not isinstance(record, dict):
-                continue
-            doi = as_text(record.get("doi")).lower()
-            doi = doi.removeprefix("https://doi.org/")
-            locations = [item for item in record.get("locations") or [] if isinstance(item, dict)]
-            locations.sort(key=lambda item: (item.get("source") or {}).get("type") != "repository")
-            pdf = next(
-                (as_text(item.get("pdf_url")) for item in locations if item.get("pdf_url")), ""
-            )
-            if doi and pdf:
-                resolved[doi] = pdf
-    return resolved
 
 
 def recent_works_for_author(
@@ -82,7 +45,7 @@ def recent_works_for_author(
             WORKS_URL,
             _identified(
                 {
-                    "filter": f"author.id:{_short_id(openalex_id)},from_publication_date:{year_from}-01-01",
+                    "filter": f"author.id:{id_tail(openalex_id, '/')},from_publication_date:{year_from}-01-01",
                     "sort": "publication_date:desc",
                     "per-page": limit,
                 }
@@ -103,7 +66,7 @@ def recent_corresponding_works(
     timeout: int = 30,
 ) -> list[Paper]:
     """Fetch corresponding-author works for many resolved people in batches."""
-    ids = list(dict.fromkeys(_short_id(value) for value in openalex_ids if _short_id(value)))
+    ids = list(dict.fromkeys(id_tail(value, "/") for value in openalex_ids if id_tail(value, "/")))
     if not ids:
         return []
     wanted = set(ids)
@@ -133,7 +96,7 @@ def recent_corresponding_works(
             if not isinstance(record, dict):
                 continue
             authors = wanted & {
-                _short_id(value) for value in record.get("corresponding_author_ids") or []
+                id_tail(value, "/") for value in record.get("corresponding_author_ids") or []
             }
             eligible = [author for author in authors if counts[author] < limit_per_author]
             if not eligible:
@@ -145,12 +108,6 @@ def recent_corresponding_works(
         if not cursor or all(count >= limit_per_author for count in counts.values()):
             break
     return papers
-
-
-def _short_id(value: Any) -> str:
-    """``https://openalex.org/W123`` -> ``W123``."""
-    text = as_text(value)
-    return text.rsplit("/", 1)[-1] if text else ""
 
 
 def journal_name(issn: str, *, timeout: int = 30) -> str:
@@ -208,14 +165,14 @@ def _authors_from(record: dict[str, Any]) -> list[Author]:
     """
     authorships = record.get("authorships") or []
     total = len(authorships)
-    corresponding = {_short_id(i) for i in record.get("corresponding_author_ids") or []}
+    corresponding = {id_tail(i, "/") for i in record.get("corresponding_author_ids") or []}
 
     authors: list[Author] = []
     for idx, entry in enumerate(authorships):
         if not isinstance(entry, dict):
             continue
         person = entry.get("author") or {}
-        openalex_id = _short_id(person.get("id"))
+        openalex_id = id_tail(person.get("id"), "/")
         institutions = entry.get("institutions") or []
         first_institution = institutions[0] if institutions else {}
         authors.append(
@@ -260,7 +217,7 @@ def to_paper(record: dict[str, Any]) -> Paper:
         title=as_text(record.get("display_name") or record.get("title")),
         source=SOURCE,
         doi=as_text(record.get("doi")),
-        source_id=_short_id(record.get("id")),
+        source_id=id_tail(record.get("id"), "/"),
         abstract=invert_abstract(record.get("abstract_inverted_index")),
         year=optional_int(record.get("publication_year")),
         venue=as_text(venue_source.get("display_name")),
@@ -275,7 +232,7 @@ def to_paper(record: dict[str, Any]) -> Paper:
     )
     paper.authors = _authors_from(record)
     paper.terms = _terms_from(record)
-    paper.referenced_ids = [_short_id(r) for r in record.get("referenced_works") or []]
+    paper.referenced_ids = [id_tail(r, "/") for r in record.get("referenced_works") or []]
     return paper
 
 
@@ -283,7 +240,7 @@ def to_person(record: dict[str, Any]) -> Person:
     """Normalise one OpenAlex author profile, career history included."""
     from academia.core.models import Affiliation, Institution, stable_id
 
-    openalex_id = _short_id(record.get("id"))
+    openalex_id = id_tail(record.get("id"), "/")
     person = Person(
         person_id=stable_id("person", normalize_orcid(record.get("orcid")) or openalex_id),
         display_name=as_text(record.get("display_name")),
@@ -301,7 +258,7 @@ def to_person(record: dict[str, Any]) -> Person:
     person.topics = [as_text(t.get("display_name")) for t in record.get("topics") or []][:8]
 
     last_known = {
-        _short_id(i.get("id"))
+        id_tail(i.get("id"), "/")
         for i in record.get("last_known_institutions") or []
         if isinstance(i, dict)
     }
@@ -324,7 +281,7 @@ def to_person(record: dict[str, Any]) -> Person:
                 country_code=built.country_code,
                 year_from=years[0] if years else None,
                 year_to=years[-1] if years else None,
-                is_current=_short_id(institution.get("id")) in last_known,
+                is_current=id_tail(institution.get("id"), "/") in last_known,
                 kind=as_text(institution.get("type")),
                 source=SOURCE,
                 source_url=as_text(record.get("id")),
@@ -351,6 +308,46 @@ class OpenAlex(PaperSource, AuthorSource):
     @property
     def name(self) -> str:
         return SOURCE
+
+    def resolve_open_access_pdfs(self, dois: list[str], *, timeout: int = 60) -> dict[str, str]:
+        """Return repository/publisher PDF locations for many DOIs per request."""
+        unique = list(dict.fromkeys(doi.strip().lower() for doi in dois if doi.strip()))
+        resolved: dict[str, str] = {}
+        # Keep URLs comfortably below common proxy limits while still replacing
+        # dozens of per-paper calls with one indexed query.
+        for start in range(0, len(unique), 50):
+            batch = unique[start : start + 50]
+            data = get_json(
+                build_url(
+                    WORKS_URL,
+                    _identified(
+                        {
+                            "filter": "doi:" + "|".join(batch),
+                            "per-page": 50,
+                            "select": "doi,locations",
+                        }
+                    ),
+                ),
+                SOURCE,
+                timeout=timeout,
+            )
+            for record in data.get("results") or []:
+                if not isinstance(record, dict):
+                    continue
+                doi = as_text(record.get("doi")).lower()
+                doi = doi.removeprefix("https://doi.org/")
+                locations = [
+                    item for item in record.get("locations") or [] if isinstance(item, dict)
+                ]
+                locations.sort(
+                    key=lambda item: (item.get("source") or {}).get("type") != "repository"
+                )
+                pdf = next(
+                    (as_text(item.get("pdf_url")) for item in locations if item.get("pdf_url")), ""
+                )
+                if doi and pdf:
+                    resolved[doi] = pdf
+        return resolved
 
     def adapt_expression(self, expression: str) -> str:
         """OpenAlex full-text search has no boolean grammar — strip the operators.
@@ -405,7 +402,7 @@ class OpenAlex(PaperSource, AuthorSource):
 
     def get_author(self, author_id: str, *, timeout: int = 30) -> Person | None:
         url = build_url(
-            f"{AUTHORS_URL}/{_short_id(author_id)}", _identified({"select": self.AUTHOR_SELECT})
+            f"{AUTHORS_URL}/{id_tail(author_id, '/')}", _identified({"select": self.AUTHOR_SELECT})
         )
         from academia.core.errors import SourceError
 
@@ -438,7 +435,7 @@ class OpenAlex(PaperSource, AuthorSource):
             WORKS_URL,
             _identified(
                 {
-                    "filter": f"author.id:{_short_id(author_id)}",
+                    "filter": f"author.id:{id_tail(author_id, '/')}",
                     "per-page": min(limit, 200),
                     "sort": "publication_date:desc",
                     "select": self.WORK_SELECT,

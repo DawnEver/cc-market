@@ -14,6 +14,7 @@ from academia.sources.base import AuthorSource, PaperSource, Probe, SearchPage
 
 __all__ = [
     "AUTHOR_SOURCE_FACTORIES",
+    "OPEN_ACCESS_SOURCES",
     "SOURCE_FACTORIES",
     "SOURCE_NAMES",
     "AuthorSource",
@@ -85,6 +86,12 @@ SOURCE_FACTORIES: dict[str, Callable[[], PaperSource]] = {
 #: spend a budget the caller never agreed to, on a source that returns neither
 #: abstracts nor index terms. A caller that wants it names it.
 SOURCE_NAMES = tuple(name for name in SOURCE_FACTORIES if name != "scopus")
+
+#: Sources with a batch DOI -> open-access PDF lookup, in merge order: OpenAlex
+#: lists every known location (a repository beats a publisher URL that answers
+#: automated requests with 403); Semantic Scholar fills what remains and may
+#: offer an independently indexed repository copy.
+OPEN_ACCESS_SOURCES = ("openalex", "semantic_scholar")
 
 #: Author-capable sources. Semantic Scholar is deliberately absent — its author
 #: endpoints answer an unauthenticated request with HTTP 429, so it cannot be a

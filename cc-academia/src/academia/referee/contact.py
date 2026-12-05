@@ -343,6 +343,27 @@ def _unique_full_name_typo_match(
     return ""
 
 
+def _resolve_open_access_pdfs(dois: list[str]) -> dict[str, str]:
+    """Merge every open-access source's answers, in ``OPEN_ACCESS_SOURCES`` order.
+
+    A later source fills a missing DOI, and replaces an earlier URL when it
+    offers a repository or arXiv copy; the same DOI proves the same paper.
+    """
+    from academia.sources import OPEN_ACCESS_SOURCES, get_source
+
+    found: dict[str, str] = {}
+    for name in OPEN_ACCESS_SOURCES:
+        try:
+            answers = get_source(name).resolve_open_access_pdfs(dois)
+        except Exception as error:
+            log.detail(f"{name} OA resolution skipped: {error}")
+            continue
+        for doi, url in answers.items():
+            if not found.get(doi) or "repository" in url or "arxiv.org" in url:
+                found[doi] = url
+    return found
+
+
 def hydrate_open_access_pdfs(
     conn: sqlite3.Connection,
     person_ids: list[str],
@@ -367,32 +388,7 @@ def hydrate_open_access_pdfs(
     if not dois:
         return 0
     if resolver is None:
-        from academia.sources.openalex import resolve_open_access_pdfs as resolve_openalex
-        from academia.sources.semantic_scholar import resolve_open_access_pdfs as resolve_s2
-
-        def resolver(wanted):
-            # OpenAlex exposes every known location, so it can select an
-            # institutional repository instead of an IEEE URL that answers
-            # automated PDF requests with 403. S2 fills what remains.
-            try:
-                found = resolve_openalex(wanted)
-            except Exception as error:
-                log.detail(f"OpenAlex OA resolution skipped: {error}")
-                found = {}
-            try:
-                alternatives = resolve_s2(wanted)
-            except Exception as error:
-                log.detail(f"Semantic Scholar OA resolution skipped: {error}")
-                alternatives = {}
-            # S2 often exposes a repository copy when OpenAlex's first URL is a
-            # publisher endpoint. Prefer that independently indexed copy; the
-            # same DOI still proves it is the same paper.
-            for doi, url in alternatives.items():
-                current = found.get(doi, "")
-                if not current or "repository" in url or "arxiv.org" in url:
-                    found[doi] = url
-            return found
-
+        resolver = _resolve_open_access_pdfs
     resolved = resolver(dois)
     changed = 0
     for doi, url in resolved.items():

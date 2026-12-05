@@ -59,7 +59,9 @@ def test_dois_are_resolved_in_one_batch(monkeypatch):
         ]
 
     monkeypatch.setattr(source, "post_json_list", post)
-    assert source.resolve_open_access_pdfs(["10.1/a", "10.1/b"]) == {"10.1/a": "https://r/a.pdf"}
+    assert _instance(source).resolve_open_access_pdfs(["10.1/a", "10.1/b"]) == {
+        "10.1/a": "https://r/a.pdf"
+    }
     assert seen["payload"] == {"ids": ["DOI:10.1/a", "DOI:10.1/b"]}
 
 
@@ -89,7 +91,7 @@ def test_openalex_resolves_all_locations_in_one_query(monkeypatch):
         }
 
     monkeypatch.setattr(source, "get_json", get)
-    assert source.resolve_open_access_pdfs(["10.1/a", "10.1/b"]) == {
+    assert _instance(source).resolve_open_access_pdfs(["10.1/a", "10.1/b"]) == {
         "10.1/a": "https://repository.example/a.pdf"
     }
     assert "10.1%2Fa%7C10.1%2Fb" in seen["url"]
@@ -160,7 +162,7 @@ def test_openalex_api_key_is_sent_when_set(monkeypatch):
     monkeypatch.setenv("OPENALEX_API_KEY", FAKE_OA_KEY)
     seen = _capture_url(monkeypatch)
 
-    source.resolve_open_access_pdfs(["10.1/a"])
+    _instance(source).resolve_open_access_pdfs(["10.1/a"])
 
     assert f"api_key={FAKE_OA_KEY}" in seen["url"]
 
@@ -172,7 +174,7 @@ def test_openalex_api_key_is_absent_when_unset(monkeypatch):
     monkeypatch.setenv("ACADEMIA_CONTACT", "someone@example.com")
     seen = _capture_url(monkeypatch)
 
-    source.resolve_open_access_pdfs(["10.1/a"])
+    _instance(source).resolve_open_access_pdfs(["10.1/a"])
 
     assert "api_key" not in seen["url"]
     assert "mailto" in seen["url"], "the polite-pool contact is independent of the key"
@@ -185,11 +187,11 @@ def test_openalex_api_key_is_read_at_call_time_not_import_time(monkeypatch):
     monkeypatch.delenv("OPENALEX_API_KEY", raising=False)
     seen = _capture_url(monkeypatch)
 
-    source.resolve_open_access_pdfs(["10.1/a"])
+    _instance(source).resolve_open_access_pdfs(["10.1/a"])
     assert "api_key" not in seen["url"]
 
     monkeypatch.setenv("OPENALEX_API_KEY", FAKE_OA_KEY)
-    source.resolve_open_access_pdfs(["10.1/a"])
+    _instance(source).resolve_open_access_pdfs(["10.1/a"])
     assert f"api_key={FAKE_OA_KEY}" in seen["url"]
 
 
@@ -205,3 +207,8 @@ def test_openalex_search_carries_both_identities(monkeypatch):
 
     assert "mailto=someone%40example.com" in seen["url"]
     assert f"api_key={FAKE_OA_KEY}" in seen["url"]
+
+
+def _instance(module):
+    """The source class a module defines, instantiated."""
+    return module.OpenAlex() if hasattr(module, "OpenAlex") else module.SemanticScholar()

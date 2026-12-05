@@ -51,7 +51,7 @@ from academia.core.text import (
     optional_int,
     split_person_name,
 )
-from academia.sources.base import AuthorSource, PaperSource, SearchPage
+from academia.sources.base import AuthorSource, PaperSource, SearchPage, id_tail
 
 SEARCH_URL = "https://api.elsevier.com/content/search"
 AUTHOR_URL = "https://api.elsevier.com/content/author/author_id"
@@ -96,12 +96,6 @@ def _headers() -> dict[str, str]:
     if token:
         headers["X-ELS-Insttoken"] = token
     return headers
-
-
-def _short_id(value: Any) -> str:
-    """``SCOPUS_ID:85123456789`` / ``AUTHOR_ID:7001234567`` -> the bare number."""
-    text = as_text(value)
-    return text.rsplit(":", 1)[-1] if text else ""
 
 
 def _results(payload: dict[str, Any]) -> tuple[int, list[dict[str, Any]]]:
@@ -153,7 +147,7 @@ def get_author_profile(author_id: str, *, timeout: int = 30) -> dict[str, Any]:
     """The raw author record, or ``{}`` when the id is not a profile."""
     from academia.core.errors import SourceError
 
-    url = build_url(f"{AUTHOR_URL}/{_short_id(author_id)}", {"view": "ENHANCED"})
+    url = build_url(f"{AUTHOR_URL}/{id_tail(author_id, ':')}", {"view": "ENHANCED"})
     try:
         return _one(get_json(url, SOURCE, headers=_headers(), timeout=timeout))
     except SourceError as error:
@@ -174,7 +168,7 @@ def count_documents(query: str, *, timeout: int = 30) -> int:
 
 def author_query(author_id: str, *, journals_only: bool = True) -> str:
     """Everything one author wrote, or only their journal articles and reviews."""
-    query = f"AU-ID({_short_id(author_id)})"
+    query = f"AU-ID({id_tail(author_id, ':')})"
     return f"{query} AND {JOURNAL_QUERY}" if journals_only else query
 
 
@@ -187,7 +181,7 @@ def coauthorship_query(author_id: str, names: Iterable[str]) -> str:
     """
     surnames = sorted({split_person_name(name)[0] for name in names if as_text(name)})
     joined = " OR ".join(f"AUTH({surname})" for surname in surnames if surname)
-    base = f"AU-ID({_short_id(author_id)})"
+    base = f"AU-ID({id_tail(author_id, ':')})"
     return f"{base} AND ({joined})" if joined else base
 
 
@@ -235,7 +229,7 @@ def to_paper(record: dict[str, Any]) -> Paper:
         title=as_text(record.get("dc:title")),
         source=SOURCE,
         doi=as_text(record.get("prism:doi")),
-        source_id=_short_id(record.get("dc:identifier")),
+        source_id=id_tail(record.get("dc:identifier"), ":"),
         year=_year(record),
         venue=as_text(record.get("prism:publicationName")),
         venue_type=as_text(record.get("subtypeDescription")),
@@ -261,7 +255,7 @@ def author_position(record: dict[str, Any], scopus_id: str) -> str:
     document that lists no authors yields empty rather than "first" — the
     difference between an unknown position and a promotion.
     """
-    target = _short_id(scopus_id)
+    target = id_tail(scopus_id, ":")
     if not target:
         return ""
     for author in _authors_from(record):
@@ -283,7 +277,7 @@ def to_person(record: dict[str, Any], *, corroborated: bool = False) -> Person:
 
     profile = record.get("author-profile") or {}
     core = record.get("coredata") or {}
-    scopus_id = _short_id(core.get("dc:identifier")) or _short_id(record.get("dc:identifier"))
+    scopus_id = id_tail(core.get("dc:identifier"), ":") or id_tail(record.get("dc:identifier"), ":")
     preferred = profile.get("preferred-name") or record.get("preferred-name") or {}
     display = " ".join(
         part
@@ -392,7 +386,7 @@ def find_author_candidates(
     seen: dict[str, dict[str, Any]] = {}
     for entry in entries:
         preferred = entry.get("preferred-name") or {}
-        scopus_id = _short_id(entry.get("dc:identifier"))
+        scopus_id = id_tail(entry.get("dc:identifier"), ":")
         if not scopus_id or scopus_id in seen:
             continue
         found = f"{as_text(preferred.get('given-name'))} {as_text(preferred.get('surname'))}"
