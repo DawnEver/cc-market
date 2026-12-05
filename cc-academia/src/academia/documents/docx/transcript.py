@@ -13,7 +13,8 @@ from academia.documents import markdown
 from academia.documents.docx import anchors
 
 _LEADING_ANCHOR = re.compile(rf"^{anchors.COMMENT}\s*(.*)$")
-_HEADER = re.compile(rf"^>\s*\*\*(HEADER|FOOTER)\*\*\s*(?:{anchors.COMMENT})?\s*(.*)$")
+_LABELS = "|".join(re.escape(label) for label, _ in anchors.HEADER_FOOTER_KINDS)
+_HEADER = re.compile(rf"^>\s*\*\*({_LABELS})\*\*\s*(?:{anchors.COMMENT})?\s*(.*)$")
 _IMAGE_LINE = re.compile(rf"^\s*(?:{markdown.IMAGE.pattern}\s*)+$")
 _COMMENT = re.compile(r"^<!--.*-->$")
 

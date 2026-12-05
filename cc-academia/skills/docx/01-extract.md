@@ -12,7 +12,7 @@ Default output name: `<input-stem>.md` next to the input. Keep active transcript
   - headings → `#`–`######`, bold/italic/code → `**x**` / `*x*` / `` `x` ``, hyperlinks → `[text](url)`
   - lists → `1.` / `-` with indent by level
   - tables → markdown tables, **grid-indexed**: merged cells (gridSpan/vMerge) repeat content at every spanned position, so md ↔ docx map 1:1
-  - headers/footers → `> **HEADER**` blockquotes at the top (anchored too)
+  - headers/footers (default, first-page, even-page) → `> **HEADER**`, `> **FIRST PAGE FOOTER**`, ... blockquotes at the top (anchored too); a kind the document lacks is never created
 - The input docx is **saved in place** with an invisible `ccxN` bookmark pair on every block — these are the patch-back anchors. Bookmarks are invisible in Word.
 - Idempotent: re-running on an anchored docx reuses existing ids and only anchors new blocks.
 

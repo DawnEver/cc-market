@@ -84,17 +84,32 @@ def _block_anchors(root, found):
                 found[name] = (nxt.tag.rsplit("}", 1)[-1], nxt)
 
 
-def headers_footers(doc):
-    """[(label, header or footer)] for each default header/footer a section's sectPr references.
+#: (transcript label, python-docx Section attribute) of every header and footer kind a section can carry.
+HEADER_FOOTER_KINDS = (
+    ("HEADER", "header"),
+    ("FIRST PAGE HEADER", "first_page_header"),
+    ("EVEN PAGE HEADER", "even_page_header"),
+    ("FOOTER", "footer"),
+    ("FIRST PAGE FOOTER", "first_page_footer"),
+    ("EVEN PAGE FOOTER", "even_page_footer"),
+)
 
-    A section without a reference inherits (or has none); python-docx would create a part on first
+
+def headers_footers(doc):
+    """[(label, header or footer)] for each default, first-page and even-page header/footer part a
+    section's sectPr references, each part once (sections may share one).
+
+    A kind without a reference inherits (or has none); python-docx would create a part on first
     access to its content, so it is skipped -- reading never adds a part to the package."""
-    return [
-        (label, container)
-        for section in doc.sections
-        for label, container in (("HEADER", section.header), ("FOOTER", section.footer))
-        if not container.is_linked_to_previous
-    ]
+    out, seen = [], set()
+    for section in doc.sections:
+        for label, attr in HEADER_FOOTER_KINDS:
+            container = getattr(section, attr)
+            if container.is_linked_to_previous or container.part in seen:
+                continue
+            seen.add(container.part)
+            out.append((label, container))
+    return out
 
 
 def anchor_map(doc):

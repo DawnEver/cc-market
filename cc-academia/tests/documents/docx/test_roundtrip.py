@@ -1,4 +1,5 @@
 import base64
+import re
 import tempfile
 import unittest
 import zipfile
@@ -195,3 +196,57 @@ class NoPhantomHeaderFooterTests(unittest.TestCase):
             )
             render.render(str(transcript), str(template), str(output), REV)
             self.assertEqual(parts_and_refs(output), before)
+
+
+class FirstAndEvenPageHeaderFooterTests(unittest.TestCase):
+    """First-page and even-page headers/footers are transcribed and rendered like the default ones,
+    and only the parts the document already has are ever touched."""
+
+    @staticmethod
+    def _parts(path):
+        with zipfile.ZipFile(path) as package:
+            names = sorted(n for n in package.namelist() if "header" in n or "footer" in n)
+            body = package.read("word/document.xml").decode("utf-8")
+        refs = sorted(
+            f"{kind}:{t}"
+            for kind, t in re.findall(r"<w:(header|footer)Reference w:type=\"(\w+)\"", body)
+        )
+        return names, refs
+
+    def test_first_and_even_page_parts_round_trip_without_adding_parts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            template = Path(directory) / "template.docx"
+            transcript = Path(directory) / "template.md"
+            output = Path(directory) / "output.docx"
+            doc = Document()
+            doc.add_paragraph("Body")
+            section = doc.sections[0]
+            section.different_first_page_header_footer = True
+            doc.settings.odd_and_even_pages_header_footer = True
+            section.first_page_header.paragraphs[0].text = "Title page header"
+            section.even_page_footer.paragraphs[0].text = "Even page footer"
+            doc.save(template)
+            before = self._parts(template)
+            self.assertEqual(before[1], ["footer:even", "header:first"])
+
+            text = extract.anchor_and_transcribe(str(template))
+            self.assertRegex(text, r"> \*\*FIRST PAGE HEADER\*\* .*Title page header")
+            self.assertRegex(text, r"> \*\*EVEN PAGE FOOTER\*\* .*Even page footer")
+            self.assertEqual(self._parts(template), before)
+
+            transcript.write_text(
+                text.replace("Title page header", "Cover header").replace(
+                    "Even page footer", "Left footer"
+                ),
+                encoding="utf-8",
+            )
+            render.render(str(transcript), str(template), str(output), REV)
+            self.assertEqual(self._parts(output), before)
+            out = Document(output).sections[0]
+            self.assertIn("Cover header", _with_insertions(out.first_page_header.paragraphs[0]))
+            self.assertIn("Left footer", _with_insertions(out.even_page_footer.paragraphs[0]))
+
+
+def _with_insertions(paragraph):
+    """Paragraph text including tracked insertions (python-docx's .text skips w:ins runs)."""
+    return "".join(t.text or "" for t in paragraph._p.iter(qn("w:t")))
