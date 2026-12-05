@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -189,3 +190,29 @@ def filter_by_keywords(
         return all(kw in hs for kw in lowered) if mode == "all" else any(kw in hs for kw in lowered)
 
     return [c for c in candidates if _matches(c)]
+
+
+def migrate_stale_stage1(out_dir: Path) -> bool:
+    """Hoist screening_stage1.jsonl out of the directory an old import-screening bug left in its place;
+    True when it migrated one."""
+    # Migrate away a stale directory left by the pre-fix code, which passed the
+    # full file path as `out_dir` and thereby created a DIRECTORY at
+    # screening/screening_stage1.jsonl/ with the real file nested inside.
+    # Downstream readers open that same path as a file, so leaving it behind
+    # turns the next acquire/repair run into an IsADirectoryError.
+    stale = out_dir / "screening_stage1.jsonl"
+    if stale.is_dir():
+        nested = stale / "screening_stage1.jsonl"
+        if not nested.is_file():
+            raise UsageError(
+                f"{stale} is a directory from the old import-screening bug "
+                "with no nested screening_stage1.jsonl to migrate — remove it manually."
+            )
+        # os.replace cannot move a file onto an existing directory on Windows.
+        # Stage the file in a sibling path, drop the directory, then hoist.
+        staged = out_dir / "screening_stage1.jsonl.migrating"
+        nested.replace(staged)
+        shutil.rmtree(stale)
+        staged.replace(out_dir / "screening_stage1.jsonl")
+        return True
+    return False

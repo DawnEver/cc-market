@@ -7,14 +7,11 @@ Agent calls high-level commands; CLI handles mechanical steps internally.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import sys
-from datetime import UTC
 from pathlib import Path
 
 from academia import __version__
 from academia.core import environment
-from academia.core.paths import legacy_workspaces_root, ongoing_root
 from academia.documents.acquire.options import (
     COMPLETION_MODES,
     DEFAULT_BROWSER_CHANNEL,
@@ -22,8 +19,9 @@ from academia.documents.acquire.options import (
     SUPPORTED_BROWSER_CHANNELS,
     SUPPORTED_NETWORK_MODES,
 )
-from academia.read.screen import import_agent_screening
+from academia.read.screen import import_agent_screening, migrate_stale_stage1
 from academia.read.search import get_source, run_dedupe_rank, run_probe
+from academia.read.workspace import create_workspace, topic_dir
 
 # ---------------------------------------------------------------------------
 # Defaults
@@ -46,29 +44,6 @@ Post-acquisition (choose what you need):
   academia-read stats --topic <s> [--plots]     Summary statistics + charts
   academia-read login                           Browser login for publisher auth
 """
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _topic_dir(slug: str) -> Path:
-    """Resolve a topic slug to its workspace directory."""
-    d = ongoing_root("literature-review") / slug
-    if d.exists():
-        return d
-
-    legacy = legacy_workspaces_root("literature-review")
-    if legacy is not None and (legacy / slug).exists():
-        print(f"error: this topic is still under the old layout: {legacy / slug}", file=sys.stderr)
-        print("Literature review uses ongoing/ and archive/. Rename it:", file=sys.stderr)
-        print(f'  mv "{legacy}" "{legacy.parent / "ongoing"}"', file=sys.stderr)
-        raise SystemExit(2)
-
-    print(f"error: workspace not found: {d}", file=sys.stderr)
-    print("Run: academia-read init <topic>", file=sys.stderr)
-    raise SystemExit(2)
 
 
 # ---------------------------------------------------------------------------
@@ -288,69 +263,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _handle_init(args: argparse.Namespace) -> int:
     """Create workspace directory and workspace.toml."""
-    import re
-    from datetime import datetime
-
-    slug = re.sub(r"[^a-z0-9]+", "-", args.topic.lower()).strip("-")
-    ws_dir = ongoing_root("literature-review") / slug
-
-    if ws_dir.exists():
-        print(f"Workspace already exists: {ws_dir}")
-        return 0
-
-    ws_dir.mkdir(parents=True, exist_ok=True)
-    for sub in (
-        "search",
-        "screening",
-        "download",
-        "handoff",
-        "ingest",
-        "reading",
-        "notes",
-        "export",
-    ):
-        (ws_dir / sub).mkdir(exist_ok=True)
-
-    toml_content = (
-        f'workspace_id = "{slug}"\n'
-        f'name = "{args.topic}"\n'
-        f'description = ""\n'
-        f'created_at = "{datetime.now(UTC).isoformat()}"\n'
-        f"\n"
-        f"lenses = []\n"
-        f'providers = ["openalex"]\n'
-        f'pdf_store = ""\n'
-        f'parent = ""\n'
-        f"\n"
-        f"# Language of human-readable outputs (briefs, screening notes, cards, synthesis).\n"
-        f'# BCP 47 tag, e.g. "zh-CN". Keys, enums, titles, authors and DOIs never change.\n'
-        f"[output]\n"
-        f'language = "{args.language}"\n'
-        f"\n"
-        f"# Zotero: one flat collection per workspace — no nested subcollections.\n"
-        f"# The workspace slug IS the collection name.\n"
-        f"# zotero_registry.jsonl tracks every paper's candidate_id ↔ zotero_key.\n"
-        f"[zotero]\n"
-        f'collection_key = ""\n'
-        f'collection_name = "{slug}"\n'
-        f'group_id = ""\n'
-        f"sync_notes = true\n"
-        f"sync_attachments = true\n"
-        f"tags = []\n"
-        f"\n"
-        f"[defaults]\n"
-        f"year_from = 2018\n"
-        f"year_to = 2026\n"
-        f'content_types = ["Journals", "Conferences"]\n'
-        f"preferred_venues = []\n"
-    )
-    (ws_dir / "workspace.toml").write_text(toml_content, encoding="utf-8")
-    print(f"Created workspace: {ws_dir}")
+    ws_dir, created = create_workspace(args.topic, language=args.language)
+    print(f"{'Created workspace' if created else 'Workspace already exists'}: {ws_dir}")
     return 0
 
 
 def _handle_search(args: argparse.Namespace) -> int:
-    td = _topic_dir(args.topic)
+    td = topic_dir(args.topic)
     try:
         from academia.read.workflow_search import run_search as do_search
 
@@ -376,7 +295,7 @@ def _handle_search(args: argparse.Namespace) -> int:
 
 
 def _handle_acquire(args: argparse.Namespace) -> int:
-    td = _topic_dir(args.topic)
+    td = topic_dir(args.topic)
     try:
         if args.dry_run:
             from academia.documents.acquire.engine import HARD_LIMIT, plan_sources
@@ -424,7 +343,7 @@ def _handle_acquire(args: argparse.Namespace) -> int:
 
 
 def _handle_ingest(args: argparse.Namespace) -> int:
-    td = _topic_dir(args.topic)
+    td = topic_dir(args.topic)
     try:
         from academia.read.workflow_ingest import run_ingest as do_ingest
 
@@ -448,33 +367,13 @@ def _handle_ingest(args: argparse.Namespace) -> int:
 
 
 def _handle_import_screening(args: argparse.Namespace) -> int:
-    td = _topic_dir(args.topic)
+    td = topic_dir(args.topic)
     candidates_path = td / "search" / "candidates_ranked.jsonl"
     out_dir = td / "screening"
     if not candidates_path.exists():
         print(f"error: {candidates_path} not found. Run search first.", file=sys.stderr)
         return 2
-    # Migrate away a stale directory left by the pre-fix code, which passed the
-    # full file path as `out_dir` and thereby created a DIRECTORY at
-    # screening/screening_stage1.jsonl/ with the real file nested inside.
-    # Downstream readers open that same path as a file, so leaving it behind
-    # turns the next acquire/repair run into an IsADirectoryError.
-    import shutil
-
-    stale = out_dir / "screening_stage1.jsonl"
-    if stale.is_dir():
-        nested = stale / "screening_stage1.jsonl"
-        if not nested.is_file():
-            raise SystemExit(
-                f"error: {stale} is a directory from the old import-screening bug "
-                "with no nested screening_stage1.jsonl to migrate — remove it manually."
-            )
-        # os.replace cannot move a file onto an existing directory on Windows.
-        # Stage the file in a sibling path, drop the directory, then hoist.
-        staged = out_dir / "screening_stage1.jsonl.migrating"
-        nested.replace(staged)
-        shutil.rmtree(stale)
-        staged.replace(out_dir / "screening_stage1.jsonl")
+    if migrate_stale_stage1(out_dir):
         print("migrated stale screening_stage1.jsonl directory from pre-fix state")
     try:
         n = import_agent_screening(candidates_path, [Path(p) for p in args.batch], out_dir)
@@ -486,7 +385,7 @@ def _handle_import_screening(args: argparse.Namespace) -> int:
 
 
 def _handle_read(args: argparse.Namespace) -> int:
-    td = _topic_dir(args.topic)
+    td = topic_dir(args.topic)
     try:
         from academia.read.workflow_read import run_read as do_read
 
@@ -501,7 +400,7 @@ def _handle_read(args: argparse.Namespace) -> int:
 
 
 def _handle_synthesize(args: argparse.Namespace) -> int:
-    td = _topic_dir(args.topic)
+    td = topic_dir(args.topic)
     try:
         from academia.read.workflow_read import run_synthesize as do_synth
 
@@ -514,7 +413,7 @@ def _handle_synthesize(args: argparse.Namespace) -> int:
 
 
 def _handle_export(args: argparse.Namespace) -> int:
-    td = _topic_dir(args.topic)
+    td = topic_dir(args.topic)
     try:
         from academia.read.workflow_export import run_export as do_export
 
@@ -527,7 +426,7 @@ def _handle_export(args: argparse.Namespace) -> int:
 
 
 def _handle_stats(args: argparse.Namespace) -> int:
-    td = _topic_dir(args.topic)
+    td = topic_dir(args.topic)
     try:
         from academia.read.workflow_export import run_stats as do_stats
 
@@ -542,31 +441,15 @@ def _handle_stats(args: argparse.Namespace) -> int:
 
 
 def _handle_zotero_sync(args: argparse.Namespace) -> int:
-    td = _topic_dir(args.topic)
+    td = topic_dir(args.topic)
     try:
-        from academia.read.zotero.zotero import sync_papers
+        from academia.read.zotero.zotero import screening_to_sync, sync_papers
 
-        # Build paper list from screening decisions
-        screening_path = td / "screening" / "screening_stage1.jsonl"
-        if not screening_path.exists():
-            # Try screening_stage2
-            screening_path = td / "screening" / "screening_stage2.jsonl"
-        if not screening_path.exists():
+        try:
+            to_sync = screening_to_sync(td)
+        except FileNotFoundError:
             print("error: no screening file found. Run search + screen first.", file=sys.stderr)
             return 2
-
-        import json
-
-        screening = []
-        for line in screening_path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            with contextlib.suppress(json.JSONDecodeError):
-                screening.append(json.loads(line))
-
-        # Only sync included/maybe papers
-        to_sync = [s for s in screening if s.get("decision") in ("include", "maybe")]
         if not to_sync:
             print("No papers with decision 'include' or 'maybe' to sync.")
             return 0
@@ -590,7 +473,7 @@ def _handle_zotero_sync(args: argparse.Namespace) -> int:
 
 
 def _handle_zotero_status(args: argparse.Namespace) -> int:
-    td = _topic_dir(args.topic)
+    td = topic_dir(args.topic)
     try:
         from academia.read.zotero.zotero import registry_summary
 
@@ -616,9 +499,6 @@ def _handle_zotero_status(args: argparse.Namespace) -> int:
 
 
 def _handle_zotero_import(args: argparse.Namespace) -> int:
-
-    import rtoml
-
     from academia.read.zotero import zotero_maintenance as zm
     from academia.read.zotero.zotero_import import import_workspace_pdfs
 
@@ -630,9 +510,8 @@ def _handle_zotero_import(args: argparse.Namespace) -> int:
         print("error: ZOTERO_API_KEY / ZOTERO_LIBRARY_ID not set (check .env)", file=sys.stderr)
         return 2
 
-    td = _topic_dir(args.topic)
-    ws = rtoml.load(td / "workspace.toml") if (td / "workspace.toml").exists() else {}
-    zconf = ws.get("zotero", {})
+    td = topic_dir(args.topic)
+    zconf = zm.workspace_zotero(td)
     tags = zconf.get("tags") or [args.topic]
     collection_key = None
     if not args.dry_run:
@@ -680,9 +559,6 @@ def _handle_zotero_import(args: argparse.Namespace) -> int:
 
 
 def _handle_zotero_maintain(args: argparse.Namespace) -> int:
-
-    import rtoml
-
     from academia.read.zotero import zotero_maintenance as zm
 
     zm.load_dotenv()
@@ -695,9 +571,8 @@ def _handle_zotero_maintain(args: argparse.Namespace) -> int:
 
     collection_key = None
     collection_name = None
-    td = _topic_dir(args.topic)
-    ws = rtoml.load(td / "workspace.toml") if (td / "workspace.toml").exists() else {}
-    zconf = ws.get("zotero", {})
+    td = topic_dir(args.topic)
+    zconf = zm.workspace_zotero(td)
     collection_name = args.collection or zconf.get("collection_name") or args.topic
     # Prefer an explicit key: collection names are not unique in Zotero.
     collection_key = zconf.get("collection_key") or None
@@ -769,7 +644,7 @@ def _handle_login(args: argparse.Namespace) -> int:
 
 
 def _handle_repair(args: argparse.Namespace) -> int:
-    td = _topic_dir(args.topic)
+    td = topic_dir(args.topic)
     try:
         from academia.read.repair import repair_workspace
 

@@ -558,3 +558,11 @@ def mirror_attachments(
         dest.write_bytes(raw)
         results.append(MirrorResult(key, filename, "downloaded"))
     return results
+
+
+def workspace_zotero(workspace_dir: Path) -> dict[str, Any]:
+    """The ``[zotero]`` table of a workspace's workspace.toml ({} when absent)."""
+    import rtoml
+
+    toml = workspace_dir / "workspace.toml"
+    return (rtoml.load(toml) if toml.exists() else {}).get("zotero", {})

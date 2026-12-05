@@ -969,3 +969,28 @@ def sync_papers(
         "  2. Close Zotero for SQLite sync\n"
         "  3. Install Better BibTeX for CAYW import"
     )
+
+
+def screening_to_sync(workspace_dir: Path) -> list[dict[str, Any]]:
+    """Screening decisions to sync (include or maybe), from stage 1, else stage 2; FileNotFoundError when
+    the workspace has neither. Unparseable lines are skipped."""
+    screening_dir = workspace_dir / "screening"
+    path = next(
+        (
+            p
+            for p in (
+                screening_dir / "screening_stage1.jsonl",
+                screening_dir / "screening_stage2.jsonl",
+            )
+            if p.exists()
+        ),
+        None,
+    )
+    if path is None:
+        raise FileNotFoundError(f"no screening file under {screening_dir}")
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line := line.strip():
+            with contextlib.suppress(json.JSONDecodeError):
+                rows.append(json.loads(line))
+    return [r for r in rows if r.get("decision") in ("include", "maybe")]
