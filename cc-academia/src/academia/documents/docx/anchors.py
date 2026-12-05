@@ -84,11 +84,23 @@ def _block_anchors(root, found):
                 found[name] = (nxt.tag.rsplit("}", 1)[-1], nxt)
 
 
+def headers_footers(doc):
+    """[(label, header or footer)] for each default header/footer a section's sectPr references.
+
+    A section without a reference inherits (or has none); python-docx would create a part on first
+    access to its content, so it is skipped -- reading never adds a part to the package."""
+    return [
+        (label, container)
+        for section in doc.sections
+        for label, container in (("HEADER", section.header), ("FOOTER", section.footer))
+        if not container.is_linked_to_previous
+    ]
+
+
 def anchor_map(doc):
     """{anchor id: ("p" | "tbl", element)} over the body, headers and footers."""
     found = {}
     _block_anchors(doc.element.body, found)
-    for section in doc.sections:
-        for container in (section.header, section.footer):
-            _block_anchors(container._element, found)
+    for _, container in headers_footers(doc):
+        _block_anchors(container._element, found)
     return found

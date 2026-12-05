@@ -152,11 +152,10 @@ def table_rows(table):
 def _header_footer_blocks(doc):
     """Section header/footer paragraphs with text: [(label, paragraph)]."""
     blocks = []
-    for section in doc.sections:
-        for label, container in (("HEADER", section.header), ("FOOTER", section.footer)):
-            for p in container.paragraphs:
-                if paragraph_markup(p).strip():
-                    blocks.append((label, p))
+    for label, container in anchors.headers_footers(doc):
+        for p in container.paragraphs:
+            if paragraph_markup(p).strip():
+                blocks.append((label, p))
     return blocks
 
 

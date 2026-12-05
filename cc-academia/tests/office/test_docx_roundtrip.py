@@ -162,3 +162,33 @@ class RoundTripSafetyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoPhantomHeaderFooterTests(unittest.TestCase):
+    """Reading headers/footers must never add a part: a section without a reference stays without one."""
+
+    def test_extract_and_render_add_no_header_or_footer_part(self):
+        def parts_and_refs(path):
+            with zipfile.ZipFile(path) as package:
+                names = sorted(n for n in package.namelist() if "header" in n or "footer" in n)
+                body = package.read("word/document.xml").decode("utf-8")
+            return names, body.count("headerReference"), body.count("footerReference")
+
+        with tempfile.TemporaryDirectory() as directory:
+            template = Path(directory) / "template.docx"
+            transcript = Path(directory) / "template.md"
+            output = Path(directory) / "output.docx"
+            doc = Document()
+            doc.add_paragraph("Original")
+            doc.save(template)
+            before = parts_and_refs(template)
+            self.assertEqual(before, ([], 0, 0))
+
+            transcript.write_text(extract.anchor_and_transcribe(str(template)), encoding="utf-8")
+            self.assertEqual(parts_and_refs(template), before)
+            transcript.write_text(
+                transcript.read_text(encoding="utf-8").replace("Original", "Changed"),
+                encoding="utf-8",
+            )
+            render.render(str(transcript), str(template), str(output), REV)
+            self.assertEqual(parts_and_refs(output), before)

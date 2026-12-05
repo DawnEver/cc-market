@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from docx.oxml import OxmlElement
 from lxml import etree
 
+from academia.documents.docx.anchors import headers_footers
 from academia.documents.docx.runs import (
     MATH,
     equation,
@@ -126,7 +127,7 @@ class Revision:
 
 def highest_id(doc):
     """The highest numeric w:id in the body, headers and footers."""
-    roots = [doc.element.body] + [c._element for s in doc.sections for c in (s.header, s.footer)]
+    roots = [doc.element.body] + [c._element for _, c in headers_footers(doc)]
     ids = [
         int(v)
         for root in roots
