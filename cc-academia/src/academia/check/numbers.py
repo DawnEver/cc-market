@@ -17,7 +17,7 @@ from pathlib import Path
 from academia.core.errors import UsageError
 from academia.documents.source import manuscript, parse
 from academia.documents.tex import strip_code
-from academia.knowledge.resolve import PROJECT_DIR, read_tsv
+from academia.knowledge.load import PROJECT_DIR, read_tsv
 
 CHECKS = ["number-registry"]
 

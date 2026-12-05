@@ -1,16 +1,19 @@
-"""Knowledge resolution: jurisdiction, dimensions, rule <-> check cross-reference, MAPPING completeness."""
+"""Knowledge resolution: dimensions, rule <-> check cross-reference, MAPPING completeness."""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
-import pytest
-
 from academia import figure
 from academia.check import numbers, pages, prose, schedule, table
-from academia.knowledge import resolve as resolve_mod
-from academia.knowledge.resolve import compile_term, knowledge_root, read_tsv, resolve
+from academia.knowledge.load import (
+    HEADERS,
+    KINDS,
+    knowledge_root,
+    read_tsv,
+)
+from academia.knowledge.resolve import dim, resolve
 from knowledge_tree import (
     DIM_HEAD,
     PRESET_ID,
@@ -18,6 +21,7 @@ from knowledge_tree import (
     VAL_HEAD,
     VOC_HEAD,
     cleanup,
+    errors_for,
     knowledge_tree,
     profile,
     rule,
@@ -36,20 +40,6 @@ ALL_SOURCES = [
     ["field", "power-electronics-drives"],
     ["preset", PRESET_ID],
 ]
-
-
-@pytest.fixture()
-def project_dir():
-    made: list[Path] = []
-
-    def make(rows, files=None):
-        d = tmp_tree({".academia/profile.tsv": profile(rows), **(files or {})})
-        made.append(d)
-        return d
-
-    yield make
-    for d in made:
-        cleanup(d)
 
 
 def test_shipped_knowledge_resolves_without_jurisdiction_errors():
@@ -105,120 +95,6 @@ def test_dimension_values_come_from_the_owner_and_defaults_are_reported():
         cleanup(p)
 
 
-def errors_for(extra, prof=None, project_files=None) -> str:
-    prof = (
-        prof
-        if prof is not None
-        else [["preset", "me"], ["venue", "v1"], ["field", "f1"], ["field", "f2"]]
-    )
-    k = knowledge_tree(extra)
-    p = tmp_tree({".academia/profile.tsv": profile(prof), **(project_files or {})})
-    try:
-        return "\n".join(resolve(p, knowledge=k).errors)
-    finally:
-        cleanup(k)
-        cleanup(p)
-
-
-def test_jurisdiction_value_in_a_source_that_does_not_own_it_names_its_owner():
-    e = errors_for({"fields/f1/prose/values.tsv": tsv([VAL_HEAD, ["tone", "plain", "x"]])})
-    assert re.search(r"tone is owned by preset, not field; set it in the preset source", e)
-
-
-def test_jurisdiction_correctness_rule_outside_common_is_rejected():
-    e = errors_for(
-        {"fields/f1/prose/rules.tsv": tsv([RULE_HEAD, rule("grammar.z", "prose", "field")])}
-    )
-    assert (
-        "grammar.z is a correctness rule; it belongs in knowledge/common/prose/rules.tsv and no source can relax it"
-        in e
-    )
-
-
-def test_jurisdiction_no_source_redefines_a_common_rule():
-    e = errors_for(
-        {"fields/f1/prose/rules.tsv": tsv([RULE_HEAD, rule("style.y", "prose", "field")])}
-    )
-    assert (
-        "rule style.y is already defined at common/prose/rules.tsv:3 (common); sources never override or relax"
-        in e
-    )
-
-
-def test_jurisdiction_venue_holds_must_rules_only():
-    e = errors_for(
-        {
-            "venues/v1/prose/rules.tsv": tsv(
-                [RULE_HEAD, rule("v1.style", "prose", "venue", "principle")]
-            )
-        }
-    )
-    assert 'venue rule v1.style is "principle"; a venue holds format requirements (must) only' in e
-
-
-def test_jurisdiction_source_column_content_folder_unknown_dimension_bad_option_no_evidence():
-    e = errors_for(
-        {
-            "fields/f1/figure/rules.tsv": tsv([RULE_HEAD, rule("me.a", "prose", "common")]),
-            "presets/me/table/values.tsv": tsv([VAL_HEAD, ["nosuch", "x", "y"]]),
-            "venues/v1/reference/values.tsv": tsv([VAL_HEAD]),
-        },
-        [["preset", "me"], ["venue", "v1"], ["field", "f1"]],
-    )
-    assert 'rule me.a says source "common" but sits in a field source' in e
-    assert 'rule me.a has content "prose"; it belongs in knowledge/fields/f1/prose/rules.tsv' in e
-    assert 'no dimension "nosuch" is defined' in e
-    assert 'tone="loud" is not one of the options "plain,ornate"' in errors_for(
-        {"presets/me/prose/values.tsv": tsv([VAL_HEAD, ["tone", "loud", "r"]])}
-    )
-    assert "tone has no evidence" in errors_for(
-        {"presets/me/prose/values.tsv": tsv([VAL_HEAD, ["tone", "plain", ""]])}
-    )
-
-
-def test_jurisdiction_two_sources_of_one_kind_disagreeing_is_an_error():
-    e = errors_for(
-        {"venues/v2/prose/values.tsv": tsv([VAL_HEAD, ["limit", "6", "other venue"]])},
-        [["venue", "v1"], ["venue", "v2"]],
-    )
-    assert 'limit="6" conflicts with "5" from venue v1' in e
-
-
-def test_jurisdiction_spelling_outside_common_definitions_outside_common_unknown_source():
-    e = errors_for(
-        {
-            "fields/f1/prose/vocabulary/x.tsv": tsv(
-                [VOC_HEAD, ["color", "spelling", "colour", "pair", "mech", "field", "all"]]
-            ),
-            "fields/f1/prose/dimensions.tsv": tsv(
-                [DIM_HEAD, ["z", "prose", "a,b", "a", "preset", "w"]]
-            ),
-        },
-        [["preset", "me"], ["field", "f1"], ["field", "nope"]],
-    )
-    assert (
-        "spelling pairs are language correctness; they belong in knowledge/common/prose/vocabulary/spelling.tsv"
-        in e
-    )
-    assert "dimension definitions live in knowledge/common/prose/dimensions.tsv" in e
-    assert (
-        'no field source "nope" in knowledge/fields/ (have: f1, f2); create it with the field-reading workflow'
-        in e
-    )
-
-
-def test_jurisdiction_project_dimension_needs_project_ownership_and_project_rules_cannot_override():
-    e = errors_for(
-        {},
-        [["preset", "me"], ["dimension", "tone", "plain", "x"]],
-        {".academia/rules.tsv": tsv([RULE_HEAD, rule("style.y", "prose", "project")])},
-    )
-    assert "tone is owned by preset, not project" in e
-    assert re.search(
-        r"rule style\.y is already defined .*a project never overrides another source", e
-    )
-
-
 def test_spelling_variant_is_owned_by_the_project():
     """User ruling: the English variant is a project choice (profile.tsv), not a preset choice."""
     assert resolve(None).dimensions["spelling.variant"]["owner"] == "project"
@@ -226,13 +102,6 @@ def test_spelling_variant_is_owned_by_the_project():
     assert not any(
         "spelling.variant" in f.read_text(encoding="utf-8") for f in presets.rglob("values.tsv")
     )
-
-
-def test_compile_term_literal_phrases_word_bounded_and_regex_keeps_flags():
-    assert compile_term("heavy duty").search("Heavy duty use")
-    assert not compile_term("duty").search("heavy-duty")
-    assert compile_term("/^How\\b/").search("How it works")
-    assert not compile_term("/^How\\b/").search("how it works")
 
 
 def test_cli_md_lists_rules_with_provenance_and_missing_profile_exits_2(
@@ -394,24 +263,6 @@ def test_field_weak_patterns_are_criteria_and_habits_replace_watch_lists():
     assert "[[red_flags]]" not in lens and "[[technical_checklist]]" not in lens
 
 
-def test_scope_tokens_are_validated_and_policy_is_an_area_not_an_object():
-    bad = dict(zip(RULE_HEAD, rule("me.s", "prose", "field"), strict=True))
-    bad["scope"] = "results"
-    e = errors_for({"fields/f1/prose/rules.tsv": tsv([RULE_HEAD, [bad[h] for h in RULE_HEAD]])})
-    assert 'rule me.s scope "results" is not a scope' in e
-    assert "editorial" not in resolve_mod.OBJECTS and "policy" in resolve_mod.AREAS
-    assert '"editorial" is not an object type or area' in errors_for(
-        {"common/editorial/rules.tsv": tsv([RULE_HEAD])}
-    )
-
-
-def test_scope_filter_keeps_all_and_named_parts_and_honours_exclusion():
-    s = resolve_mod._scoped
-    assert s({"scope": "all"}, "abstract") and s({"scope": "abstract,conclusion"}, "abstract")
-    assert not s({"scope": "introduction"}, "abstract")
-    assert not s({"scope": "!abstract"}, "abstract") and s({"scope": "!abstract"}, "body")
-
-
 def test_lint_scope_maps_section_titles_to_parts():
     assert prose.part_of("Abstract") == "abstract" and prose.part_of("Conclusion") == "conclusion"
     assert prose.part_of("Loss Allocation Between Subspaces") == "body"
@@ -463,8 +314,8 @@ def test_group3_merges_and_roadmap_dimension(project_dir):
         assert rid in cfg.rules
     assert cfg.rules["terms.established-precise"]["kind"] == "must"
     assert cfg.rules["structure.no-structure-preview"]["scope"] == "body"
-    assert resolve_mod.dim(cfg, "introduction.roadmap") == "none"
-    assert resolve_mod.dim(resolve(None), "introduction.roadmap") == "per-section"
+    assert dim(cfg, "introduction.roadmap") == "none"
+    assert dim(resolve(None), "introduction.roadmap") == "per-section"
 
 
 def test_group_4_and_5_process_rules_live_in_skills_and_merges_are_complete(project_dir):
@@ -544,7 +395,7 @@ def test_group6_merges_leave_no_orphan_rules(project_dir):
 def test_group7_author_source_is_a_style_preset(project_dir):
     k = knowledge_root()
     assert not (k / "authors").exists() and (k / "presets" / PRESET_ID).is_dir()
-    assert "preset" in resolve_mod.KINDS and "author" not in resolve_mod.KINDS
+    assert "preset" in KINDS and "author" not in KINDS
     cfg = resolve(project_dir([["preset", PRESET_ID]]))
     assert not cfg.errors, cfg.errors
     assert not [r for r in cfg.rules.values() if r["origin"]["kind"] == "preset"]
@@ -624,27 +475,6 @@ def test_a_dimension_may_name_several_owner_kinds():
     )
 
 
-def test_scope_condition_gates_an_item_on_a_dimension_value(project_dir):
-    """emd.contributions-not-abstract-copy applies only when introduction.contribution-list is not none."""
-    crit = "emd.contributions-not-abstract-copy"
-    cfg = resolve(project_dir([["field", "electrical-machine-design"]]))
-    assert "introduction.contribution-list!=none" in cfg.criteria[crit]["scope"]
-    ids = [x.split(" ")[0] for x in resolve_mod.context_index(cfg, "review", "introduction")]
-    assert crit in ids
-    cfg.dimensions["introduction.contribution-list"]["value"] = "none"
-    ids = [x.split(" ")[0] for x in resolve_mod.context_index(cfg, "review", "introduction")]
-    assert crit not in ids
-    assert crit not in resolve_mod.criteria_markdown(cfg)
-    head = [*RULE_HEAD]
-    row = dict(zip(head, rule("f1.c", "prose", "field"), strict=True))
-    row["scope"] = "introduction,tone!=loud"
-    e = errors_for({"fields/f1/prose/rules.tsv": tsv([head, [row[h] for h in head]])})
-    assert 'rule f1.c condition "tone!=loud": loud is not an option of tone' in e
-    row["scope"] = "introduction,nodim=a"
-    e = errors_for({"fields/f1/prose/rules.tsv": tsv([head, [row[h] for h in head]])})
-    assert 'rule f1.c condition "nodim=a": no dimension nodim' in e
-
-
 def test_every_referenced_id_in_criteria_and_templates_exists(project_dir):
     """H11: a "related: <id>" or "rule <id>" reference names a live rule, criterion or dimension."""
     cfg = resolve(
@@ -661,7 +491,7 @@ def test_every_referenced_id_in_criteria_and_templates_exists(project_dir):
         {
             "fields/f1/prose/criteria.tsv": tsv(
                 [
-                    resolve_mod.HEADERS["criteria"].split(" "),
+                    HEADERS["criteria"].split(" "),
                     [
                         "f1.q",
                         "prose",
@@ -693,10 +523,3 @@ def test_provenance_writes_retired_ids_as_merged():
         bare = re.sub(r"merged:[\w.-]+", "", prov)
         for tok in re.findall(r"(?<![\w/.:-])([a-z][a-z-]*\.[a-z][\w-]*)(?![\w/])", bare):
             assert tok in live or tok.endswith((".md", ".toml")), (item["id"], tok)
-
-
-def test_sub_term_expands_group_references_and_keeps_other_backslashes():
-    from academia.knowledge.resolve import sub_term
-
-    assert sub_term(r"(\d+)\s*rpm", r"\g<1>\,r/min", "at 3000 rpm") == r"at 3000\,r/min"
-    assert sub_term(r"^(\w+)iz(e)$", r"\g<1>is\g<2>", "organize") == "organise"

@@ -94,8 +94,9 @@ def test_referee_holds_no_sql():
 
 def test_knowledge_resolve_is_a_library():
     """Argument parsing and printing live in cli/write.py, not in the knowledge layer."""
-    text = (SRC / "knowledge" / "resolve.py").read_text(encoding="utf-8")
-    assert "print(" not in text and "argparse" not in text and "def run" not in text
+    for f in (SRC / "knowledge").glob("*.py"):
+        text = f.read_text(encoding="utf-8")
+        assert "print(" not in text and "argparse" not in text and "def run" not in text, f.name
 
 
 def _module_imports(path: Path) -> list[tuple[int, str]]:

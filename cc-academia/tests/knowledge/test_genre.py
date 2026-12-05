@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from academia.knowledge.resolve import SCOPES, context_index, resolve
+from academia.knowledge.explain import context_index
+from academia.knowledge.load import SCOPES
+from academia.knowledge.resolve import resolve
 from knowledge_tree import RULE_HEAD, cleanup, knowledge_tree, profile, rule, run_cli, tmp_tree, tsv
 
 PROPOSAL = {

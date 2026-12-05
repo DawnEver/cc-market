@@ -7,7 +7,8 @@ this module only maps them onto matplotlib rcParams.
 import csv
 
 from academia.core.errors import UsageError
-from academia.knowledge.resolve import knowledge_root, resolve
+from academia.knowledge.load import knowledge_root
+from academia.knowledge.resolve import resolve
 
 # font-family option -> matplotlib settings (mechanism, not style data)
 FONTS = {

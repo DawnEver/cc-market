@@ -13,11 +13,8 @@ from pathlib import Path
 
 from academia.documents.source import parse
 from academia.documents.tex import words
-from academia.knowledge.resolve import (
-    Config,
-    compile_term,
-    dim,
-)
+from academia.knowledge.load import compile_term
+from academia.knowledge.resolve import Config, dim
 
 CHECKS = ["table-abbreviation", "table-slash", "table-unit"]
 

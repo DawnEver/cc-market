@@ -9,7 +9,8 @@ import tempfile
 from pathlib import Path
 
 from academia.cli import main
-from academia.knowledge.resolve import knowledge_root
+from academia.knowledge.load import knowledge_root
+from academia.knowledge.resolve import resolve
 
 RULE_HEAD = [
     "id",
@@ -88,6 +89,22 @@ def knowledge_tree(extra: dict[str, str] | None = None) -> Path:
             **(extra or {}),
         }
     )
+
+
+def errors_for(extra, prof=None, project_files=None) -> str:
+    """Resolve errors of a project over a knowledge tree with ``extra`` files added."""
+    prof = (
+        prof
+        if prof is not None
+        else [["preset", "me"], ["venue", "v1"], ["field", "f1"], ["field", "f2"]]
+    )
+    k = knowledge_tree(extra)
+    p = tmp_tree({".academia/profile.tsv": profile(prof), **(project_files or {})})
+    try:
+        return "\n".join(resolve(p, knowledge=k).errors)
+    finally:
+        cleanup(k)
+        cleanup(p)
 
 
 def run_cli(args: list[str], cwd: Path, capsys, monkeypatch) -> tuple[int, str, str]:

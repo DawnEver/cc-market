@@ -166,7 +166,7 @@ def register(sub) -> None:
 def _files_and_root(args: argparse.Namespace) -> tuple[list[Path], Path | None]:
     """Named files and the project root: --project, else the nearest profile above the first file."""
     from academia.documents.source import project_start
-    from academia.knowledge.resolve import find_project
+    from academia.knowledge.load import find_project
 
     files = [Path(f) for f in getattr(args, "files", [])]
     root = Path(args.project).resolve() if args.project else find_project(project_start(files))
@@ -188,16 +188,14 @@ def _config(root: Path | None) -> Config:
 
 def run_resolve(args: argparse.Namespace) -> int:
     """``academia write resolve``."""
-    from academia.knowledge.resolve import (
+    from academia.knowledge.explain import (
         INDEX_SCOPES,
-        PROJECT_DIR,
         context_index,
         criteria_markdown,
-        find_project,
-        resolve,
-        source_list,
         to_markdown,
     )
+    from academia.knowledge.load import PROJECT_DIR, find_project
+    from academia.knowledge.resolve import resolve, source_list
 
     extra = {k: getattr(args, k) or [] for k in ("genre", "venue", "field", "preset")}
     if args.project:
@@ -242,7 +240,9 @@ def run_resolve(args: argparse.Namespace) -> int:
 
 def run_explain(args: argparse.Namespace) -> int:
     """``academia write explain <id>``."""
-    from academia.knowledge.resolve import explain, find_project, resolve
+    from academia.knowledge.explain import explain
+    from academia.knowledge.load import find_project
+    from academia.knowledge.resolve import resolve
 
     root = Path(args.project).resolve() if args.project else find_project()
     cfg = resolve(root)
@@ -381,7 +381,8 @@ def run_page_budget(args: argparse.Namespace) -> int:
     """``academia write page-budget``. Exit codes: 0 within the limit (or no limit set) and fresh, 1 over the
     limit or stale, 2 usage error."""
     from academia.check import pages
-    from academia.knowledge.resolve import defaults_note, find_project
+    from academia.knowledge.load import find_project
+    from academia.knowledge.resolve import defaults_note
 
     root = Path(args.project).resolve() if args.project else find_project()
     pdf = Path(args.pdf).resolve() if args.pdf else (root or Path(".")).resolve() / "main.pdf"
@@ -451,7 +452,7 @@ def run_check_figure(args: argparse.Namespace) -> int:
     import matplotlib.pyplot as plt
 
     from academia import figure
-    from academia.knowledge.resolve import find_project
+    from academia.knowledge.load import find_project
 
     script = Path(args.script).resolve()
     if not script.exists():

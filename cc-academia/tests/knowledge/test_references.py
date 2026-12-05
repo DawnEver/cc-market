@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from academia.knowledge.resolve import REFERENCE, knowledge_root
+from academia.knowledge.load import REFERENCE, knowledge_root
 
 PLUGIN = knowledge_root().parent
 DEFINING = ("rules.tsv", "criteria.tsv", "dimensions.tsv")

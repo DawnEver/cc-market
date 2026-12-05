@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from academia.core.errors import UsageError
+from academia.knowledge import explain as E
 from academia.knowledge import resolve as R
 from knowledge_tree import PRESET_ID, cleanup, profile, tmp_tree
 
@@ -33,7 +34,7 @@ def _cleanup():
 
 
 def _items(task, scope, applies=None, angles=None):
-    lines = R.context_index(FULL, task, scope, applies, angles)
+    lines = E.context_index(FULL, task, scope, applies, angles)
     return [line for line in lines if not line.startswith("= ")]
 
 
@@ -48,7 +49,7 @@ def test_index_excludes_lint_rules_and_keeps_all_and_named_part():
 
 
 def test_index_lists_dimension_values_for_the_scope():
-    dims = [line for line in R.context_index(FULL, "write", "conclusion") if line.startswith("= ")]
+    dims = [line for line in E.context_index(FULL, "write", "conclusion") if line.startswith("= ")]
     assert any(line.startswith("= conclusion.tense = present-perfect") for line in dims)
 
 
@@ -57,11 +58,11 @@ def test_review_task_lists_criteria_of_one_angle_only():
     assert own == ["review.links"]
     assert "cohesion.hook-previous" not in own  # rules belong to the write index
     with pytest.raises(UsageError):
-        R.context_index(FULL, "draft", "body")
+        E.context_index(FULL, "draft", "body")
     with pytest.raises(UsageError):
-        R.context_index(FULL, "write", "results")
+        E.context_index(FULL, "write", "results")
     with pytest.raises(UsageError, match="one part at a time"):
-        R.context_index(FULL, "write", "manuscript")
+        E.context_index(FULL, "write", "manuscript")
 
 
 def test_title_and_keywords_take_only_items_naming_them():
@@ -72,13 +73,13 @@ def test_title_and_keywords_take_only_items_naming_them():
 ANGLES = sorted({c["angle"] for c in FULL.criteria.values()})
 
 
-@pytest.mark.parametrize("scope", [s for s in R.INDEX_SCOPES if s != "manuscript"])
+@pytest.mark.parametrize("scope", [s for s in E.INDEX_SCOPES if s != "manuscript"])
 def test_context_budget_write(scope):
     n = len(_items("write", scope))
     assert n <= BUDGET, f"write/{scope}: {n} items > {BUDGET}; merge items or move them to lint"
 
 
-@pytest.mark.parametrize("scope", R.INDEX_SCOPES)
+@pytest.mark.parametrize("scope", E.INDEX_SCOPES)
 @pytest.mark.parametrize("applies", ["self", "peer"])
 def test_context_budget_review_per_angle(scope, applies):
     for angle in ANGLES:
@@ -87,12 +88,12 @@ def test_context_budget_review_per_angle(scope, applies):
 
 
 def test_explain_rule_criterion_and_dimension():
-    r = R.explain(FULL, "sentence.relative-clause")
+    r = E.explain(FULL, "sentence.relative-clause")
     assert "statement:" in r and "dimension sentence.relative-clause = nonrestrictive-only" in r
-    assert "question:" in R.explain(FULL, "review.links")
-    assert "options:" in R.explain(FULL, "conclusion.future-work")
+    assert "question:" in E.explain(FULL, "review.links")
+    assert "options:" in E.explain(FULL, "conclusion.future-work")
     with pytest.raises(KeyError):
-        R.explain(FULL, "no.such")
+        E.explain(FULL, "no.such")
 
 
 def test_every_lint_hit_names_a_rule_of_the_resolved_config():

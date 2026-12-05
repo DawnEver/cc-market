@@ -22,15 +22,8 @@ from academia.core.errors import UsageError
 from academia.documents.markdown import RoleMap
 from academia.documents.source import Source, citation_groups, parse
 from academia.documents.tex import prose_only, strip_code, text_lines
-from academia.knowledge.resolve import (
-    Config,
-    compile_term,
-    conditions_hold,
-    dim,
-    expand_term,
-    resolve,
-    sub_term,
-)
+from academia.knowledge.load import compile_term, expand_term, sub_term
+from academia.knowledge.resolve import Config, conditions_hold, dim, resolve
 
 CHECKS = [
     "vocabulary",

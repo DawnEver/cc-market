@@ -76,7 +76,7 @@ Machine-read `when` tokens: `sentence-start`, `before-noun`, `opener`, `opener-r
 `to-british`, `to-american`, `keep`, `keep-ending`; other text is a condition shown to the writer. Data tables a
 check needs sit beside their rules: `common/data/units.tsv`, `common/figure/palettes.tsv`.
 
-## Jurisdiction (enforced by `../src/academia/knowledge/resolve.py`; every error names where the item belongs)
+## Jurisdiction (enforced by `../src/academia/knowledge/jurisdiction.py`; every error names where the item belongs)
 
 1. A row's `source` equals the kind of folder it sits in; its `content` equals the object folder.
 2. A rule id is defined once; no source redefines or relaxes a common rule, nor a child genre its parent's; correctness rules (`grammar.*`,
