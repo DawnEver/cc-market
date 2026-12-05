@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from academia.core.errors import UsageError
+from academia.read.dedupe import normalize_doi, normalize_title
 from academia.read.models import ExistingReferences
-from academia.read.search import normalize_doi, normalize_title
 
 
 def known_keys(topic_dir: Path, refs: ExistingReferences) -> dict[str, str]:

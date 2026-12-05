@@ -62,10 +62,11 @@ def run_search_phase(
     ``failure`` (with its ``remedy`` when the provider refused the account).
     """
     from academia.read.brief import load_brief
+    from academia.read.dedupe import run_dedupe_rank
     from academia.read.existing_refs import known_keys, known_reference
     from academia.read.query import QUERIES_FILE, evaluate_queries, load_queries
     from academia.read.screen import write_screening_packets
-    from academia.read.search import failure_reasons, run_dedupe_rank, run_probe, search_provider
+    from academia.read.search import failure_reasons, run_probe, search_provider
 
     brief = load_brief(topic_dir)
     queries_path = topic_dir / QUERIES_FILE

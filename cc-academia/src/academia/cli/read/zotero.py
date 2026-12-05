@@ -61,7 +61,7 @@ def handle_zotero_sync(args: argparse.Namespace) -> int:
 
 
 def handle_zotero_status(args: argparse.Namespace) -> int:
-    from academia.read.zotero.zotero import registry_summary
+    from academia.read.zotero.zotero_registry import registry_summary
 
     td = topic_dir(args.topic)
     summary = registry_summary(td)
@@ -158,7 +158,7 @@ def handle_zotero_maintain(args: argparse.Namespace) -> int:
     # an unscoped run against the shared collection.
     only_keys: set[str] | None = None
     if not args.whole_library:
-        from academia.read.zotero.zotero import load_registry
+        from academia.read.zotero.zotero_registry import load_registry
 
         only_keys = {e["zotero_key"] for e in load_registry(td) if e.get("zotero_key")}
         log.info(f"Scope: {len(only_keys)} registry items (use --all for the whole collection)")

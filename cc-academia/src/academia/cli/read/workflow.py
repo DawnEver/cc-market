@@ -8,8 +8,9 @@ from pathlib import Path
 from academia.cli.common import report
 from academia.core import environment, log
 from academia.core.errors import EXIT_SOURCE, UsageError
+from academia.read.dedupe import run_dedupe_rank
 from academia.read.screen import import_agent_screening
-from academia.read.search import run_dedupe_rank, run_probe
+from academia.read.search import run_probe
 from academia.read.workspace import create_workspace, topic_dir
 from academia.sources import get_source
 
