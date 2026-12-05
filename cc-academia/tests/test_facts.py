@@ -412,3 +412,30 @@ def test_a_profile_fact_about_an_unidentifiable_person_is_skipped(other, tmp_pat
     counts, skipped = facts.import_(other, tmp_path / "shared")
     assert counts["profiles"] == 0
     assert skipped == 1
+
+
+def test_synced_session_merges_in_and_publishes_out(tmp_path, monkeypatch):
+    """The facts sync session lives in the store: every referee command opens it."""
+    shared = tmp_path / "shared"
+    monkeypatch.setattr(paths, "export_facts_dir", lambda: shared)
+    monkeypatch.setattr(paths, "device_id", lambda: "here")
+    with facts.synced_session(path=tmp_path / "s.db") as connection:
+        with_facts(connection, a_person(connection))
+    assert (shared / "here").is_dir() and any((shared / "here").iterdir())
+
+    with facts.synced_session(sync=False, path=tmp_path / "t.db") as connection:
+        assert connection.execute("SELECT COUNT(*) FROM review_history").fetchone()[0] == 0
+    with facts.synced_session(path=tmp_path / "t.db") as connection:
+        assert connection.execute("SELECT COUNT(*) FROM review_history").fetchone()[0] == 1
+
+
+def test_exchange_publishes_merges_or_both(conn, other, tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "device_id", lambda: "a")
+    with_facts(conn, a_person(conn))
+    published = facts.exchange(conn, tmp_path, merge=False)
+    assert sum(published.exported.values()) and not published.imported
+    monkeypatch.setattr(paths, "device_id", lambda: "b")
+    merged = facts.exchange(other, tmp_path, publish=False)
+    assert sum(merged.imported.values()) and not merged.exported
+    both = facts.exchange(other, tmp_path)
+    assert both.exported and both.directory == str(tmp_path)

@@ -26,6 +26,7 @@ from typing import Any
 from academia.core.models import Person
 from academia.core.text import normalize_name, normalize_title
 from academia.referee.policy import Policy, excluded_names
+from academia.referee.profile import Profile
 from academia.store import repository as repo
 
 BLOCK = "BLOCK"
@@ -439,3 +440,42 @@ def persist(conn: sqlite3.Connection, run_id: str, verdict: Verdict) -> None:
             status=finding.status,
             evidence=finding.evidence,
         )
+
+
+def manuscript_context(conn: sqlite3.Connection, profile: Profile, year: int) -> ManuscriptContext:
+    """Assemble what the rules need, including who the authors actually are.
+
+    ``year`` stands in when the profile states none. Resolution has to happen at
+    ``coi`` time rather than at ``profile`` time: the corpus
+    that contains the authors has not been fetched yet when the profile is
+    built. Identified authors are written back so a re-run and the dossiers
+    agree on them.
+    """
+    author_rows = repo.manuscript_authors(conn, profile.manuscript_id)
+    names = [r["name"] for r in author_rows] or profile.author_names
+    orcids = dict(zip(profile.author_names, profile.author_orcids, strict=False))
+    recorded = [r["person_id"] for r in author_rows if r["person_id"]]
+
+    identities = identify_authors(conn, [(name, orcids.get(name, "")) for name in names])
+    certain = [i.person_id for i in identities if i.certain]
+    possible = [i.person_id for i in identities if not i.certain]
+    for identity in identities:
+        if identity.certain:
+            repo.add_manuscript_author(
+                conn,
+                profile.manuscript_id,
+                name=identity.name,
+                person_id=identity.person_id,
+            )
+
+    return ManuscriptContext(
+        ms_id=profile.manuscript_id,
+        author_names=names,
+        author_person_ids=list(dict.fromkeys(recorded + certain)),
+        possible_author_person_ids=possible,
+        author_institutions=[r["affiliation"] for r in author_rows if r["affiliation"]]
+        or profile.author_institutions,
+        author_countries=profile.origin_countries,
+        referenced_paper_ids=[],
+        year=profile.year or year,
+    )

@@ -401,7 +401,7 @@ def test_an_invitation_can_still_be_recorded_and_changes_no_verdict(conn, policy
     re-derive, and it travels between machines. It is reported beside a
     candidate rather than used to judge them.
     """
-    from academia.cli import dispatch
+    from academia.cli import referee as referee_cli
 
     person = author_with_papers(conn, 2005, 2025, name="Recorded")
     before = assess(conn, person, policy, now_year=NOW)
@@ -413,7 +413,7 @@ def test_an_invitation_can_still_be_recorded_and_changes_no_verdict(conn, policy
     after = assess(conn, person, policy, now_year=NOW)
 
     assert [o.detail for o in before.outcomes] == [o.detail for o in after.outcomes]
-    assert "invite" in dispatch.build_referee_parser().format_help()
+    assert "invite" in referee_cli.build_parser().format_help()
 
 
 def test_several_papers_in_one_year_count_separately(conn, policy):

@@ -17,11 +17,13 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
+from academia import __version__
+from academia.cli.dispatch import add_common
 from academia.core import environment, log, paths
 from academia.core.errors import EXIT_OK, UsageError
 from academia.core.models import stable_id
 from academia.core.text import title_hash
-from academia.documents.manuscript import Sanitized
+from academia.documents.manuscript import Sanitized, parse_author_spec
 from academia.referee import coi as coi_module
 from academia.referee import contact as contact_module
 from academia.referee import discover, geo, rank, report, reviewing, scholarone
@@ -35,53 +37,246 @@ from academia.referee.profile import (
     ingest_pdf,
     load_sanitized,
     queries_fingerprint,
+    require_approved_queries,
     write_sanitized,
 )
 from academia.referee.workspace import find_workspace_for, open_workspace, slugify
-from academia.store import db
+from academia.store import db, facts
 from academia.store import repository as repo
+
+
+def _add_facts_flag(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--no-facts-sync",
+        action="store_true",
+        help="Do not read or write the shared facts folder for this command.",
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="academia-referee",
+        description="Reviewer discovery: manuscript in, evidenced shortlist out.",
+        epilog=(
+            "Pipeline: init -> profile -> search -> candidates -> enrich -> coi -> report\n"
+            "Every stage is resumable; `academia-referee status --slug <s>` says what is next."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--version", action="version", version=f"cc-academia {__version__}")
+    sub = parser.add_subparsers(dest="command")
+
+    init = sub.add_parser("init", help="Create a workspace and write the sanitized record.")
+    init.add_argument("pdf", nargs="?", help="Manuscript PDF. Read only by this command.")
+    init.add_argument("--slug", help="Workspace name; derived from the file or title otherwise.")
+    init.add_argument("--title", help="Use instead of a PDF when metadata is supplied by hand.")
+    init.add_argument("--abstract", default="")
+    init.add_argument("--keywords", default="", help="Comma-separated author keywords.")
+    init.add_argument(
+        "--authors",
+        default="",
+        help="Submitting authors, used for conflict screening only: "
+        '"Name|Institution|CC; Other Name". Read from the PDF when it has them.',
+    )
+    init.add_argument("--journal", default="", help="Journal slug, e.g. tie, tii, tte.")
+    init.add_argument("--year", type=int)
+    add_common(init)
+
+    profile = sub.add_parser("profile", help="Derive topics, methods and search queries.")
+    profile.add_argument(
+        "--approve",
+        action="store_true",
+        help="Record that you have read the queries. Required before search; "
+        "editing them afterwards re-arms the gate.",
+    )
+    profile.add_argument("--slug", required=True)
+    add_common(profile)
+
+    search = sub.add_parser("search", help="Run the queries across sources and store the papers.")
+    search.add_argument("--slug", required=True)
+    search.add_argument(
+        "--source",
+        action="append",
+        help="Repeatable: openalex, ieee, semantic_scholar.",
+    )
+    search.add_argument("--pages", type=int, default=2)
+    search.add_argument("--per-page", type=int, default=25)
+    search.add_argument("--year-from", type=int)
+    add_common(search)
+
+    candidates = sub.add_parser("candidates", help="Score papers, then take their authors.")
+    candidates.add_argument("--slug", required=True)
+    candidates.add_argument(
+        "--pool", type=int, default=None, help="Papers to score; overrides journal config."
+    )
+    candidates.add_argument(
+        "--top-papers",
+        type=int,
+        default=None,
+        help="Papers to harvest authors from; overrides journal config.",
+    )
+    candidates.add_argument("--min-evidence", type=int, default=1)
+    _add_facts_flag(candidates)
+    add_common(candidates)
+
+    enrich = sub.add_parser("enrich", help="Affiliation, career history and public email.")
+    enrich.add_argument("--slug", required=True)
+    enrich.add_argument(
+        "--limit",
+        type=int,
+        default=0,
+        help="Cap the number enriched (0 = all, the default). Affiliations feed "
+        "the conflict rules, so a cap can leave top candidates unscreened.",
+    )
+    enrich.add_argument(
+        "--person-id",
+        action="append",
+        default=[],
+        metavar="PERSON_ID",
+        help="Enrich only this candidate. Repeatable; intended for verified lookup retries.",
+    )
+    enrich.add_argument(
+        "--no-email",
+        action="store_true",
+        help="Skip contact discovery. Nothing is fetched from outside the APIs.",
+    )
+    enrich.add_argument(
+        "--homepage",
+        action="append",
+        metavar="PERSON_ID=URL",
+        help="A page to read for one candidate's address, when ORCID lists none. Repeatable.",
+    )
+    enrich.add_argument(
+        "--homepages",
+        metavar="FILE",
+        help="JSON answers to a `academia-referee contacts` worklist: person_id to a "
+        "URL, a list of URLs, or {urls, rank, rank_source}.",
+    )
+    enrich.add_argument(
+        "--browser",
+        action="store_true",
+        help="Fall back to the shared Playwright session for blocked publisher pages.",
+    )
+    enrich.add_argument(
+        "--browser-profile",
+        metavar="DIR",
+        help="Dedicated literature-review browser profile carrying login cookies.",
+    )
+    enrich.add_argument(
+        "--browser-channel",
+        default="chromium",
+        choices=("chromium", "chrome", "msedge"),
+        help="Playwright browser channel (default: chromium).",
+    )
+    _add_facts_flag(enrich)
+    add_common(enrich)
+
+    coi = sub.add_parser("coi", help="Run the conflict rules. No model is involved.")
+    coi.add_argument("--slug", required=True)
+    coi.add_argument("--exclude", default="", help="Comma-separated names to block outright.")
+    _add_facts_flag(coi)
+    add_common(coi)
+
+    report = sub.add_parser("report", help="Rank and render the shortlist.")
+    report.add_argument("--slug", required=True)
+    report.add_argument(
+        "--top",
+        type=int,
+        default=0,
+        help="Cap the invitable list. Default 0 = everyone, because the "
+        "editor picks from a broad slate rather than being handed a few.",
+    )
+    _add_facts_flag(report)
+    add_common(report)
+
+    contacts = sub.add_parser(
+        "contacts", help="List candidates still needing an address looked up."
+    )
+    contacts.add_argument("--slug", required=True)
+    _add_facts_flag(contacts)
+    add_common(contacts)
+
+    imported = sub.add_parser(
+        "import-scholarone",
+        help="Store a saved ScholarOne Assign Reviewers page: Locator suggestions "
+        "and this manuscript's invitation statuses. Optional.",
+    )
+    imported.add_argument("--slug", required=True)
+    imported.add_argument("html", help="The page saved from the browser (HTML only).")
+    _add_facts_flag(imported)
+    add_common(imported)
+
+    invite = sub.add_parser(
+        "invite",
+        help="Record that a candidate was invited, and how they answered.",
+        description="Invitation history is what makes the next manuscript's "
+        "ranking better than this one's, and it is the only evidence the "
+        "responsiveness rules have to work with.",
+    )
+    invite.add_argument("--slug", required=True)
+    invite.add_argument("--person", required=True, help="person_id from the shortlist.")
+    invite.add_argument("--invited-at", default="", help="ISO date. Defaults to today.")
+    invite.add_argument(
+        "--responded",
+        choices=("yes", "no"),
+        default="",
+        help="Leave unset while the outcome is still open — an unrecorded "
+        "answer is not counted as a silence.",
+    )
+    invite.add_argument("--accepted", choices=("yes", "no"), default="")
+    invite.add_argument("--note", default="", help="Review quality, free text.")
+    _add_facts_flag(invite)
+    add_common(invite)
+
+    facts = sub.add_parser(
+        "facts",
+        help="Merge and publish the portable facts other devices can share.",
+        description="Invitations, verified ranks, addresses, affiliations and "
+        "doctorate years are the only things in the store nobody can re-derive. "
+        "They are kept as text, one directory per device, in a folder a sync "
+        "client can carry between machines. The database itself is never synced: "
+        "WAL mode makes a file-level syncer corrupt it silently.",
+    )
+    facts.add_argument("--dir", help="Override the shared facts folder for this run.")
+    facts.add_argument(
+        "--export-only", action="store_true", help="Publish this device's facts without merging."
+    )
+    facts.add_argument(
+        "--import-only", action="store_true", help="Merge other devices' facts without publishing."
+    )
+    add_common(facts)
+
+    status = sub.add_parser("status", help="Show run state, or list workspaces.")
+    status.add_argument("--slug")
+    add_common(status)
+
+    return parser
+
+
+def handlers() -> dict:
+    return {
+        "init": run_init,
+        "profile": run_profile,
+        "search": run_search,
+        "candidates": run_candidates,
+        "enrich": run_enrich,
+        "coi": run_coi,
+        "report": run_report,
+        "contacts": run_contacts,
+        "invite": run_invite,
+        "import-scholarone": run_import_scholarone,
+        "facts": run_facts,
+        "status": run_status,
+    }
 
 
 def _now_year() -> int:
     return datetime.now().year
 
 
-@contextlib.contextmanager
-def store(*, sync: bool = True):
-    """A database session that carries the portable facts in and out.
-
-    The store is a cache and stays on local disk; the handful of facts nobody
-    can re-derive — invitations, verified ranks, addresses, affiliations and
-    doctorate years — live as text in a synced folder. Every command therefore
-    starts by merging what other machines learned and ends by publishing what
-    this one learned, which is what makes "the second manuscript is cheaper"
-    true across devices rather than only across runs on one.
-
-    Sync failures are reported and swallowed: a syncing folder that is briefly
-    unavailable must not take the pipeline down with it.
-    """
-    from academia.store import facts
-
-    directory = paths.export_facts_dir() if sync else None
-    if sync and (warning := paths.unpublished_facts_warning()):
-        log.warn(warning)
-    enabled = directory is not None
-    with db.session() as conn:
-        if enabled:
-            try:
-                imported, skipped = facts.import_(conn, directory)
-                if total := sum(imported.values()):
-                    log.detail(f"facts: merged {total} from {directory}")
-                if skipped:
-                    log.detail(f"facts: skipped {skipped} unidentifiable record(s)")
-            except OSError as error:
-                log.warn(f"could not read shared facts: {error}")
-        yield conn
-        if enabled:
-            try:
-                facts.export(conn, directory)
-            except OSError as error:
-                log.warn(f"could not publish facts: {error}")
+def _session(args: argparse.Namespace):
+    """The facts-synced store session, unless the command was given --no-facts-sync."""
+    return facts.synced_session(sync=not getattr(args, "no_facts_sync", False))
 
 
 def _sources(names: list[str] | None):
@@ -92,32 +287,6 @@ def _sources(names: list[str] | None):
 
 
 # --------------------------------------------------------------------- init
-
-
-def _parse_authors(value: str | None):
-    """Parse ``--authors "Name|Institution|CC; Other Name"``.
-
-    Only the name is required. Conflict screening uses these for exclusion
-    alone; they never influence who is recommended.
-    """
-    from academia.core.geo import origin_countries_from
-    from academia.documents.manuscript import ManuscriptAuthor
-
-    authors = []
-    for entry in (value or "").split(";"):
-        parts = [p.strip() for p in entry.split("|")]
-        if not parts or not parts[0]:
-            continue
-        author = ManuscriptAuthor(
-            name=parts[0],
-            affiliation=parts[1] if len(parts) > 1 else "",
-            country=parts[2].upper() if len(parts) > 2 else "",
-        )
-        if not author.country and author.affiliation:
-            countries = origin_countries_from([author.affiliation], [])
-            author.country = countries[0] if countries else ""
-        authors.append(author)
-    return authors
 
 
 def run_init(args: argparse.Namespace) -> int:
@@ -149,7 +318,7 @@ def run_init(args: argparse.Namespace) -> int:
             keywords=[k.strip() for k in (args.keywords or "").split(",") if k.strip()],
             journal=args.journal or "",
             year=args.year or _now_year(),
-            authors=_parse_authors(args.authors),
+            authors=parse_author_spec(args.authors),
         )
 
     if args.journal:
@@ -157,7 +326,7 @@ def run_init(args: argparse.Namespace) -> int:
     # A PDF carries no submission year, and a year of 0 would widen the
     # co-authorship window to everything ever published.
     sanitized.year = args.year or sanitized.year or _now_year()
-    if declared := _parse_authors(getattr(args, "authors", None)):
+    if declared := parse_author_spec(getattr(args, "authors", None)):
         sanitized.authors = declared
 
     # One manuscript, one workspace. Two would mean two candidate pools and two
@@ -230,7 +399,7 @@ def run_profile(args: argparse.Namespace) -> int:
     # Regenerating invalidates any previous approval.
     state.approved_queries = ""
 
-    with store(sync=not getattr(args, "no_facts_sync", False)) as conn:
+    with _session(args) as conn:
         repo.create_manuscript(
             conn,
             ms_id=profile.manuscript_id,
@@ -275,29 +444,6 @@ def run_profile(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _require_approved_queries(slug: str, state, profile: Profile) -> None:
-    """Refuse to search until a human has read the queries.
-
-    This is the highest-leverage step in the workflow and the only one whose
-    mistakes are unrecoverable: a query set that misses a subfield produces a
-    shortlist that looks complete and is not. The approval is bound to a
-    fingerprint of the queries, so editing them afterwards re-arms the gate
-    rather than inheriting an approval of something else.
-    """
-    current = queries_fingerprint(profile.queries)
-    if not state.approved_queries:
-        raise UsageError(
-            f"the search queries have not been reviewed.\n"
-            f"  Read {slug}'s 1-manuscript/paper_profile.json, edit if needed, then:\n"
-            f"  academia-referee profile --slug {slug} --approve"
-        )
-    if state.approved_queries != current:
-        raise UsageError(
-            f"the queries have changed since they were approved.\n"
-            f"  Re-read them, then: academia-referee profile --slug {slug} --approve"
-        )
-
-
 def _load_profile(workspace) -> Profile:
     return Profile.from_dict(workspace.read_json(workspace.profile_path))
 
@@ -309,7 +455,7 @@ def run_search(args: argparse.Namespace) -> int:
     workspace = open_workspace(args.slug)
     state = workspace.load_state()
     profile = _load_profile(workspace)
-    _require_approved_queries(args.slug, state, profile)
+    require_approved_queries(args.slug, state, profile)
 
     # `search_window_years` mirrors the Reviewer Locator's "5 years of
     # publications" when a journal wants it; 0 (shipped) leaves the corpus
@@ -324,7 +470,7 @@ def run_search(args: argparse.Namespace) -> int:
         year_from=year_from,
     )
 
-    with store(sync=not getattr(args, "no_facts_sync", False)) as conn:
+    with _session(args) as conn:
         stored = discover.store_papers(conn, outcome.papers)
 
     workspace.write_jsonl(
@@ -417,7 +563,7 @@ def run_candidates(args: argparse.Namespace) -> int:
         # this stage keeps them rather than silently dropping them.
         return scores, scholarone.merge_candidates(conn, harvested, state.ms_id)
 
-    with store(sync=not getattr(args, "no_facts_sync", False)) as conn:
+    with _session(args) as conn:
         scores, rows = harvest(conn)
         # Missing evidence must not pass. Anyone who joined without papers of
         # theirs in this corpus has their own works fetched, and the corpus is
@@ -487,13 +633,6 @@ def _homepage_overrides(values: list[str] | None) -> dict[str, list[str]]:
             raise UsageError(f"--homepage expects <person_id>=<url>, got {value!r}")
         overrides.setdefault(person_id.strip(), []).append(url.strip())
     return overrides
-
-
-def _merge_person_rows(existing: list[dict], updates: list[dict]) -> list[dict]:
-    """Replace only the people present in a targeted enrichment pass."""
-    by_person = {row["person_id"]: row for row in existing}
-    by_person.update({row["person_id"]: row for row in updates})
-    return list(by_person.values())
 
 
 def run_enrich(args: argparse.Namespace) -> int:
@@ -573,7 +712,7 @@ def run_enrich(args: argparse.Namespace) -> int:
     seen_pages: dict[str, list[str]] = {}
 
     enriched: list[dict] = []
-    with store(sync=not getattr(args, "no_facts_sync", False)) as conn:
+    with _session(args) as conn:
         if not args.no_email:
             try:
                 from datetime import UTC, datetime
@@ -602,7 +741,7 @@ def run_enrich(args: argparse.Namespace) -> int:
                 repo.set_stated_rank(conn, person.person_id, rank, source_url=rank_source)
                 person.stated_rank, person.rank_source = rank, rank_source
             if (doctorate := supplied_doctorates.get(person.person_id)) is not None:
-                _record_doctorate(conn, person, doctorate)
+                enrich_module.record_doctorate(conn, person, doctorate)
             if (affiliation := supplied_affiliations.get(person.person_id)) is not None:
                 institution, country, source_url = affiliation
                 repo.store_institution_for(
@@ -648,7 +787,9 @@ def run_enrich(args: argparse.Namespace) -> int:
     enrichment_path = workspace.audit_dir / "enrichment.jsonl"
     if requested_people or args.limit:
         with contextlib.suppress(UsageError):
-            enriched = _merge_person_rows(workspace.read_jsonl(enrichment_path), enriched)
+            enriched = enrich_module.merge_person_rows(
+                workspace.read_jsonl(enrichment_path), enriched
+            )
     workspace.write_jsonl(enrichment_path, enriched)
     state.mark("enrich")
     workspace.save_state(state)
@@ -688,44 +829,6 @@ def run_enrich(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------- coi
 
 
-def _context(conn, profile: Profile) -> coi_module.ManuscriptContext:
-    """Assemble what the rules need, including who the authors actually are.
-
-    Resolution has to happen here rather than at ``profile`` time: the corpus
-    that contains the authors has not been fetched yet when the profile is
-    built. Identified authors are written back so a re-run and the dossiers
-    agree on them.
-    """
-    author_rows = repo.manuscript_authors(conn, profile.manuscript_id)
-    names = [r["name"] for r in author_rows] or profile.author_names
-    orcids = dict(zip(profile.author_names, profile.author_orcids, strict=False))
-    recorded = [r["person_id"] for r in author_rows if r["person_id"]]
-
-    identities = coi_module.identify_authors(conn, [(name, orcids.get(name, "")) for name in names])
-    certain = [i.person_id for i in identities if i.certain]
-    possible = [i.person_id for i in identities if not i.certain]
-    for identity in identities:
-        if identity.certain:
-            repo.add_manuscript_author(
-                conn,
-                profile.manuscript_id,
-                name=identity.name,
-                person_id=identity.person_id,
-            )
-
-    return coi_module.ManuscriptContext(
-        ms_id=profile.manuscript_id,
-        author_names=names,
-        author_person_ids=list(dict.fromkeys(recorded + certain)),
-        possible_author_person_ids=possible,
-        author_institutions=[r["affiliation"] for r in author_rows if r["affiliation"]]
-        or profile.author_institutions,
-        author_countries=profile.origin_countries,
-        referenced_paper_ids=[],
-        year=profile.year or _now_year(),
-    )
-
-
 def run_coi(args: argparse.Namespace) -> int:
     workspace = open_workspace(args.slug)
     state = workspace.load_state()
@@ -748,7 +851,7 @@ def run_coi(args: argparse.Namespace) -> int:
     run_id = state.run_id or stable_id("run", profile.manuscript_id, policy.fingerprint())
     verdicts: list[dict] = []
 
-    with store(sync=not getattr(args, "no_facts_sync", False)) as conn:
+    with _session(args) as conn:
         # The workspace syncs between machines and the database does not, so a
         # stage marked done in run_state.json may have written its rows into a
         # database that is still on the other machine. The profile on disk
@@ -764,7 +867,7 @@ def run_coi(args: argparse.Namespace) -> int:
         repo.create_run(
             conn, run_id=run_id, ms_id=profile.manuscript_id, config_hash=policy.fingerprint()
         )
-        context = _context(conn, profile)
+        context = coi_module.manuscript_context(conn, profile, _now_year())
         manuscript_people = [
             p
             for p in (repo.load_person(conn, pid) for pid in context.author_person_ids)
@@ -813,21 +916,6 @@ def run_coi(args: argparse.Namespace) -> int:
 # ------------------------------------------------------------------ report
 
 
-def _evidence(payload: dict) -> rank.Evidence:
-    return rank.Evidence(
-        paper_id=payload["paper_id"],
-        title=payload["title"],
-        year=payload["year"],
-        position=payload["position"],
-        position_weight=payload["position_weight"],
-        similarity=payload["similarity"],
-        url=payload.get("url", ""),
-        doi=payload.get("doi", ""),
-        venue=payload.get("venue", ""),
-        venue_type=payload.get("venue_type", ""),
-    )
-
-
 def run_report(args: argparse.Namespace) -> int:
     workspace = open_workspace(args.slug)
     state = workspace.load_state()
@@ -847,19 +935,19 @@ def run_report(args: argparse.Namespace) -> int:
         email_rows = {}
 
     harvested = {row["person_id"]: row["harvested"] for row in candidate_rows}
-    with store(sync=not getattr(args, "no_facts_sync", False)) as conn:
+    with _session(args) as conn:
         candidates: list[rank.Candidate] = []
         for row in candidate_rows:
             person = repo.load_person(conn, row["person_id"])
             if person is None:
                 continue
             candidate = rank.Candidate(person=person)
-            candidate.evidence = [_evidence(e) for e in row["evidence"]]
+            candidate.evidence = [rank.Evidence.from_dict(e) for e in row["evidence"]]
             # Written since the relevant record became a separate field; an
             # older workspace falls back to its evidence rather than reporting
             # an empty record, which a counting rule would read as a failure.
             candidate.relevant_papers = [
-                _evidence(e) for e in row.get("relevant_papers") or row["evidence"]
+                rank.Evidence.from_dict(e) for e in row.get("relevant_papers") or row["evidence"]
             ]
             candidate.person.topics = discover.topics_for(conn, candidate)
 
@@ -1066,7 +1154,7 @@ def run_import_scholarone(args: argparse.Namespace) -> int:
 
     candidates_path = workspace.candidate_dir / "candidates.jsonl"
     rows = workspace.read_jsonl(candidates_path) if candidates_path.exists() else []
-    with store(sync=not getattr(args, "no_facts_sync", False)) as conn:
+    with _session(args) as conn:
         result = scholarone.store_page(conn, page, state.ms_id, candidate_rows=rows)
         if candidates_path.exists():
             merged = scholarone.merge_candidates(conn, rows, state.ms_id)
@@ -1119,7 +1207,7 @@ def run_invite(args: argparse.Namespace) -> int:
     def tri(value: str) -> bool | None:
         return None if not value else value == "yes"
 
-    with store(sync=not getattr(args, "no_facts_sync", False)) as conn:
+    with _session(args) as conn:
         person = repo.load_person(conn, args.person)
         if person is None:
             raise UsageError(
@@ -1150,55 +1238,8 @@ def run_invite(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _record_doctorate(conn, person, supplied: tuple[str, int | None, int | None, str]) -> None:
-    """Store doctorate years read off a bio, with the page that stated them.
-
-    The doctoral-year floor can only be applied to someone whose enrolment year
-    is known, and ORCID states one for a minority of candidates. An author
-    biography in a published paper usually does — so this is the field that
-    makes that rule work at all, and like every other claim it travels with its
-    source URL.
-    """
-    from academia.core.models import Education, Institution
-
-    institution, year_from, year_to, source_url = supplied
-    # Not defaulted to where they work now: a doctorate is rarely from the same
-    # place, and inheriting the current affiliation writes a false alma mater
-    # into the record — visible in the shared facts as "PhD, Beihang" for
-    # somebody whose only link to Beihang was a mis-parsed author index.
-    name = institution or "institution unknown"
-    built = Institution.build(name=name)
-    repo.upsert_institution(conn, built)
-    repo.record_education(
-        conn,
-        person.person_id,
-        Education(
-            inst_id=built.inst_id,
-            institution=name,
-            degree="Ph.D.",
-            year_from=year_from,
-            year_to=year_to,
-            source="agent_lookup",
-            source_url=source_url,
-        ),
-    )
-    person.education.append(
-        Education(
-            inst_id=built.inst_id,
-            institution=name,
-            degree="Ph.D.",
-            year_from=year_from,
-            year_to=year_to,
-            source="agent_lookup",
-            source_url=source_url,
-        )
-    )
-
-
 def run_facts(args: argparse.Namespace) -> int:
     """Merge every device's shared facts, then publish this device's."""
-    from academia.store import facts as facts_module
-
     directory = Path(args.dir).expanduser() if args.dir else paths.export_facts_dir()
     if directory is None:
         raise UsageError(
@@ -1206,14 +1247,10 @@ def run_facts(args: argparse.Namespace) -> int:
             "the data root with ACADEMIA_FACTS_SYNC=1, or pass --dir"
         )
     with db.session() as conn:
-        if args.export_only:
-            exported, imported, skipped = facts_module.export(conn, directory), {}, 0
-        elif args.import_only:
-            imported, skipped = facts_module.import_(conn, directory)
-            exported = {}
-        else:
-            report = facts_module.sync(conn, directory)
-            exported, imported, skipped = report.exported, report.imported, report.skipped
+        result = facts.exchange(
+            conn, directory, publish=not args.import_only, merge=not args.export_only
+        )
+    exported, imported, skipped = result.exported, result.imported, result.skipped
 
     payload = {
         "directory": str(directory),
@@ -1286,7 +1323,7 @@ def run_contacts(args: argparse.Namespace) -> int:
     workspace = open_workspace(args.slug)
     rows = workspace.read_jsonl(workspace.candidate_dir / "candidates.jsonl")
 
-    with store(sync=not getattr(args, "no_facts_sync", False)) as conn:
+    with _session(args) as conn:
         people = []
         resolved: set[str] = set()
         for row in rows:

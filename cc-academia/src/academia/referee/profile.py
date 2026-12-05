@@ -250,3 +250,26 @@ _WORD_BOUNDARY = re.compile(r"\W+")
 def looks_like_body_text(value: str, *, word_limit: int = 400) -> bool:
     """Heuristic tripwire for an abstract field that has swallowed a section."""
     return len([w for w in _WORD_BOUNDARY.split(value or "") if w]) > word_limit
+
+
+def require_approved_queries(slug: str, state, profile: Profile) -> None:
+    """Refuse to search until a human has read the queries.
+
+    This is the highest-leverage step in the workflow and the only one whose
+    mistakes are unrecoverable: a query set that misses a subfield produces a
+    shortlist that looks complete and is not. The approval is bound to a
+    fingerprint of the queries, so editing them afterwards re-arms the gate
+    rather than inheriting an approval of something else.
+    """
+    current = queries_fingerprint(profile.queries)
+    if not state.approved_queries:
+        raise UsageError(
+            f"the search queries have not been reviewed.\n"
+            f"  Read {slug}'s 1-manuscript/paper_profile.json, edit if needed, then:\n"
+            f"  academia-referee profile --slug {slug} --approve"
+        )
+    if state.approved_queries != current:
+        raise UsageError(
+            f"the queries have changed since they were approved.\n"
+            f"  Re-read them, then: academia-referee profile --slug {slug} --approve"
+        )

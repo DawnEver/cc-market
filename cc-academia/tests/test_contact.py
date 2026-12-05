@@ -926,7 +926,7 @@ def test_an_editor_supplied_url_is_read_even_when_an_address_is_already_stored(t
 
 
 def test_enrich_parser_accepts_browser_channel():
-    from academia.cli.dispatch import build_referee_parser
+    from academia.cli.referee import build_parser as build_referee_parser
 
     args = build_referee_parser().parse_args(
         ["enrich", "--slug", "paper", "--browser", "--browser-channel", "chrome"]
@@ -936,7 +936,7 @@ def test_enrich_parser_accepts_browser_channel():
 
 
 def test_enrich_parser_accepts_target_people():
-    from academia.cli.dispatch import build_referee_parser
+    from academia.cli.referee import build_parser as build_referee_parser
 
     args = build_referee_parser().parse_args(
         ["enrich", "--slug", "paper", "--person-id", "person-a", "--person-id", "person-b"]
@@ -946,7 +946,7 @@ def test_enrich_parser_accepts_target_people():
 
 
 def test_targeted_enrichment_preserves_other_people():
-    from academia.cli.referee import _merge_person_rows
+    from academia.referee.enrich import merge_person_rows
 
     existing = [
         {"person_id": "person-a", "email": {"email": "old@a.edu.example"}},
@@ -954,7 +954,7 @@ def test_targeted_enrichment_preserves_other_people():
     ]
     updates = [{"person_id": "person-a", "email": {"email": "new@a.edu.example"}}]
 
-    assert _merge_person_rows(existing, updates) == [
+    assert merge_person_rows(existing, updates) == [
         {"person_id": "person-a", "email": {"email": "new@a.edu.example"}},
         {"person_id": "person-b", "email": {"email": "b@b.edu.example"}},
     ]

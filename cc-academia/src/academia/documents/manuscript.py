@@ -68,3 +68,28 @@ class Sanitized:
             reference_titles=[as_text(t) for t in data.get("reference_titles") or []],
             reference_dois=[as_text(d) for d in data.get("reference_dois") or []],
         )
+
+
+def parse_author_spec(value: str | None) -> list[ManuscriptAuthor]:
+    """Parse an author spec ``"Name|Institution|CC; Other Name"`` (``academia-referee init --authors``).
+
+    Only the name is required. Conflict screening uses these for exclusion
+    alone; they never influence who is recommended.
+    """
+    from academia.core.geo import origin_countries_from
+
+    authors = []
+    for entry in (value or "").split(";"):
+        parts = [p.strip() for p in entry.split("|")]
+        if not parts or not parts[0]:
+            continue
+        author = ManuscriptAuthor(
+            name=parts[0],
+            affiliation=parts[1] if len(parts) > 1 else "",
+            country=parts[2].upper() if len(parts) > 2 else "",
+        )
+        if not author.country and author.affiliation:
+            countries = origin_countries_from([author.affiliation], [])
+            author.country = countries[0] if countries else ""
+        authors.append(author)
+    return authors

@@ -66,6 +66,22 @@ class Evidence:
             "venue_type": self.venue_type,
         }
 
+    @classmethod
+    def from_dict(cls, payload: dict) -> Evidence:
+        """An evidence row as written to the candidates file."""
+        return cls(
+            paper_id=payload["paper_id"],
+            title=payload["title"],
+            year=payload["year"],
+            position=payload["position"],
+            position_weight=payload["position_weight"],
+            similarity=payload["similarity"],
+            url=payload.get("url", ""),
+            doi=payload.get("doi", ""),
+            venue=payload.get("venue", ""),
+            venue_type=payload.get("venue_type", ""),
+        )
+
 
 @dataclass
 class Candidate:

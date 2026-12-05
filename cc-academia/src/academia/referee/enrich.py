@@ -30,7 +30,7 @@ from typing import Any
 
 from academia.core import http, log
 from academia.core.errors import SourceError
-from academia.core.models import Person
+from academia.core.models import Education, Institution, Person
 from academia.sources.openalex import OpenAlex
 from academia.sources.orcid import Contact, Orcid
 from academia.store import repository as repo
@@ -821,3 +821,53 @@ def find_email(
 def _looks_institutional(url: str) -> bool:
     lowered = (url or "").lower()
     return any(marker in lowered for marker in (".edu", ".ac.", "univ", "university"))
+
+
+def merge_person_rows(existing: list[dict], updates: list[dict]) -> list[dict]:
+    """Replace only the people present in a targeted enrichment pass."""
+    by_person = {row["person_id"]: row for row in existing}
+    by_person.update({row["person_id"]: row for row in updates})
+    return list(by_person.values())
+
+
+def record_doctorate(conn, person, supplied: tuple[str, int | None, int | None, str]) -> None:
+    """Store doctorate years read off a bio, with the page that stated them.
+
+    The doctoral-year floor can only be applied to someone whose enrolment year
+    is known, and ORCID states one for a minority of candidates. An author
+    biography in a published paper usually does — so this is the field that
+    makes that rule work at all, and like every other claim it travels with its
+    source URL.
+    """
+    institution, year_from, year_to, source_url = supplied
+    # Not defaulted to where they work now: a doctorate is rarely from the same
+    # place, and inheriting the current affiliation writes a false alma mater
+    # into the record — visible in the shared facts as "PhD, Beihang" for
+    # somebody whose only link to Beihang was a mis-parsed author index.
+    name = institution or "institution unknown"
+    built = Institution.build(name=name)
+    repo.upsert_institution(conn, built)
+    repo.record_education(
+        conn,
+        person.person_id,
+        Education(
+            inst_id=built.inst_id,
+            institution=name,
+            degree="Ph.D.",
+            year_from=year_from,
+            year_to=year_to,
+            source="agent_lookup",
+            source_url=source_url,
+        ),
+    )
+    person.education.append(
+        Education(
+            inst_id=built.inst_id,
+            institution=name,
+            degree="Ph.D.",
+            year_from=year_from,
+            year_to=year_to,
+            source="agent_lookup",
+            source_url=source_url,
+        )
+    )

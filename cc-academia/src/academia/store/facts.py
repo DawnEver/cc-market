@@ -38,14 +38,17 @@ fact, and so a human reading the diff can tell who it is about.
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
+from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from academia.core import paths
+from academia.core import log, paths
 from academia.core.jsonl import read_jsonl, write_jsonl
 from academia.core.models import Institution, utcnow
+from academia.store import db
 
 #: Sources that state a fact rather than infer it. Only these are portable: an
 #: OpenAlex affiliation is re-derivable and would just bloat the file.
@@ -494,3 +497,53 @@ def sync(conn: sqlite3.Connection, directory: Path | None = None) -> SyncReport:
     imported, skipped = import_(conn, base)
     exported = export(conn, base)
     return SyncReport(exported=exported, imported=imported, skipped=skipped, directory=str(base))
+
+
+def exchange(
+    conn: sqlite3.Connection,
+    directory: Path | None = None,
+    *,
+    publish: bool = True,
+    merge: bool = True,
+) -> SyncReport:
+    """Merge other devices' facts in (``merge``), publish this device's (``publish``), or both (:func:`sync`)."""
+    base = directory or paths.facts_dir()
+    if publish and merge:
+        return sync(conn, base)
+    imported, skipped = import_(conn, base) if merge else ({}, 0)
+    exported = export(conn, base) if publish else {}
+    return SyncReport(exported=exported, imported=imported, skipped=skipped, directory=str(base))
+
+
+@contextlib.contextmanager
+def synced_session(*, sync: bool = True, path: Path | None = None) -> Generator[sqlite3.Connection]:
+    """A database session that carries the portable facts in and out.
+
+    The store is a cache and stays on local disk; the handful of facts nobody
+    can re-derive live as text in a synced folder. A session therefore starts by
+    merging what other machines learned and ends by publishing what this one
+    learned, which is what makes "the second manuscript is cheaper" true across
+    devices rather than only across runs on one.
+
+    Sync failures are reported and swallowed: a syncing folder that is briefly
+    unavailable must not take the pipeline down with it.
+    """
+    directory = paths.export_facts_dir() if sync else None
+    if sync and (warning := paths.unpublished_facts_warning()):
+        log.warn(warning)
+    with db.session(path) as conn:
+        if directory is not None:
+            try:
+                imported, skipped = import_(conn, directory)
+                if total := sum(imported.values()):
+                    log.detail(f"facts: merged {total} from {directory}")
+                if skipped:
+                    log.detail(f"facts: skipped {skipped} unidentifiable record(s)")
+            except OSError as error:
+                log.warn(f"could not read shared facts: {error}")
+        yield conn
+        if directory is not None:
+            try:
+                export(conn, directory)
+            except OSError as error:
+                log.warn(f"could not publish facts: {error}")
