@@ -1,8 +1,4 @@
-"""Unified CLI entry point for Literature Review.
-
-Macro commands for the 4-phase pipeline + post-acquisition capabilities.
-Agent calls high-level commands; CLI handles mechanical steps internally.
-"""
+"""academia-read: the literature-review pipeline's commands (argument parsing and printing only)."""
 
 from __future__ import annotations
 
@@ -12,6 +8,7 @@ from pathlib import Path
 
 from academia import __version__
 from academia.core import environment
+from academia.core.errors import EXIT_SOURCE
 from academia.documents.acquire.options import (
     COMPLETION_MODES,
     DEFAULT_BROWSER_CHANNEL,
@@ -19,32 +16,10 @@ from academia.documents.acquire.options import (
     SUPPORTED_BROWSER_CHANNELS,
     SUPPORTED_NETWORK_MODES,
 )
-from academia.read.screen import import_agent_screening, migrate_stale_stage1
-from academia.read.search import get_source, run_dedupe_rank, run_probe
+from academia.read.screen import DEFAULT_PACKET_SIZE, import_agent_screening
+from academia.read.search import run_dedupe_rank, run_probe
 from academia.read.workspace import create_workspace, topic_dir
-
-# ---------------------------------------------------------------------------
-# Defaults
-# ---------------------------------------------------------------------------
-SEARCH_CONFIG = {"default_page_size": 25, "max_pages_per_query": 5}
-DEFAULT_PAGE_SIZE = 25
-
-
-RECOMMENDED_WORKFLOW = """Recommended workflow:
-
-  academia-read init <topic>         Create workspace
-  academia-read search --topic <s>   Queries -> probe -> search -> dedupe -> screening packet
-  academia-read acquire --topic <s>  Queue -> auth -> download -> match -> manifest
-  academia-read ingest --topic <s>   On-demand PDF decomposition with cache reuse
-
-Post-acquisition (choose what you need):
-  academia-read read --topic <s> --paper <id>   Deep-read with optional domain lens
-  academia-read synthesize --topic <s>          Cross-paper synthesis
-  academia-read export --topic <s>              Export cards to markdown/CSV/BibTeX
-  academia-read stats --topic <s> [--plots]     Summary statistics + charts
-  academia-read login                           Browser login for publisher auth
-"""
-
+from academia.sources import get_source
 
 # ---------------------------------------------------------------------------
 # Parser
@@ -54,9 +29,8 @@ Post-acquisition (choose what you need):
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="academia-read",
-        description="Literature Review - systematic literature review pipeline.",
-        epilog=RECOMMENDED_WORKFLOW,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Systematic literature review: init -> search -> import-screening -> "
+        "acquire -> ingest, then read / synthesize / export / stats / zotero-*.",
     )
     parser.add_argument("--version", action="version", version=f"Literature Review {__version__}")
     sub = parser.add_subparsers(dest="command")
@@ -80,9 +54,20 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         help="Literature source provider (repeatable; default: all from workspace.toml).",
     )
-    p.add_argument("--max-pages", type=int, default=5)
-    p.add_argument("--rows-per-page", type=int, default=DEFAULT_PAGE_SIZE)
-    p.add_argument("--delay", type=float, default=1.0, help="Seconds between pages.")
+    p.add_argument("--max-pages", type=int, default=5, help="Pages per query (1-100).")
+    p.add_argument("--rows-per-page", type=int, default=25, help="Records per page (1-100).")
+    p.add_argument(
+        "--delay",
+        type=float,
+        default=None,
+        help="Minimum seconds between requests to each provider (default: the provider's own).",
+    )
+    p.add_argument(
+        "--packet-size",
+        type=int,
+        default=DEFAULT_PACKET_SIZE,
+        help=f"Candidates per screening packet (default: {DEFAULT_PACKET_SIZE}).",
+    )
     p.add_argument(
         "--probe-only", action="store_true", help="Stop after probe for query adjustment."
     )
@@ -135,6 +120,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--dry-run", action="store_true", help="Show what would be decomposed without doing it."
+    )
+
+    # === Agent support: packets ===
+    p = sub.add_parser(
+        "packets", help="Re-split the ranked candidates into screening packets (no search)."
+    )
+    p.add_argument("--topic", required=True, help="Topic slug.")
+    p.add_argument(
+        "--size",
+        type=int,
+        default=DEFAULT_PACKET_SIZE,
+        help=f"Candidates per packet (default: {DEFAULT_PACKET_SIZE}).",
     )
 
     # === Agent support: import-screening ===
@@ -235,7 +232,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     # === Utility: repair ===
     p = sub.add_parser(
-        "repair", help="Scan files on disk and rebuild pipeline state (ledger, manifest, queue)."
+        "repair",
+        help="Migrate files from earlier versions once, then rebuild pipeline state "
+        "(ledger, manifest, queue) from the files on disk.",
     )
     p.add_argument("--topic", required=True, help="Topic slug.")
     p.add_argument(
@@ -264,51 +263,66 @@ def build_parser() -> argparse.ArgumentParser:
 def _handle_init(args: argparse.Namespace) -> int:
     """Create workspace directory and workspace.toml."""
     ws_dir, created = create_workspace(args.topic, language=args.language)
-    print(f"{'Created workspace' if created else 'Workspace already exists'}: {ws_dir}")
+    print(
+        f"{'Created workspace' if created else 'Workspace already exists'} for {args.topic!r}: {ws_dir}"
+    )
     return 0
 
 
 def _handle_search(args: argparse.Namespace) -> int:
-    td = topic_dir(args.topic)
-    try:
-        from academia.read.workflow_search import run_search as do_search
+    from academia.read.workflow_search import run_search_phase
 
-        result = do_search(
-            td,
-            provider=args.provider if args.provider else None,
-            max_pages=args.max_pages,
-            rows_per_page=args.rows_per_page,
-            delay_seconds=args.delay,
-            probe_only=args.probe_only,
-            skip_probe=args.skip_probe,
-        )
-        print(f"search: candidates={result.get('candidates_count', 0)}")
-        failures = result.get("failures") or []
-        for f in failures:
-            print(f"warning: {f['provider']} {f['stage']} failed: {f['error']}", file=sys.stderr)
-        if failures and not result.get("candidates_count"):
-            return 1
+    result = run_search_phase(
+        topic_dir(args.topic),
+        provider=args.provider,
+        max_pages=args.max_pages,
+        rows_per_page=args.rows_per_page,
+        delay_seconds=args.delay,
+        probe_only=args.probe_only,
+        skip_probe=args.skip_probe,
+        packet_size=args.packet_size,
+    )
+    for f in result["failures"]:
+        print(f"warning: {f['provider']} {f['stage']} failed: {f['error']}", file=sys.stderr)
+        if f.get("remedy"):
+            print(f"  fix: {f['remedy']}", file=sys.stderr)
+    if args.probe_only:
+        print(f"probe: results in {result['probe_results']}")
         return 0
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    print(
+        f"search: candidates={result['candidates_count']}, "
+        f"existing references={result['known_count']}, "
+        f"packets={len(result['screening_packets'])}"
+    )
+    for packet in result["screening_packets"]:
+        print(f"  {packet}")
+    if result["failures"] and not result["candidates_count"]:
+        return EXIT_SOURCE
+    return 0
+
+
+def _handle_packets(args: argparse.Namespace) -> int:
+    from academia.read.workflow_search import repacket
+
+    packets = repacket(topic_dir(args.topic), args.size)
+    print(f"packets={len(packets)}")
+    for packet in packets:
+        print(f"  {packet}")
+    return 0
 
 
 def _handle_acquire(args: argparse.Namespace) -> int:
     td = topic_dir(args.topic)
     try:
         if args.dry_run:
-            from academia.documents.acquire.engine import HARD_LIMIT, plan_sources
-            from academia.read.acquire_pipeline import write_download_queue
+            from academia.read.workflow_acquire import plan_acquire
 
-            if args.rebuild_queue or not (td / "download" / "download_queue.json").exists():
-                write_download_queue(td / "screening" / "screening_stage1.jsonl", td / "download")
-            plans = plan_sources(
-                td / "download" / "download_queue.json",
+            plans = plan_acquire(
                 td,
-                limit=args.limit or HARD_LIMIT,
+                limit=args.limit,
                 resolve_oa=not args.no_resolve_oa,
                 http_only=args.http_only,
+                rebuild_queue=args.rebuild_queue,
             )
             for plan in plans:
                 print(f"\n{plan['candidate_id']}: {plan['title'][:70]}")
@@ -373,8 +387,6 @@ def _handle_import_screening(args: argparse.Namespace) -> int:
     if not candidates_path.exists():
         print(f"error: {candidates_path} not found. Run search first.", file=sys.stderr)
         return 2
-    if migrate_stale_stage1(out_dir):
-        print("migrated stale screening_stage1.jsonl directory from pre-fix state")
     try:
         n = import_agent_screening(candidates_path, [Path(p) for p in args.batch], out_dir)
     except Exception as exc:
@@ -666,7 +678,6 @@ def _handle_probe(args: argparse.Namespace) -> int:
             out_dir=Path(args.out),
             provider=provider,
             query_id=args.query_id,
-            allow_unapproved_plan=True,
         )
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -686,6 +697,7 @@ _HANDLERS: dict[str, object] = {
     "search": _handle_search,
     "acquire": _handle_acquire,
     "ingest": _handle_ingest,
+    "packets": _handle_packets,
     "import-screening": _handle_import_screening,
     "read": _handle_read,
     "synthesize": _handle_synthesize,

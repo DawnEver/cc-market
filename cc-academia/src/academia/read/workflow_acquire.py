@@ -11,18 +11,6 @@ from academia.core.errors import UsageError
 from academia.core.paths import ensure_dir
 from academia.read.state import mark_step
 
-# ---------------------------------------------------------------------------
-# Path helpers
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# 1. Search pipeline
-# ---------------------------------------------------------------------------
-
-# 2. Acquire pipeline
-# ---------------------------------------------------------------------------
-
 
 def run_acquire(
     topic_dir: Path,
@@ -173,6 +161,27 @@ def run_acquire(
     return result
 
 
-# ---------------------------------------------------------------------------
-# 3. Ingest pipeline
-# ---------------------------------------------------------------------------
+def plan_acquire(
+    topic_dir: Path,
+    *,
+    limit: int | None = None,
+    resolve_oa: bool = True,
+    http_only: bool = False,
+    rebuild_queue: bool = False,
+) -> list[dict[str, Any]]:
+    """Each queued paper's source plan (``candidate_id``, ``title``, ``sources``); downloads nothing."""
+    from academia.documents.acquire.engine import HARD_LIMIT, plan_sources
+    from academia.read.acquire_pipeline import write_download_queue
+
+    queue_path = topic_dir / "download" / "download_queue.json"
+    if rebuild_queue or not queue_path.exists():
+        write_download_queue(
+            topic_dir / "screening" / "screening_stage1.jsonl", topic_dir / "download"
+        )
+    return plan_sources(
+        queue_path,
+        topic_dir,
+        limit=limit or HARD_LIMIT,
+        resolve_oa=resolve_oa,
+        http_only=http_only,
+    )

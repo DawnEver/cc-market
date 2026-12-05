@@ -28,8 +28,11 @@ SEARCH_FIELDS = (
 PUBLICATION_TYPES = {"Journals": "JournalArticle", "Conferences": "Conference"}
 
 
+KEY_ENV = "S2_API_KEY"
+
+
 def api_key() -> str:
-    return environment.text("S2_API_KEY")
+    return environment.text(KEY_ENV)
 
 
 def open_access_pdf(record: dict[str, Any]) -> str:
@@ -81,6 +84,7 @@ def to_paper(record: dict[str, Any]) -> Paper:
 
 class SemanticScholar(PaperSource):
     request_delay = 3.0  # the free tier allows roughly 100 requests per 5 minutes
+    key_env = KEY_ENV
 
     @property
     def name(self) -> str:

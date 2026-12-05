@@ -83,7 +83,6 @@ def probe(topic_dir: Path, provider: PaperSource, **kwargs) -> int:
         queries_path=topic_dir / "queries.toml",
         out_dir=topic_dir,
         provider=provider,
-        allow_unapproved_plan=True,
         **kwargs,
     )
 

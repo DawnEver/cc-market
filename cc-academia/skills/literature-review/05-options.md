@@ -7,7 +7,7 @@ Once the core pipeline is done, the follow-on capabilities are a menu the user c
 **The AI call layers are decoupled: fabric first, litellm as fallback, the agent decides as needed.** The layers are independent of one another:
 
 - **fabric** -- preferred. Claude Code's tool names are `fabric__call` / `fabric__fan_out`; Codex's equivalents are `mcp__fabric__call` / `mcp__fabric__fan_out`. Use the names the current host actually exposes; never treat one host's prefix as part of the protocol. provider = **deepseek**, default model **deepseek-v4-flash**.
-- **litellm** (`chat()` in `ai/client.py`) -- the fallback for fabric; kept, not deleted.
+- **litellm** (`academia.core.ai`) -- the fallback for fabric; kept, not deleted.
 - **CLI read/synthesize** -- runs through litellm; kept, usable as a fallback.
 
 **Before every AI call, ask the user to confirm which backend + which model** (e.g. "fabric/deepseek-v4-flash for this paper, or litellm?"). List the task + a recommendation and wait for the user to confirm before starting. Never silently use the default.

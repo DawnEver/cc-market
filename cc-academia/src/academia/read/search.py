@@ -1,4 +1,4 @@
-"""Search orchestration — probe, search, dedupe across providers."""
+"""One provider's probe and full search over the query plan, and the cross-provider dedupe."""
 
 from __future__ import annotations
 
@@ -13,71 +13,38 @@ from typing import Any
 
 from academia.core.errors import EXIT_SOURCE, UsageError
 from academia.core.http import ACCOUNT_STATUSES, error_status
-
-# Provider factory lives in the providers package; re-exported for callers.
 from academia.read.candidates import candidate_from_paper
-from academia.sources import get_source  # noqa: F401
+from academia.read.models import QueryItem
 from academia.sources.base import PaperSource
 
-# ---------------------------------------------------------------------------
-# Helpers — unwrap query dicts into provider call args
-# ---------------------------------------------------------------------------
-
-
-def _query_expression(query: dict[str, Any]) -> str:
-    expr = str(query.get("expression", "")).strip()
-    if not expr:
-        raise UsageError(f"query {query.get('query_id', '?')} has no expression")
-    return expr
-
-
-#: Options a plan, brief or workspace may set on a query. ``page``,
-#: ``per_page``, ``timeout``, ``query_id`` and ``expression`` are the caller's
-#: and are passed explicitly — forwarding one of them from here would be a
-#: duplicate-keyword TypeError. ``search_scope`` is not listed because no source
-#: has ever accepted it, so it was only ever a way to fail.
+#: Options a query may narrow; the brief's ``[constraints]`` supplies the rest.
+#: ``page``, ``per_page``, ``timeout``, ``query_id`` and ``expression`` are the
+#: caller's and are passed explicitly — forwarding one of them from here would
+#: be a duplicate-keyword TypeError.
 QUERY_OPTION_KEYS = ("year_from", "year_to", "content_types", "sort")
 
 
-def _query_defaults(plan: dict[str, Any], queries_path: Path) -> dict[str, Any]:
-    """Options a query inherits when it names none, least specific first.
+def _query_defaults(queries_path: Path) -> dict[str, Any]:
+    """The brief's ``[constraints]`` as query options: the one source of a review's
+    year range and content types. ``{}`` when the plan has no brief beside it."""
+    from academia.read.brief import BRIEF_FILE
+    from academia.read.models import ResearchBrief
+    from academia.read.schema import load_model
 
-    Three layers, because they are three different statements and only one of
-    them used to be read at all:
-
-    * ``workspace.toml [defaults]`` — this workspace's fallback;
-    * the brief's ``[constraints]`` — the scope the researcher approved;
-    * ``queries.toml [constraints]`` — inside the query plan's own approval
-      hash, so the layer the user actually signed off on. It wins.
-    """
-    from academia.read.brief import brief_constraints
-    from academia.read.schema import load_data
-
-    def wanted(table: Any) -> dict[str, Any]:
-        if not isinstance(table, dict):
-            return {}
-        return {k: v for k, v in table.items() if k in QUERY_OPTION_KEYS and v is not None}
-
-    defaults: dict[str, Any] = {}
-
-    workspace_path = queries_path.resolve().parent / "workspace.toml"
-    if workspace_path.is_file():
-        workspace = load_data(workspace_path)
-        if isinstance(workspace, dict):
-            defaults.update(wanted(workspace.get("defaults")))
-
-    defaults.update(wanted(brief_constraints(queries_path, plan)))
-    defaults.update(wanted(plan.get("constraints")))
-    return defaults
+    brief_path = queries_path.resolve().parent / BRIEF_FILE
+    if not brief_path.is_file():
+        return {}
+    constraints = load_model(ResearchBrief, brief_path).constraints.to_dict()
+    return {k: v for k, v in constraints.items() if k in QUERY_OPTION_KEYS and v not in (None, [])}
 
 
 def _query_kwargs(
-    query: dict[str, Any], *, defaults: dict[str, Any], provider: PaperSource
+    query: QueryItem, *, defaults: dict[str, Any], provider: PaperSource
 ) -> tuple[dict[str, Any], list[str]]:
     """Resolve one query's options against what *provider* actually accepts.
 
     Returns ``(kwargs, dropped)``. Precedence is *defaults*, then the query's own
-    non-null values.
+    set values.
 
     Anything the provider's signature does not name is dropped **and reported**.
     Silently discarding it is what made every date bound in every brief
@@ -88,8 +55,8 @@ def _query_kwargs(
 
     resolved = dict(defaults)
     for key in QUERY_OPTION_KEYS:
-        if query.get(key) is not None:
-            resolved[key] = query[key]
+        if getattr(query, key) is not None:
+            resolved[key] = getattr(query, key)
 
     accepted = accepted_search_kwargs(provider)
     if accepted is None:
@@ -194,31 +161,12 @@ def run_probe(
     out_dir: Path,
     provider: PaperSource,
     query_id: str | None = None,
-    allow_unapproved_plan: bool = False,
     timeout_seconds: int = 30,
 ) -> int:
     """Probe each enabled query via *provider* and write results to *out_dir*."""
-    from academia.read.query import require_approved_plan
-    from academia.read.schema import load_data
+    from academia.read.query import load_queries
 
-    plan = load_data(queries_path)
-    if not isinstance(plan, dict):
-        raise UsageError(f"{queries_path} must contain a TOML table")
-
-    if not allow_unapproved_plan:
-        require_approved_plan(plan, queries_path=queries_path)
-
-    query_list = plan.get("queries", [])
-    if not isinstance(query_list, list) or not query_list:
-        raise UsageError("queries.toml does not contain any queries")
-
-    enabled = [q for q in query_list if isinstance(q, dict) and q.get("enabled") is True]
-    if query_id:
-        enabled = [q for q in enabled if q.get("query_id") == query_id]
-        if not enabled:
-            raise UsageError(f"enabled query id not found: {query_id}")
-    if not enabled:
-        raise UsageError("queries.toml does not contain any enabled queries")
+    enabled = load_queries(queries_path, query_id)
 
     # Namespace per provider so multi-provider runs never overwrite each other.
     probe_dir = out_dir / "probe" / provider.name
@@ -233,7 +181,7 @@ def run_probe(
     #: Dropped-option sets already announced, so a provider that cannot filter
     #: by content type says so once instead of once per query.
     warned: set[tuple[str, ...]] = set()
-    defaults = _query_defaults(plan, queries_path)
+    defaults = _query_defaults(queries_path)
 
     def record(row: dict[str, Any], audit: dict[str, Any]) -> None:
         """Write one query's verdict to all three artifacts at once.
@@ -250,8 +198,8 @@ def run_probe(
         _append_jsonl(probe_dir / "probe_audit.log", audit)
 
     for query in enabled:
-        qid = str(query.get("query_id", "")).strip()
-        raw_expression = _query_expression(query)
+        qid = query.query_id
+        raw_expression = query.expression
         expression = provider.adapt_expression(raw_expression)
         kwargs, dropped = _query_kwargs(query, defaults=defaults, provider=provider)
         audit_base = {
@@ -262,7 +210,7 @@ def run_probe(
             "search_expression": raw_expression,
             "dropped_kwargs": dropped,
         }
-        purpose = query.get("purpose", "")
+        purpose = query.purpose
 
         # The account has nothing left to give, so every remaining query has the
         # same answer. Recording that once and stopping beats probing on: a run
@@ -408,72 +356,19 @@ def search_provider(
     provider: PaperSource,
     max_pages: int = 5,
     rows_per_page: int = 25,
-    delay_seconds: float = 1.0,
     query_id: str | None = None,
-    allow_unapproved_plan: bool = False,
-    evaluation_path: Path | None = None,
     timeout_seconds: int = 30,
 ) -> tuple[int, list[dict[str, Any]]]:
-    """Run bounded full metadata searches for eligible queries.
+    """Run bounded full metadata searches for the enabled queries.
 
     Returns (exit_code, normalized_records). All on-disk artifacts are
     namespaced per provider so multi-provider runs cannot collide.
     """
-    from academia.read.query import query_plan_sha256, require_approved_plan
-    from academia.read.schema import load_data
+    from academia.read.query import load_queries
 
-    plan = load_data(queries_path)
-    if not isinstance(plan, dict):
-        raise UsageError(f"{queries_path} must contain a TOML table")
-
-    if not allow_unapproved_plan:
-        require_approved_plan(plan, queries_path=queries_path)
-
-    if not (1 <= max_pages <= 100 and 1 <= rows_per_page <= 100 and delay_seconds >= 0):
-        raise UsageError("max_pages/rows_per_page must be 1..100; delay must be non-negative")
-
-    query_list = plan.get("queries", [])
-    if not isinstance(query_list, list):
-        raise UsageError("queries.toml does not contain any queries")
-
-    enabled = [q for q in query_list if isinstance(q, dict) and q.get("enabled") is True]
-    if query_id:
-        enabled = [q for q in enabled if q.get("query_id") == query_id]
-
-    # Validate evaluation eligibility
-    if not allow_unapproved_plan:
-        if evaluation_path is None or not evaluation_path.exists():
-            raise UsageError(
-                "query evaluation is required before full metadata search; run "
-                "`academia-read search` without --skip-probe"
-            )
-        eval_artifact = load_data(evaluation_path)
-        if not isinstance(eval_artifact, dict) or eval_artifact.get(
-            "queries_sha256"
-        ) != query_plan_sha256(plan):
-            raise UsageError(
-                "query evaluation belongs to a different query plan; rerun `academia-read search` without --skip-probe"
-            )
-        suggestions = eval_artifact.get("suggestions")
-        if not isinstance(suggestions, list):
-            raise UsageError("query evaluation must contain suggestions")
-        by_id = {
-            str(item.get("query_id")): item
-            for item in suggestions
-            if isinstance(item, dict) and item.get("query_id")
-        }
-        eligible = []
-        for q in enabled:
-            qid = str(q.get("query_id", ""))
-            ev = by_id.get(qid)
-            if ev is None:
-                raise UsageError(f"query evaluation is missing enabled query: {qid}")
-            if ev.get("eligible_for_full_search") is not True:
-                raise UsageError(
-                    f"query is not eligible for full search: {qid} ({ev.get('classification', 'unknown')})"
-                )
-            eligible.append(q)
-        enabled = eligible
+    if not (1 <= max_pages <= 100 and 1 <= rows_per_page <= 100):
+        raise UsageError("--max-pages and --rows-per-page must be 1..100")
+    enabled = load_queries(queries_path, query_id)
 
     search_dir = out_dir / "search"
     search_dir.mkdir(parents=True, exist_ok=True)
@@ -482,12 +377,12 @@ def search_provider(
     records_out: list[dict[str, Any]] = []
     audits: list[dict[str, Any]] = []
     warned: set[tuple[str, ...]] = set()
-    defaults = _query_defaults(plan, queries_path)
+    defaults = _query_defaults(queries_path)
     exit_code = 0
 
     for query in enabled:
-        qid = str(query.get("query_id", ""))
-        raw_expression = _query_expression(query)
+        qid = query.query_id
+        raw_expression = query.expression
         expression = provider.adapt_expression(raw_expression)
 
         kwargs, dropped = _query_kwargs(query, defaults=defaults, provider=provider)
@@ -576,7 +471,7 @@ def search_provider(
                 )
                 candidate.update(
                     {
-                        "query_purpose": query.get("purpose", ""),
+                        "query_purpose": query.purpose,
                         "page_position": position,
                         "result_position": rank,
                     }

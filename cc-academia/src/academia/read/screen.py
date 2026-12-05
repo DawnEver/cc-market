@@ -1,7 +1,4 @@
-"""Abstract screening — packet creation, agent-screening import, and keyword filtering.
-
-Two-stage abstract screening: rule-based prefilter, then agent judgement.
-"""
+"""Abstract screening: packets for the screeners, validated import of their decisions, keyword filter."""
 
 from __future__ import annotations
 
@@ -12,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from academia.core.errors import UsageError
-from academia.core.jsonl import read_jsonl
+from academia.core.jsonl import read_jsonl, write_jsonl
 from academia.read.models import Candidate, ScreeningDecision
 
 _META = ("title", "publication_year", "publication_title", "doi", "html_url", "pdf_url")
@@ -22,28 +19,26 @@ _PRIORITIES = {"none", "low", "medium", "high"}
 _SKIP = {"local_pdf_path", "pdf_path", "pdf_sha256", "full_text", "pdf_text"}
 
 
-def _load(path: Path) -> list[dict[str, Any]]:
-    if path.suffix.lower() == ".jsonl":
-        return [json.loads(line) for line in path.read_text("utf-8").splitlines() if line.strip()]
-    if path.suffix.lower() == ".json":
-        data = json.loads(path.read_text("utf-8"))
-        return data.get("items", data) if isinstance(data, dict) else data
-    with path.open("r", encoding="utf-8-sig", newline="") as fh:
-        return list(csv.DictReader(fh))
+#: Candidates per screening packet: one screener's batch.
+DEFAULT_PACKET_SIZE = 100
 
 
 # ---------------------------------------------------------------------------
-# Screening packet
+# Screening packets
 # ---------------------------------------------------------------------------
 
 
-def write_screening_packet(candidates_path: Path, out_dir: Path) -> int:
-    """Create an abstract-only screening packet (JSONL + CSV)."""
-    rows = [{k: v for k, v in r.items() if k not in _SKIP} for r in _load(candidates_path)]
+def write_screening_packets(
+    candidates_path: Path, out_dir: Path, packet_size: int = DEFAULT_PACKET_SIZE
+) -> list[Path]:
+    """Write the abstract-only screening packet, whole (``screening_packet.jsonl`` and
+    ``.csv``) and split into ``packets/packet_NNN.jsonl`` of *packet_size* candidates, one
+    per screener; return the packet paths."""
+    if packet_size < 1:
+        raise UsageError("--packet-size must be at least 1")
+    rows = [{k: v for k, v in r.items() if k not in _SKIP} for r in read_jsonl(candidates_path)]
     out_dir.mkdir(parents=True, exist_ok=True)
-    with (out_dir / "screening_packet.jsonl").open("w", encoding="utf-8") as fh:
-        for row in rows:
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    write_jsonl(out_dir / "screening_packet.jsonl", rows)
     fields = sorted({k for row in rows for k in row})
     with (out_dir / "screening_packet.csv").open("w", encoding="utf-8-sig", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=fields)
@@ -55,7 +50,16 @@ def write_screening_packet(candidates_path: Path, out_dir: Path) -> int:
                     for k, v in row.items()
                 }
             )
-    return len(rows)
+    packet_dir = out_dir / "packets"
+    if packet_dir.exists():
+        shutil.rmtree(packet_dir)
+    packet_dir.mkdir()
+    packets = []
+    for n, start in enumerate(range(0, len(rows), packet_size), start=1):
+        path = packet_dir / f"packet_{n:03d}.jsonl"
+        write_jsonl(path, rows[start : start + packet_size])
+        packets.append(path)
+    return packets
 
 
 # ---------------------------------------------------------------------------
@@ -190,29 +194,3 @@ def filter_by_keywords(
         return all(kw in hs for kw in lowered) if mode == "all" else any(kw in hs for kw in lowered)
 
     return [c for c in candidates if _matches(c)]
-
-
-def migrate_stale_stage1(out_dir: Path) -> bool:
-    """Hoist screening_stage1.jsonl out of the directory an old import-screening bug left in its place;
-    True when it migrated one."""
-    # Migrate away a stale directory left by the pre-fix code, which passed the
-    # full file path as `out_dir` and thereby created a DIRECTORY at
-    # screening/screening_stage1.jsonl/ with the real file nested inside.
-    # Downstream readers open that same path as a file, so leaving it behind
-    # turns the next acquire/repair run into an IsADirectoryError.
-    stale = out_dir / "screening_stage1.jsonl"
-    if stale.is_dir():
-        nested = stale / "screening_stage1.jsonl"
-        if not nested.is_file():
-            raise UsageError(
-                f"{stale} is a directory from the old import-screening bug "
-                "with no nested screening_stage1.jsonl to migrate — remove it manually."
-            )
-        # os.replace cannot move a file onto an existing directory on Windows.
-        # Stage the file in a sibling path, drop the directory, then hoist.
-        staged = out_dir / "screening_stage1.jsonl.migrating"
-        nested.replace(staged)
-        shutil.rmtree(stale)
-        staged.replace(out_dir / "screening_stage1.jsonl")
-        return True
-    return False

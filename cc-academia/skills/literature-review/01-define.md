@@ -14,24 +14,33 @@ Define the research topic and scope interactively.
    ```bash
    uv run --project "<plugin-root>" academia-read init "<topic>" --language <tag>
    ```
-   Creates `ongoing/<slug>/` with `workspace.toml` and all subdirectories.
+   Creates `ongoing/<slug>/` with its stage directories, `workspace.toml` (providers,
+   output language, Zotero collection) and skeletons of `research_brief.toml` and
+   `queries.toml` that show every field of their schema.
 
-4. **Agent helps user define the research brief**. Work through interactively:
+4. **Fill in the brief with the user**, in `research_brief.toml`:
    - `original_request` — the user's question in their own words
-   - Free-text fields (`research_objective`, criteria, `rationale`) in the output language; `concept_id`, `role` and search `term`/`synonyms` stay English
    - `research_objective` — focused, answerable statement
-   - `inclusion_criteria` — what makes a paper eligible
-   - `exclusion_criteria` — what disqualifies a paper
-   - `constraints` (year range, content types — agent proposes reasonable defaults)
-   - `concepts` — taxonomy table. Each: `concept_id`, `role`, `term`, `synonyms`, `rationale`, `source`, `selected`
+   - `inclusion_criteria` / `exclusion_criteria` — what makes a paper eligible / disqualifies it
+   - `[constraints]` — `year_from`, `year_to`, `content_types`, `preferred_venues`. **The one
+     place the review's year range lives**: every query of every provider inherits it (a
+     query may narrow it for itself in `queries.toml`). Propose reasonable defaults; unset
+     means no bound.
+   - `[existing_references]` — the project's own reference list, so screening never
+     re-judges a paper the manuscript already cites: `dois = [...]` and/or `bibtex =
+     ["../paper/refs.bib"]` (relative to the workspace), and `action = "drop"` (default:
+     kept out of the screening packets, listed in `search/known_references.jsonl`) or
+     `"mark"` (kept in, flagged `known_reference`). Ask whether the project has a
+     reference list; skip the table when it has none.
+   - `[[concepts]]` — taxonomy. Each: `concept_id`, `role` (`must` | `should` | `context` |
+     `evidence` | `exclude`), `term`, `synonyms`, `rationale`, `source`, `selected`
+   - Free-text fields in the output language; `concept_id`, `role` and search `term`/`synonyms` stay English.
 
 5. **Show concept table** as keyword grid. Let user edit. Iterate until satisfied.
 
-6. **Write** `ongoing/<slug>/research_brief.toml`.
+6. **User confirms** the brief in conversation. That confirmation is the gate.
 
-7. **User confirms** the brief. Verbal OK is sufficient — no crypto ceremony.
-
-8. Proceed to step 02 (search).
+7. Proceed to step 02 (search).
 
 ## Existing workspace
 

@@ -28,6 +28,30 @@ build if they drift.
 - `render --block-section TITLE` (repeatable): changed paragraphs in the named sections (e.g. References) are
   one whole-paragraph deletion plus one insertion; word stays the global default.
 
+### Changed: literature-review pipeline (refactor batch 9, ruling 2026-12-05)
+
+- The hash approval mechanism is retired: no approval hashes, `require_approved_plan`,
+  `allow_unapproved_plan`, evaluation gate or `confirm-brief`/`confirm-queries` texts. The user's verbal
+  confirmation in the skill is the gate. Query evaluation (`search/evaluation/<provider>/query_evaluation.md`)
+  is advisory only.
+- One schema per workspace file, in `read/models.py`; `init` renders `workspace.toml` and skeletons of
+  `research_brief.toml` and `queries.toml` from it. The brief's `[constraints]` is the one source of the year
+  range and content types (a query may still narrow its own).
+- New brief table `[existing_references]` (`dois`, `bibtex`, `action = "drop" | "mark"`): papers the project
+  already cites are kept out of the screening packets (`search/known_references.jsonl`) or flagged
+  `known_reference`.
+- `search --packet-size N` writes `screening/packets/packet_NNN.jsonl`; `packets --topic <slug> --size N`
+  re-splits without searching. `--delay` is now a real per-provider floor between requests.
+- A provider that refuses the account (429, rejected key, quota) is reported with a remedy: the key variable
+  (`PaperSource.key_env`, e.g. `S2_API_KEY`), a longer `--delay`, or `--provider` to leave it out.
+- `workflow_search.run_search` is `run_search_phase`; the CLI imports `get_source` from `academia.sources`.
+- **Migration**: a workspace written earlier stops with "retired field(s): ..." until
+  `academia-read repair --topic <slug>` is run once. It removes `approval`/`status` (brief),
+  `approval`/`brief_ref`/`constraints` (queries), `defaults`/`description`/`lenses`/`pdf_store`/`parent` and
+  `zotero.group_id`/`sync_notes`/`sync_attachments` (workspace), moving the retired year range and content
+  types into the brief's `[constraints]` (queries.toml's wins, as it did); it also hoists a
+  `screening_stage1.jsonl` an old import left inside a directory (formerly done on every `import-screening`).
+
 ### Changed: layering (refactor batch 2)
 
 - `check/*` are library functions returning results (`prose.lint_files`, `table.lint_table_files`,

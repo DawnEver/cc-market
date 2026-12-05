@@ -1,4 +1,4 @@
-"""Lightweight data loading and validation."""
+"""Loading the workspace's TOML and JSON files."""
 
 from __future__ import annotations
 
@@ -7,6 +7,9 @@ from pathlib import Path
 from typing import Any
 
 import rtoml
+
+from academia.core.errors import UsageError
+from academia.read.models import retired_fields
 
 
 def load_data(path: Path) -> Any:
@@ -17,15 +20,27 @@ def load_data(path: Path) -> Any:
         return json.load(f)
 
 
-def dump_data(data: Any, path: Path) -> None:
-    """Write data as TOML or JSON based on extension."""
-    with path.open("w", encoding="utf-8") as f:
-        if path.suffix.lower() in {".toml"}:
-            rtoml.dump(data, f)
-        elif path.suffix.lower() in {".json"}:
-            json.dump(data, f, indent=2, ensure_ascii=True)
-        else:
-            rtoml.dump(data, f)
+def load_table(path: Path) -> dict[str, Any]:
+    """A workspace file's top-level table; a file still carrying a retired field
+    stops here and names the one-time repair."""
+    data = load_data(path)
+    if not isinstance(data, dict):
+        raise UsageError(f"{path} must contain a TOML table")
+    retired = retired_fields(path.name, data)
+    if retired:
+        raise UsageError(
+            f"{path} still has retired field(s): {', '.join(retired)}.\n"
+            f"Run once: academia-read repair --topic {path.parent.name}"
+        )
+    return data
+
+
+def load_model[T](cls: type[T], path: Path) -> T:
+    """*path* parsed into the dataclass *cls* that defines its schema (models.py)."""
+    try:
+        return cls.from_dict(load_table(path))  # type: ignore[attr-defined]
+    except ValueError as error:
+        raise UsageError(f"{path}: {error}") from error
 
 
 def require_keys(data: dict, *keys: str) -> list[str]:

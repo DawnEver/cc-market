@@ -118,9 +118,9 @@ def fake_registry(monkeypatch):
 
 
 def test_multi_provider_search_no_overwrite_no_dup(topic_dir, fake_registry):
-    from academia.read.workflow_search import run_search
+    from academia.read.workflow_search import run_search_phase
 
-    result = run_search(topic_dir, provider=["fake_a", "fake_b"], skip_probe=True)
+    result = run_search_phase(topic_dir, provider=["fake_a", "fake_b"], skip_probe=True)
 
     assert result["candidates_count"] == 4, "each provider's records must survive, no dup/overwrite"
 
@@ -142,9 +142,9 @@ def test_multi_provider_search_no_overwrite_no_dup(topic_dir, fake_registry):
 
 
 def test_multi_provider_probe_isolated_and_evaluated(topic_dir, fake_registry):
-    from academia.read.workflow_search import run_search
+    from academia.read.workflow_search import run_search_phase
 
-    result = run_search(topic_dir, provider=["fake_a", "fake_b"], skip_probe=False)
+    result = run_search_phase(topic_dir, provider=["fake_a", "fake_b"], skip_probe=False)
 
     probe_root = topic_dir / "search" / "probe"
     assert (probe_root / "fake_a" / "probe_results.jsonl").is_file()
@@ -153,9 +153,9 @@ def test_multi_provider_probe_isolated_and_evaluated(topic_dir, fake_registry):
 
 
 def test_provider_failure_is_collected_not_swallowed(topic_dir, fake_registry):
-    from academia.read.workflow_search import run_search
+    from academia.read.workflow_search import run_search_phase
 
-    result = run_search(topic_dir, provider=["fake_a", "fake_boom"], skip_probe=True)
+    result = run_search_phase(topic_dir, provider=["fake_a", "fake_boom"], skip_probe=True)
 
     assert result["candidates_count"] == 2, "healthy provider still delivers"
     assert result["failures"], "failing provider must be reported in result['failures']"

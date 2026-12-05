@@ -1,4 +1,4 @@
-"""Data models for Literature Review — replaces all JSON Schema files."""
+"""Data models of the literature-review workspace: each file's schema is defined here once."""
 
 from __future__ import annotations
 
@@ -79,74 +79,35 @@ class Serde:
 
 
 # ---------------------------------------------------------------------------
-# Shared primitives
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class Approval(Serde):
-    approved: bool = False
-    approved_at: str | None = None
-    approved_by: str | None = None
-    hash: str | None = None  # research_scope_sha256 / queries_sha256 / screening_sha256
-
-
-# ---------------------------------------------------------------------------
-# Workspace
+# Workspace (workspace.toml)
 # ---------------------------------------------------------------------------
 
 
 @dataclass
 class ZoteroBinding(Serde):
-    """Flat collection per workspace — no nested subcollections in Zotero.
+    """The one shared Zotero collection a workspace's papers go to.
 
-    Principles:
-      - One workspace → one Zotero collection (flat, human-readable).
-      - The workspace slug is the collection name by default.
-      - Tags are used for cross-cutting labels (e.g. "to-read", "key-paper").
-      - The zotero_registry.jsonl file is the single source of truth for
-        workspace↔Zotero linkage.
+    Names are not unique in Zotero, so ``collection_key`` wins when set; the
+    workspace's own identity there is its tag set plus ``zotero_registry.jsonl``.
     """
 
     collection_key: str = ""
-    collection_name: str = ""  # derived from workspace slug; populated by init/sync
-    group_id: str | None = None
-    sync_notes: bool = True
-    sync_attachments: bool = True  # PDFs are the primary reason for Zotero
+    collection_name: str = ""
     tags: list[str] = field(default_factory=list)
 
 
 @dataclass
-class ZoteroRegistryEntry(Serde):
-    """One row in a workspace's zotero_registry.jsonl — bridges workspace ↔ Zotero."""
-
-    candidate_id: str
-    zotero_key: str  # 8-char Zotero item key
-    title: str = ""
-    doi: str = ""
-    date_synced: str = ""  # ISO timestamp
-    pdf_attached: bool = False
-    notes_synced: bool = False
-    zotero_collection: str = ""  # collection name this entry lives in
-
-
-@dataclass
-class WorkspaceConstraints(Serde):
-    year_from: int = 2018
-    year_to: int = 2026
-    content_types: list[str] = field(default_factory=lambda: ["Journals", "Conferences"])
-    preferred_venues: list[str] = field(default_factory=list)
+class OutputSettings(Serde):
+    #: BCP 47 tag of every human-readable artifact; keys, enums, titles,
+    #: authors and DOIs never change language.
+    language: str = "en"
 
 
 @dataclass
 class Workspace(Serde):
-    workspace_id: str
-    name: str
-    description: str = ""
+    workspace_id: str = ""
+    name: str = ""
     created_at: str = ""
-    zotero: ZoteroBinding = field(default_factory=ZoteroBinding)
-    defaults: WorkspaceConstraints = field(default_factory=WorkspaceConstraints)
-    lenses: list[str] = field(default_factory=list)
     # OpenAlex, not IEEE: it is the only source that both searches and enriches,
     # it needs no session, and its CC0 licence is what the accumulating store is
     # built on. IEEE is a supplement — its search endpoint ignores its own
@@ -154,12 +115,12 @@ class Workspace(Serde):
     # affiliations nor index terms — so a workspace that defaults to IEEE alone
     # can return no candidates for reasons unrelated to the literature.
     providers: list[str] = field(default_factory=lambda: ["openalex"])
-    pdf_store: str = ""
-    parent: str = ""
+    output: OutputSettings = field(default_factory=OutputSettings)
+    zotero: ZoteroBinding = field(default_factory=ZoteroBinding)
 
 
 # ---------------------------------------------------------------------------
-# Research Brief
+# Research Brief (research_brief.toml)
 # ---------------------------------------------------------------------------
 
 
@@ -175,45 +136,108 @@ class Concept(Serde):
 
 
 @dataclass
+class Constraints(Serde):
+    """The review's search bounds: the one place a year range is stated.
+
+    A query in queries.toml may narrow one of these for itself; nothing else
+    sets them.
+    """
+
+    year_from: int | None = None
+    year_to: int | None = None
+    content_types: list[str] = field(default_factory=list)
+    preferred_venues: list[str] = field(default_factory=list)
+
+
+#: What the search does with a candidate the project already cites.
+KNOWN_REFERENCE_ACTIONS = ("drop", "mark")
+
+
+@dataclass
+class ExistingReferences(Serde):
+    """Papers the project already cites, so screening never re-judges them.
+
+    ``bibtex`` paths are relative to the workspace directory (or absolute).
+    ``drop`` keeps them out of the screening packets (listed in
+    ``search/known_references.jsonl``); ``mark`` keeps them in, flagged
+    ``known_reference``.
+    """
+
+    dois: list[str] = field(default_factory=list)
+    bibtex: list[str] = field(default_factory=list)
+    action: str = "drop"
+
+
+@dataclass
 class ResearchBrief(Serde):
-    brief_id: str
-    original_request: str
-    research_objective: str
+    original_request: str = ""
+    research_objective: str = ""
     inclusion_criteria: list[str] = field(default_factory=list)
     exclusion_criteria: list[str] = field(default_factory=list)
-    year_from: int = 2018
-    year_to: int = 2026
-    content_types: list[str] = field(default_factory=lambda: ["Journals", "Conferences"])
-    preferred_venues: list[str] = field(default_factory=list)
+    constraints: Constraints = field(default_factory=Constraints)
     concepts: list[Concept] = field(default_factory=list)
-    approval: Approval | None = None
-    topic_id: str = ""
-    created_at: str = ""
+    existing_references: ExistingReferences = field(default_factory=ExistingReferences)
 
-    def to_dict(self) -> dict:
-        d = asdict(self)
-        d["constraints"] = {
-            "year_from": d.pop("year_from"),
-            "year_to": d.pop("year_to"),
-            "content_types": d.pop("content_types"),
-            "preferred_venues": d.pop("preferred_venues"),
-        }
-        return d
 
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> ResearchBrief:
-        # Accept both the flat layout and the nested 'constraints' layout
-        constraints = data.get("constraints")
-        if isinstance(constraints, dict):
-            data = {
-                **data,
-                **{
-                    k: constraints[k]
-                    for k in ("year_from", "year_to", "content_types", "preferred_venues")
-                    if k in constraints
-                },
-            }
-        return super().from_dict(data)
+# ---------------------------------------------------------------------------
+# Query plan (queries.toml)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class QueryItem(Serde):
+    """One Boolean query, run against every provider of the search.
+
+    ``year_from`` / ``year_to`` / ``content_types`` / ``sort`` narrow the
+    brief's constraints for this query only; unset means the brief's value.
+    """
+
+    query_id: str
+    expression: str
+    purpose: str = ""
+    enabled: bool = True
+    concept_ids: list[str] = field(default_factory=list)
+    year_from: int | None = None
+    year_to: int | None = None
+    content_types: list[str] | None = None
+    sort: str | None = None
+
+
+@dataclass
+class QueryPlan(Serde):
+    queries: list[QueryItem] = field(default_factory=list)
+
+
+#: Fields these files no longer have (dotted for nested tables). Loading a file
+#: that still carries one stops with the repair command; `academia-read repair`
+#: rewrites it once (read/repair.py, migrate_files).
+RETIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    "workspace.toml": (
+        "defaults",
+        "description",
+        "lenses",
+        "pdf_store",
+        "parent",
+        "zotero.group_id",
+        "zotero.sync_notes",
+        "zotero.sync_attachments",
+    ),
+    "research_brief.toml": ("approval", "status"),
+    "queries.toml": ("approval", "brief_ref", "constraints"),
+}
+
+
+def retired_fields(file_name: str, data: dict[str, Any]) -> list[str]:
+    """The retired fields *data* (the content of *file_name*) still carries."""
+    found = []
+    for dotted in RETIRED_FIELDS.get(file_name, ()):
+        table: Any = data
+        *parents, leaf = dotted.split(".")
+        for key in parents:
+            table = table.get(key) if isinstance(table, dict) else None
+        if isinstance(table, dict) and leaf in table:
+            found.append(dotted)
+    return found
 
 
 # ---------------------------------------------------------------------------
@@ -256,79 +280,6 @@ class ScreeningDecision(Serde):
 
 
 # ---------------------------------------------------------------------------
-# Query Plan
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class QueryItem(Serde):
-    query_id: str
-    purpose: str
-    provider: str = "ieee_xplore"
-    expression: str = ""
-    year_from: int = 2018
-    year_to: int = 2026
-    content_types: list[str] = field(default_factory=lambda: ["Journals", "Conferences"])
-    sort: str = "relevance"
-    enabled: bool = True
-    concept_ids: list[str] = field(default_factory=list)
-
-
-@dataclass
-class QueryPlan(Serde):
-    queries: list[QueryItem] = field(default_factory=list)
-    brief_ref: dict[str, str] = field(default_factory=dict)
-    approval: Approval | None = None
-
-
-# ---------------------------------------------------------------------------
-# Download & Ingest manifests
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class DownloadItem(Serde):
-    candidate_id: str
-    title: str
-    pdf_path: str = ""
-    sha256: str = ""
-    pdf_bytes: int = 0
-    acquisition_method: str = ""
-    acquired_at: str = ""
-    screening_reason: str = ""
-    reading_questions: list[str] = field(default_factory=list)
-
-
-@dataclass
-class DownloadManifest(Serde):
-    manifest_id: str
-    run_id: str
-    papers: list[DownloadItem] = field(default_factory=list)
-    approved_brief_sha256: str = ""
-
-
-@dataclass
-class IngestItem(Serde):
-    candidate_id: str
-    pdf_path: str
-    output_path: str
-    status: str = "failed"  # succeeded | failed | skipped
-    error: str = ""
-    paper_md: str = ""
-    index_md: str = ""
-    page_markdown: list[str] = field(default_factory=list)
-    figures: list[dict] = field(default_factory=list)
-
-
-@dataclass
-class IngestManifest(Serde):
-    source_manifest: str
-    source_manifest_sha256: str = ""
-    confirmed_by_user: bool = False
-    ingests: list[IngestItem] = field(default_factory=list)
-
-
-# ---------------------------------------------------------------------------
 # Paper Card (deep reading output)
 # ---------------------------------------------------------------------------
 
@@ -359,35 +310,3 @@ class PaperCard(Serde):
     research_use: list[ResearchUse] = field(default_factory=list)
     next_action: str = ""
     open_questions: list[str] = field(default_factory=list)
-
-
-# ---------------------------------------------------------------------------
-# Reading Queue
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class ScoreBreakdown(Serde):
-    relevance: int = 0
-    methodology: int = 0
-    novelty: int = 0
-    evidence: int = 0
-
-
-@dataclass
-class QueueItem(Serde):
-    candidate_id: str
-    title: str
-    verdict: str = "targeted-read"
-    confidence: float = 0.0
-    scores: ScoreBreakdown = field(default_factory=ScoreBreakdown)
-    reason: str = ""
-    first_target: str = ""
-
-
-@dataclass
-class ReadingQueue(Serde):
-    research_need: str
-    papers: list[QueueItem] = field(default_factory=list)
-    top_picks: list[str] = field(default_factory=list)
-    assumptions: list[str] = field(default_factory=list)

@@ -130,8 +130,11 @@ def journal_name(issn: str, *, timeout: int = 30) -> str:
         raise
 
 
+KEY_ENV = "OPENALEX_API_KEY"
+
+
 def api_key() -> str:
-    return environment.text("OPENALEX_API_KEY")
+    return environment.text(KEY_ENV)
 
 
 def _identified(params: dict[str, Any]) -> dict[str, Any]:
@@ -294,6 +297,7 @@ class OpenAlex(PaperSource, AuthorSource):
     """Works search plus author enrichment."""
 
     request_delay = 0.15
+    key_env = KEY_ENV
 
     WORK_SELECT = (
         "id,doi,display_name,publication_year,type,cited_by_count,primary_location,"

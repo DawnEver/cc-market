@@ -12,17 +12,10 @@ from academia.read.cards import load_cards
 
 
 def output_language(topic_dir: Path) -> str:
-    """The workspace's ``[output] language`` (BCP 47 tag); ``"en"`` when unset."""
-    from academia.read.schema import load_data
+    """The workspace's ``[output] language`` (BCP 47 tag)."""
+    from academia.read.workspace import load_workspace
 
-    ws_path = topic_dir / "workspace.toml"
-    ws = load_data(ws_path) if ws_path.exists() else {}
-    return str((ws.get("output") or {}).get("language") or "en")
-
-
-# ---------------------------------------------------------------------------
-# Path helpers
-# ---------------------------------------------------------------------------
+    return load_workspace(topic_dir).output.language
 
 
 def lens_context(lens_path: Path, lens_data: dict[str, Any]) -> str:
@@ -62,10 +55,7 @@ def lens_context(lens_path: Path, lens_data: dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 1. Search pipeline
-# ---------------------------------------------------------------------------
-
-# 4. Deep read (wires orphaned review_paper)
+# Deep read
 # ---------------------------------------------------------------------------
 
 
@@ -88,10 +78,11 @@ def run_read(
         PaperCard as dict
     """
     # Load the decomposed paper text (canonical slugged dir)
+    from academia.read.brief import BRIEF_FILE
     from academia.read.ingest_pipeline import ingest_output_dir
     from academia.read.models import ResearchBrief
     from academia.read.reader import review_paper
-    from academia.read.schema import load_data
+    from academia.read.schema import load_data, load_model
 
     ingest_dir = ingest_output_dir(topic_dir, candidate_id)
     paper_md = ingest_dir / "1-paper-text" / "paper.md"
@@ -109,11 +100,8 @@ def run_read(
             paper_text += "\n\n" + sec.read_text(encoding="utf-8")
 
     # Load brief for criteria context
-    brief_path = topic_dir / "research_brief.toml"
-    brief_data = load_data(brief_path) if brief_path.exists() else {}
-    brief = ResearchBrief.from_dict(
-        {"brief_id": "", "original_request": "", "research_objective": "", **brief_data}
-    )
+    brief_path = topic_dir / BRIEF_FILE
+    brief = load_model(ResearchBrief, brief_path) if brief_path.exists() else ResearchBrief()
 
     # Lens context: the field's review criteria plus any checklist an override lens carries.
     if lens:
@@ -151,7 +139,7 @@ def run_read(
 
 
 # ---------------------------------------------------------------------------
-# 5. Cross-paper synthesis (wires orphaned compare_papers)
+# Cross-paper synthesis
 # ---------------------------------------------------------------------------
 
 
@@ -186,8 +174,3 @@ def run_synthesize(
     (notes_dir / "synthesis.md").write_text(synthesis, encoding="utf-8")
 
     return synthesis
-
-
-# ---------------------------------------------------------------------------
-# 6. Export & stats (wires orphaned render + plot)
-# ---------------------------------------------------------------------------

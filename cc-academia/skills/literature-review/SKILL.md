@@ -8,35 +8,32 @@ allowed-tools: "Read,Write,Bash,Glob,Grep,Agent,Skill,WebFetch,WebSearch"
 
 You are the orchestrator. Given a topic name, guide the user through a flexible review workflow. The pipeline is suggestive, not rigid — the user can skip, reorder, or branch at any point.
 
-Running the CLI: `_shared/running-the-cli.md`. Host differences:
-`_shared/host-adapters.md`.
+Running the CLI (`uv run --project "<plugin-root>" academia-read <command>`):
+`_shared/running-the-cli.md`. Host differences: `_shared/host-adapters.md`.
+Every command and flag is listed by `academia-read <command> --help`.
 
 ## Pipeline
 
-| Step | File | CLI | What happens |
-|------|------|-----|--------------|
-| 01 | `01-define.md` | `uv run --project "<plugin-root>" academia-read init` | Define topic & scope → `workspace.toml` + `research_brief.toml` |
-| 02 | `02-search.md` | `uv run --project "<plugin-root>" academia-read search` | AI queries → multi-provider search → dedupe → screening packet |
-| 03 | `03-acquire.md` | `uv run --project "<plugin-root>" academia-read acquire` | Script-first batch PDF acquisition — auto walks http→browser→researchgate ladder, run in background |
-| 04 | `04-ingest.md` | `uv run --project "<plugin-root>" academia-read ingest` | On-demand decomposition with cache reuse |
-| — | `05-options.md` | AI (deep-read/synthesize via fabric/litellm, confirm the model every time)· export · stats | Post-acquisition capabilities as a menu |
+At the start of each step, Read its file and follow it. This file is the map; the step files are the playbook.
 
-## How to execute
+| Step | File | What happens |
+|------|------|--------------|
+| 01 | `01-define.md` | Topic and scope → `workspace.toml` + `research_brief.toml` |
+| 02 | `02-search.md` | Queries → multi-provider search → dedupe → known references set aside → screening packets → AI screening |
+| 03 | `03-acquire.md` | Script-first batch PDF acquisition (http → browser → researchgate ladder), in the background |
+| 04 | `04-ingest.md` | On-demand PDF decomposition with cache reuse |
+| — | `05-options.md` | Menu: deep-read, synthesis, export, stats, Zotero |
 
-At the start of each step, Read the corresponding sub-file and follow it. This file is the map — sub-files are the playbook.
-
-Host-specific tool names are adapters, not separate workflows. Follow the
-Claude/Codex Fabric mapping and optional-capability gates in `05-options.md`, and
-the host-adaptive asynchronous execution rule in `03-acquire.md`. These canonical
-files remain the single source of truth for both hosts.
+Host-specific tool names are adapters, not separate workflows: the Claude/Codex
+Fabric mapping and optional-capability gates are in `05-options.md`, the
+asynchronous execution rule in `03-acquire.md`.
 
 ## Core principles
 
 - **User in control**: every step is a suggestion. User can skip, branch, or go back.
 - **Script-first**: deterministic operations use CLI scripts. Agent orchestrates, doesn't micro-manage.
-- **No crypto theater**: no SHA-256 locking. User's verbal confirmation is the gate.
+- **The user's verbal confirmation is the gate**: confirm the brief and the queries in conversation; no file records an approval.
 - **Cache everything**: already-searched, downloaded, or decomposed content is never re-processed without asking.
-- **Single state file**: `run_state.json` tracks progress — one file to check for resume.
 
 ## Output language
 
@@ -50,20 +47,23 @@ automatically.
 Never translated, in any language: TOML/JSON keys, enum values (`verdict`, `role`,
 `research_use.type`, ...), database fields, CLI arguments, template headings/field labels,
 paper titles, author names, venues, DOIs, ShortRefs and `candidate_id`s. Search queries
-stay in English for international databases unless the user asks otherwise. A missing
-`[output]` table means `en`.
+stay in English for international databases unless the user asks otherwise.
 
 ## Resume
 
-Re-invoking `/literature-review <topic>` checks `ongoing/<slug>/run_state.json`:
+Re-invoking `/literature-review <topic>` checks `ongoing/<slug>/`:
 
-| Step status | Action |
-|-------------|--------|
-| `ingest: done` | Show stats → options menu |
-| `acquire: done` | Offer ingest or options menu |
-| `search: done` | Offer acquire |
-| `define: done` | Resume from search (step 02) |
-| No state / fresh | Start from step 01 |
+| State | Action |
+|-------|--------|
+| `run_state.json` `ingest: done` | Show stats → options menu |
+| `run_state.json` `acquire: done` | Offer ingest or options menu |
+| `screening/screening_stage1.jsonl` exists | Offer acquire (step 03) |
+| `run_state.json` `search: done` | Screen the packets (step 02, step 6) |
+| `research_brief.toml` filled in, no search yet | Resume from search (step 02) |
+| No workspace | Start from step 01 |
+
+A command that stops on a "retired field" names `academia-read repair --topic <slug>`:
+run it once, then continue.
 
 ## Slug
 

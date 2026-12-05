@@ -11,7 +11,7 @@ After resolving the DOI (Unpaywall/OpenAlex/SS), look for the PDF in this priori
    `<institution>-repository.worktribe.com`, etc. No Cloudflare; the fast HTTP path.
 2. **Preprint servers** — arXiv, techrxiv. Direct PDF.
 3. **ResearchGate** — author-uploaded PDF, often available past a paywall. Handled by
-   `literature_review/acquire/researchgate.py` in three hops (search → publication → /download).
+   `academia.documents.acquire.researchgate` in three hops (search → publication → /download).
    **Very strict rate limit that escalates to an IP ban**: ~6 s spacing, ≤3 pub pages per paper, warm up on the home page. Cloudflare
    **error 1020 (IP-level ban) cannot be worked around** -- trip the breaker and skip this round; do not retry; wait for the ban to lift or switch networks.
    Never try to evade it, so as not to damage the institution's IP reputation.

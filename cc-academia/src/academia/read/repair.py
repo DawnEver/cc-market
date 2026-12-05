@@ -1,19 +1,21 @@
-"""Workspace repair — scan actual files on disk and rebuild state files.
+"""Workspace repair: migrate files written by earlier versions, then rebuild pipeline state.
 
-This is the single entry point for recovering from state drift. It never
-deletes data
-it only adds missing ledger entries and regenerates derived
-files (queue CSV, manifest) from the authoritative sources (screening
-JSONL, ledger JSONL, PDFs on disk).
+The single entry point for recovering from drift. Migration rewrites a file
+once (fields retired from the schema, the old screening-file layout); the
+state pass only adds missing ledger entries and regenerates derived files
+(queue CSV, manifest) from the authoritative sources (screening JSONL, ledger
+JSONL, PDFs on disk). It never deletes papers or decisions.
 """
 
 from __future__ import annotations
 
 import contextlib
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
+from academia.core.errors import UsageError
 from academia.core.models import utcnow
 from academia.documents.acquire.types import Attempt, DownloadRecord, Outcome
 from academia.documents.acquire.verify import safe_filename, sha256_file, validate_pdf
@@ -103,6 +105,82 @@ def repair_ledger(
 
 
 # ---------------------------------------------------------------------------
+# File migration: retired schema fields, old layouts
+# ---------------------------------------------------------------------------
+
+
+def _drop(table: dict[str, Any], dotted: str) -> Any:
+    *parents, leaf = dotted.split(".")
+    for key in parents:
+        table = table.get(key, {})
+    return table.pop(leaf, None) if isinstance(table, dict) else None
+
+
+def migrate_files(topic_dir: Path, dry_run: bool = False) -> list[str]:
+    """Rewrite workspace.toml, research_brief.toml and queries.toml without their retired
+    fields (models.RETIRED_FIELDS), and hoist a screening_stage1.jsonl an old
+    import-screening left inside a directory of that name. Returns one line per action.
+
+    The year range and content types the retired tables held are not lost: they move
+    into the brief's ``[constraints]``, the one place they live now. ``queries.toml
+    [constraints]`` won over the brief before, so it wins here; ``workspace.toml
+    [defaults]`` only fills what neither stated.
+    """
+    from academia.read.models import RETIRED_FIELDS
+    from academia.read.schema import load_data
+    from academia.read.workspace import toml_text
+
+    actions: list[str] = []
+    files = {name: topic_dir / name for name in RETIRED_FIELDS}
+    data = {name: load_data(p) for name, p in files.items() if p.is_file()}
+    dropped: dict[str, Any] = {}
+    for name, table in data.items():
+        for dotted in RETIRED_FIELDS[name]:
+            value = _drop(table, dotted)
+            if value is not None:
+                dropped[dotted] = value
+                actions.append(f"{name}: removed retired field {dotted}")
+    brief = data.get("research_brief.toml")
+    if brief is not None:
+        constraints = brief.setdefault("constraints", {})
+        for source, wins in (("constraints", True), ("defaults", False)):
+            table = dropped.get(source)
+            if not isinstance(table, dict):
+                continue
+            for key in ("year_from", "year_to", "content_types", "preferred_venues"):
+                if (
+                    key in table
+                    and (wins or key not in constraints)
+                    and constraints.get(key) != table[key]
+                ):
+                    constraints[key] = table[key]
+                    actions.append(
+                        f"research_brief.toml: constraints.{key} = {table[key]!r} (moved)"
+                    )
+    if not dry_run:
+        for name, table in data.items():
+            if any(line.startswith(name) for line in actions):
+                files[name].write_text(toml_text(table), encoding="utf-8")
+
+    stale = topic_dir / "screening" / "screening_stage1.jsonl"
+    if stale.is_dir():
+        nested = stale / "screening_stage1.jsonl"
+        if not nested.is_file():
+            raise UsageError(
+                f"{stale} is a directory with no screening_stage1.jsonl inside; remove it, then "
+                f"rerun academia-read import-screening --topic {topic_dir.name}"
+            )
+        actions.append("screening: hoisted screening_stage1.jsonl out of its stale directory")
+        if not dry_run:
+            # os.replace cannot move a file onto an existing directory on Windows.
+            staged = stale.with_name("screening_stage1.jsonl.migrating")
+            nested.replace(staged)
+            shutil.rmtree(stale)
+            staged.replace(stale)
+    return [f"[dry-run] {a}" for a in actions] if dry_run else actions
+
+
+# ---------------------------------------------------------------------------
 # Full workspace repair
 # ---------------------------------------------------------------------------
 
@@ -130,7 +208,7 @@ def repair_workspace(topic_dir: Path, dry_run: bool = False) -> dict[str, Any]:
         "ingest_dirs_found": 0,
         "queue_items": 0,
         "manifest_papers": 0,
-        "actions": [],
+        "actions": migrate_files(topic_dir, dry_run),
     }
 
     # --- Load screening ---

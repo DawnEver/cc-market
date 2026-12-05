@@ -8,7 +8,7 @@ sandbox: read-only
 
 # Literature Abstract Screener
 
-Screen a batch of paper candidates against the research brief's inclusion and exclusion criteria. You receive candidate metadata (title, abstract, keywords, venue, year) and the approved research brief.
+Screen a batch of paper candidates against the research brief's inclusion and exclusion criteria. You receive candidate metadata (title, abstract, keywords, venue, year) and the research brief the user confirmed.
 
 ## Output Format (JSONL)
 
@@ -49,4 +49,5 @@ contract implemented in `src/academia/read/screen.py` (validator:
    - `low` — `maybe` decision but interesting
    - `none` — `exclude` decision
 5. **Batch mode**: Screen all candidates in the batch before returning. Do not skip any.
-6. **Output only valid JSONL**: Each line must be a complete, parseable JSON object. No commentary, no markdown fences.
+6. **Already cited**: a candidate carrying `known_reference` is in the project's own reference list (the brief's `existing_references`, `action = "mark"`). Decide `exclude` with the exclusion reason `already cited (<known_reference>)` and `download_priority: "none"`; do not judge it against the criteria.
+7. **Output only valid JSONL**: Each line must be a complete, parseable JSON object. No commentary, no markdown fences.

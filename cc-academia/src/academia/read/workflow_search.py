@@ -1,258 +1,212 @@
-"""Search phase: brief -> queries -> probe -> search -> dedupe -> screening packet."""
+"""Search phase: brief + queries -> probe -> search -> dedupe -> existing references -> screening packets."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
+from academia.core.errors import EXIT_SOURCE, SourceError, UsageError
 from academia.core.jsonl import read_jsonl, write_jsonl
 from academia.core.paths import ensure_dir
+from academia.read.screen import DEFAULT_PACKET_SIZE
 from academia.read.state import mark_step
-
-# ---------------------------------------------------------------------------
-# Path helpers
-# ---------------------------------------------------------------------------
+from academia.sources.base import PaperSource
 
 
-# ---------------------------------------------------------------------------
-# 1. Search pipeline
-# ---------------------------------------------------------------------------
+def account_remedy(provider: PaperSource, reason: str, topic: str) -> str:
+    """What to do about a provider that refused the account (rate limit, key, quota)."""
+    steps = []
+    if hint := provider.key_hint():
+        steps.append(hint)
+    if "429" in reason:
+        steps.append(
+            "or wait a minute and rerun with a longer gap between requests: "
+            f"academia-read search --topic {topic} --delay 5"
+        )
+    else:
+        steps.append(f"check the {provider.key_env or 'account'} credential and its quota")
+    steps.append(f"or leave it out: academia-read search --topic {topic} --provider <other>")
+    return "; ".join(steps)
 
-# 1. Search pipeline
-# ---------------------------------------------------------------------------
+
+def _providers(topic_dir: Path, names: list[str] | None, delay: float | None) -> list[PaperSource]:
+    from academia.read.workspace import load_workspace
+    from academia.sources import get_source
+
+    sources = [get_source(name) for name in (names or load_workspace(topic_dir).providers)]
+    if delay is not None:
+        if delay < 0:
+            raise UsageError("--delay must be non-negative")
+        for source in sources:
+            source.request_delay = max(source.request_delay, delay)
+    return sources
 
 
-def run_search(
+def run_search_phase(
     topic_dir: Path,
     *,
-    provider: str | list[str] | None = None,
+    provider: list[str] | None = None,
     max_pages: int = 5,
     rows_per_page: int = 25,
-    delay_seconds: float = 1.0,
+    delay_seconds: float | None = None,
     probe_only: bool = False,
     skip_probe: bool = False,
+    packet_size: int = DEFAULT_PACKET_SIZE,
 ) -> dict[str, Any]:
-    """Run end-to-end search: brief → queries → probe → search → normalize → dedupe → screening packet.
+    """Probe and search every provider (*provider*, else workspace.toml ``providers``), merge
+    and rank the candidates, set aside the project's existing references, and write the
+    screening packets.
 
-    Args:
-        topic_dir: Path to ongoing/<slug>/
-        provider: Provider name(s) (e.g. 'openalex', 'semantic_scholar', or
-                  ['openalex', 'ieee']). If None, reads providers from
-                  workspace.toml, falling back to ['openalex'] when the file is
-                  absent.
-        max_pages: Maximum pages per query for full search
-        probe_only: If True, stop after probe (for query adjustment)
-        skip_probe: If True, skip probe and go straight to full search
-
-    Returns:
-        Dict with keys: queries_path, probe_results, candidates_count, screening_packet_path
+    *delay_seconds* is a floor on each provider's gap between requests. Returns the paths
+    written, ``candidates_count``, ``known_count``, the packet list and every provider
+    ``failure`` (with its ``remedy`` when the provider refused the account).
     """
-    from academia.core.errors import EXIT_SOURCE, SourceError, UsageError
-    from academia.read.schema import load_data
-    from academia.read.screen import write_screening_packet
+    from academia.read.brief import load_brief
+    from academia.read.existing_refs import known_keys, known_reference
+    from academia.read.query import QUERIES_FILE, evaluate_queries, load_queries
+    from academia.read.screen import write_screening_packets
     from academia.read.search import failure_reasons, run_dedupe_rank, run_probe, search_provider
-    from academia.sources import SOURCE_FACTORIES, get_source
-    from academia.sources.base import PaperSource
 
-    mark_step(topic_dir, "search", "in_progress")
-
-    # Resolve providers: explicit arg > workspace.toml > default ['openalex'].
-    # The fallback matches Workspace.providers; see the note there for why it is
-    # OpenAlex and not IEEE.
-    if provider is None:
-        ws_path = topic_dir / "workspace.toml"
-        if ws_path.exists():
-            from academia.read.models import Workspace
-
-            provider = Workspace.from_dict(load_data(ws_path)).providers
-        else:
-            provider = ["openalex"]
-    if isinstance(provider, str):
-        provider = [provider]
-
-    prov_instances: list[PaperSource] = []
-    for name in provider:
-        try:
-            prov_instances.append(get_source(name))
-        except UsageError:
-            print(f"  skip unknown provider: {name}")
-
-    if not prov_instances:
-        raise UsageError(
-            f"No valid providers found from: {provider}; pass --provider with one of: "
-            + ", ".join(sorted(SOURCE_FACTORIES))
-        )
-
-    brief_path = topic_dir / "research_brief.toml"
-    queries_path = topic_dir / "queries.toml"
+    brief = load_brief(topic_dir)
+    queries_path = topic_dir / QUERIES_FILE
+    load_queries(queries_path)
+    sources = _providers(topic_dir, provider, delay_seconds)
     search_dir = ensure_dir(topic_dir / "search")
-
-    if not brief_path.exists():
-        raise UsageError(
-            f"research_brief.toml not found in {topic_dir}. Write it first (literature-review skill, define step)."
-        )
+    mark_step(topic_dir, "search", "in_progress")
 
     result: dict[str, Any] = {
         "queries_path": str(queries_path),
         "probe_results": None,
         "candidates_count": 0,
-        "screening_packet_path": None,
+        "known_count": 0,
+        "screening_packets": [],
         "records_path": None,
-        "providers_used": [p.name for p in prov_instances],
+        "providers_used": [p.name for p in sources],
         "failures": [],
     }
 
-    def _record_failure(provider_name: str, stage: str, error: Exception) -> None:
-        result["failures"].append({"provider": provider_name, "stage": stage, "error": str(error)})
-        print(f"    {stage} failed [{provider_name}]: {error}")
+    def record_failure(source: PaperSource, stage: str, reason: str, *, account: bool) -> None:
+        failure = {"provider": source.name, "stage": stage, "error": reason}
+        if account:
+            failure["remedy"] = account_remedy(source, reason, topic_dir.name)
+        result["failures"].append(failure)
+        print(f"    {stage} failed [{source.name}]: {reason}")
 
     #: Providers whose account-level failure means the full search can only
     #: repeat it. Filled by the probe, read by the search below.
     aborted: set[str] = set()
 
-    # --- Probe (each provider) ---
     if not skip_probe:
         print("=== Probe ===")
         probe_dir = ensure_dir(search_dir / "probe")
-        for prov in prov_instances:
-            print(f"  Provider: {prov.name}")
+        for source in sources:
+            print(f"  Provider: {source.name}")
             try:
-                code = run_probe(
-                    queries_path=queries_path,
-                    out_dir=search_dir,
-                    provider=prov,
-                    allow_unapproved_plan=True,
-                )
-            except Exception as exc:
-                _record_failure(prov.name, "probe", exc)
+                code = run_probe(queries_path=queries_path, out_dir=search_dir, provider=source)
+            except SourceError as exc:
+                record_failure(source, "probe", str(exc), account=False)
                 continue
             if code == 0:
                 continue
-            reasons = failure_reasons(probe_dir / prov.name / "probe_results.jsonl")
-            _record_failure(
-                prov.name,
-                "probe",
-                SourceError(reasons[0] if reasons else f"probe exited {code}", prov.name),
-            )
+            reasons = failure_reasons(probe_dir / source.name / "probe_results.jsonl")
+            reason = reasons[0] if reasons else f"probe exited {code}"
+            record_failure(source, "probe", reason, account=code == EXIT_SOURCE)
             if code == EXIT_SOURCE:
-                aborted.add(prov.name)
+                aborted.add(source.name)
         result["probe_results"] = str(probe_dir)
 
         if probe_only:
-            mark_step(
-                topic_dir,
-                "search",
-                "probed",
-                queries_path=str(queries_path),
-                probe_results=result["probe_results"],
-            )
+            mark_step(topic_dir, "search", "probed", probe_results=result["probe_results"])
             return result
 
-        # Evaluate probe results per provider — advisory output for the agent
-        # to review query breadth; full search does not gate on it. Paths are
-        # surfaced in result['evaluation_paths'].
-        from academia.read.query import evaluate_queries
-
-        result["evaluation_paths"] = {}
-        for prov in prov_instances:
-            probe_results_file = probe_dir / prov.name / "probe_results.jsonl"
-            if not probe_results_file.exists():
-                continue
-            try:
-                eval_dir = search_dir / "evaluation" / prov.name
+        # Advisory: the agent reads it to adjust query breadth; the search does not gate on it.
+        for source in sources:
+            probe_results = probe_dir / source.name / "probe_results.jsonl"
+            if probe_results.exists():
                 evaluate_queries(
-                    queries_path=queries_path,
-                    probe_results_path=probe_results_file,
-                    out_dir=eval_dir,
+                    queries_path, probe_results, search_dir / "evaluation" / source.name
                 )
-                result["evaluation_paths"][prov.name] = str(eval_dir)
-            except Exception as exc:
-                _record_failure(prov.name, "evaluate", exc)
 
-    # --- Full search (each provider; normalized records returned in memory) ---
     print("=== Full Search ===")
     all_candidates: list[dict[str, Any]] = []
-
-    for prov in prov_instances:
-        if prov.name in aborted:
-            print(f"  Provider: {prov.name} — skipped, the probe found the account unusable")
+    for source in sources:
+        if source.name in aborted:
+            print(f"  Provider: {source.name} — skipped: the probe found the account refused")
             continue
-        print(f"  Provider: {prov.name}")
+        print(f"  Provider: {source.name}")
         try:
             code, records = search_provider(
                 queries_path=queries_path,
                 out_dir=search_dir,
-                provider=prov,
+                provider=source,
                 max_pages=max_pages,
                 rows_per_page=rows_per_page,
-                delay_seconds=delay_seconds,
-                allow_unapproved_plan=True,
             )
-            if code != 0:
-                # Name the reason the run actually recorded. A generic message
-                # here is what turned a spent API quota into "the literature is
-                # thin" for anyone reading the failure list.
-                reasons = failure_reasons(search_dir / "search" / f"search_audit_{prov.name}.log")
-                _record_failure(
-                    prov.name,
-                    "search",
-                    SourceError(
-                        reasons[0] if reasons else "one or more queries failed (see audit log)",
-                        prov.name,
-                    ),
-                )
-            all_candidates.extend(records)
-        except Exception as exc:
-            _record_failure(prov.name, "search", exc)
+        except SourceError as exc:
+            record_failure(source, "search", str(exc), account=False)
+            continue
+        if code != 0:
+            # Name the reason the run actually recorded. A generic message here
+            # is what turned a spent API quota into "the literature is thin".
+            reasons = failure_reasons(search_dir / "search" / f"search_audit_{source.name}.log")
+            reason = reasons[0] if reasons else "one or more queries failed (see audit log)"
+            record_failure(source, "search", reason, account=code == EXIT_SOURCE)
+        all_candidates.extend(records)
 
     all_cand_path = search_dir / "all_candidates.jsonl"
     write_jsonl(all_cand_path, all_candidates)
 
-    # --- Deduplicate & rank ---
     print("=== Deduplicate & Rank ===")
+    ranked_path = search_dir / "candidates_ranked.jsonl"
     if all_candidates:
         run_dedupe_rank([all_cand_path], search_dir)
+    else:
+        write_jsonl(ranked_path, [])  # never leave an earlier run's candidates in place
+    ranked = read_jsonl(ranked_path)
 
-    result["records_path"] = str(search_dir / "candidates_ranked.jsonl")
-    result["candidates_count"] = len(read_jsonl(search_dir / "candidates_ranked.jsonl"))
+    keys = known_keys(topic_dir, brief.existing_references)
+    known = []
+    if keys:
+        for row in ranked:
+            if label := known_reference(row, keys):
+                row["known_reference"] = label
+                known.append(row)
+        if brief.existing_references.action == "drop":
+            ranked = [row for row in ranked if "known_reference" not in row]
+        write_jsonl(search_dir / "known_references.jsonl", known)
+        write_jsonl(ranked_path, ranked)
+        print(f"  existing references: {len(known)} ({brief.existing_references.action})")
+    result["known_count"] = len(known)
+    result["records_path"] = str(ranked_path)
+    result["candidates_count"] = len(ranked)
 
-    # --- Make screening packet ---
-    print("=== Screening Packet ===")
-    screening_dir = ensure_dir(topic_dir / "screening")
-    records_path = Path(result["records_path"])
-    if records_path.exists():
-        write_screening_packet(records_path, screening_dir)
-        result["screening_packet_path"] = str(screening_dir / "screening_packet.jsonl")
+    print("=== Screening Packets ===")
+    packets = write_screening_packets(ranked_path, ensure_dir(topic_dir / "screening"), packet_size)
+    result["screening_packets"] = [str(p) for p in packets]
 
     # A run that produced nothing *because the account was refused* is not a run
-    # that found nothing. Stamping the step "done" would make the workspace look
-    # searched, and every later reader — including the resume hint — would take
-    # the empty candidate list at face value.
-    if not result["candidates_count"] and aborted:
-        mark_step(
-            topic_dir,
-            "search",
-            "failed",
-            candidates_count=result["candidates_count"],
-            screening_packet_path=result["screening_packet_path"],
-            providers_used=result["providers_used"],
-            failures=result["failures"],
-        )
-        return result
-
+    # that found nothing: "done" would make the workspace look searched.
+    status = "failed" if not ranked and aborted else "done"
     mark_step(
         topic_dir,
         "search",
-        "done",
+        status,
         candidates_count=result["candidates_count"],
-        screening_packet_path=result["screening_packet_path"],
+        known_count=result["known_count"],
+        screening_packets=result["screening_packets"],
         providers_used=result["providers_used"],
         failures=result["failures"],
     )
-
     return result
 
 
-# ---------------------------------------------------------------------------
-# 2. Acquire pipeline
-# ---------------------------------------------------------------------------
+def repacket(topic_dir: Path, packet_size: int = DEFAULT_PACKET_SIZE) -> list[Path]:
+    """Re-split the ranked candidates into screening packets of *packet_size*, without searching."""
+    from academia.read.screen import write_screening_packets
+
+    ranked_path = topic_dir / "search" / "candidates_ranked.jsonl"
+    if not ranked_path.exists():
+        raise UsageError(
+            f"{ranked_path} not found. Run: academia-read search --topic {topic_dir.name}"
+        )
+    return write_screening_packets(ranked_path, ensure_dir(topic_dir / "screening"), packet_size)

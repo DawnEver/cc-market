@@ -73,8 +73,11 @@ JOURNAL_QUERY = "SRCTYPE(j) AND (DOCTYPE(ar) OR DOCTYPE(re))"
 _FIELD_PREFIXES = ("TITLE", "ABS", "KEY", "AUTH", "AU-ID", "SRCTYPE", "DOCTYPE", "AFFIL", "PUBYEAR")
 
 
+KEY_ENV = "SCOPUS_API_KEY"
+
+
 def api_key() -> str:
-    return environment.text("SCOPUS_API_KEY")
+    return environment.text(KEY_ENV)
 
 
 def inst_token() -> str:
@@ -460,6 +463,7 @@ class Scopus(PaperSource, AuthorSource):
     """Document search plus author lookup."""
 
     request_delay = 0.4
+    key_env = KEY_ENV
 
     @property
     def name(self) -> str:

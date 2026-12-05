@@ -1,5 +1,5 @@
 """Literature-review workspace logic lives in read/, not in the CLI: creating and finding a topic
-workspace, migrating stale screening output, and choosing what syncs to Zotero."""
+workspace, repairing stale screening output, and choosing what syncs to Zotero."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import json
 import pytest
 
 from academia.core.errors import UsageError
-from academia.read import screen, workspace
+from academia.read import workspace
 from academia.read.zotero import zotero, zotero_maintenance
 
 
@@ -33,13 +33,15 @@ def test_topic_dir_names_the_door_when_missing(ongoing):
         workspace.topic_dir("absent")
 
 
-def test_migrate_stale_stage1_hoists_the_nested_file(tmp_path):
-    nested = tmp_path / "screening_stage1.jsonl" / "screening_stage1.jsonl"
-    nested.parent.mkdir()
+def test_repair_hoists_a_stage1_file_left_inside_a_directory(tmp_path):
+    from academia.read.repair import migrate_files
+
+    nested = tmp_path / "screening" / "screening_stage1.jsonl" / "screening_stage1.jsonl"
+    nested.parent.mkdir(parents=True)
     nested.write_text("{}\n", encoding="utf-8")
-    assert screen.migrate_stale_stage1(tmp_path) is True
-    assert (tmp_path / "screening_stage1.jsonl").is_file()
-    assert screen.migrate_stale_stage1(tmp_path) is False
+    assert migrate_files(tmp_path)
+    assert (tmp_path / "screening" / "screening_stage1.jsonl").is_file()
+    assert migrate_files(tmp_path) == []
 
 
 def test_screening_to_sync_keeps_include_and_maybe(tmp_path):
@@ -54,6 +56,10 @@ def test_screening_to_sync_keeps_include_and_maybe(tmp_path):
 
 
 def test_workspace_zotero_settings(tmp_path):
-    assert zotero_maintenance.workspace_zotero(tmp_path) == {}
+    assert zotero_maintenance.workspace_zotero(tmp_path)["collection_name"] == ""
     (tmp_path / "workspace.toml").write_text('[zotero]\ncollection_name = "c"\n', "utf-8")
-    assert zotero_maintenance.workspace_zotero(tmp_path) == {"collection_name": "c"}
+    assert zotero_maintenance.workspace_zotero(tmp_path) == {
+        "collection_key": "",
+        "collection_name": "c",
+        "tags": [],
+    }

@@ -39,26 +39,12 @@ def write_topic(
     *,
     query_extra: str = "",
     brief_constraints: str = "",
-    plan_constraints: str = "",
-    workspace_defaults: str = "",
     with_brief: bool = True,
 ) -> Path:
-    plan = QUERY.format(extra=query_extra)
-    if with_brief:
-        plan = 'brief_ref = { path = "research_brief.toml" }\n\n' + plan
-    if plan_constraints:
-        plan += f"\n[constraints]\n{plan_constraints}\n"
-    (topic_dir / "queries.toml").write_text(plan, encoding="utf-8")
-
+    (topic_dir / "queries.toml").write_text(QUERY.format(extra=query_extra), encoding="utf-8")
     if with_brief:
         (topic_dir / "research_brief.toml").write_text(
-            f'artifact_version = 1\noriginal_request = "x"\n\n[constraints]\n{brief_constraints}\n',
-            encoding="utf-8",
-        )
-
-    if workspace_defaults:
-        (topic_dir / "workspace.toml").write_text(
-            f'workspace_id = "t"\nname = "T"\n\n[defaults]\n{workspace_defaults}\n',
+            f'original_request = "x"\n\n[constraints]\n{brief_constraints}\n',
             encoding="utf-8",
         )
     return topic_dir / "queries.toml"
@@ -80,7 +66,6 @@ def probe_url(monkeypatch, topic_dir: Path) -> str:
         queries_path=topic_dir / "queries.toml",
         out_dir=topic_dir,
         provider=source.OpenAlex(),
-        allow_unapproved_plan=True,
     )
     assert code == 0, "the probe itself must not have failed"
     return seen["url"]
@@ -113,49 +98,17 @@ def test_a_query_year_overrides_the_brief(tmp_path, monkeypatch):
     assert "2015" not in url
 
 
-def test_queries_toml_constraints_outrank_the_brief(tmp_path, monkeypatch):
-    """The plan's own table is inside the approval hash, so it is the signed one."""
-    write_topic(
-        tmp_path,
-        brief_constraints="year_from = 2015",
-        plan_constraints="year_from = 2019",
-    )
+def test_the_brief_is_the_one_source_of_the_year_range(tmp_path, monkeypatch):
+    """queries.toml [constraints] and workspace.toml [defaults] are retired: a file still
+    carrying one stops with the repair command instead of silently applying or vanishing."""
+    from academia.core.errors import UsageError
 
-    url = probe_url(monkeypatch, tmp_path)
+    write_topic(tmp_path, brief_constraints="year_from = 2015")
+    plan = tmp_path / "queries.toml"
+    plan.write_text(plan.read_text("utf-8") + "\n[constraints]\nyear_from = 2019\n", "utf-8")
 
-    assert "from_publication_date%3A2019-01-01" in url
-    assert "2015" not in url
-
-
-def test_workspace_defaults_are_the_last_resort(tmp_path, monkeypatch):
-    """Before this, nothing read ``[defaults]`` at all."""
-    write_topic(tmp_path, workspace_defaults="year_from = 2016")
-
-    url = probe_url(monkeypatch, tmp_path)
-
-    assert "from_publication_date%3A2016-01-01" in url
-
-
-def test_the_brief_wins_over_workspace_defaults(tmp_path, monkeypatch):
-    write_topic(
-        tmp_path,
-        workspace_defaults="year_from = 2016",
-        brief_constraints="year_from = 2011",
-    )
-
-    url = probe_url(monkeypatch, tmp_path)
-
-    assert "from_publication_date%3A2011-01-01" in url
-    assert "2016" not in url
-
-
-def test_a_plan_without_a_brief_still_gets_workspace_defaults(tmp_path, monkeypatch):
-    """No ``brief_ref`` must not mean no defaults."""
-    write_topic(tmp_path, with_brief=False, workspace_defaults="year_from = 2016")
-
-    url = probe_url(monkeypatch, tmp_path)
-
-    assert "from_publication_date%3A2016-01-01" in url
+    with pytest.raises(UsageError, match="academia-read repair"):
+        probe_url(monkeypatch, tmp_path)
 
 
 def test_no_constraints_anywhere_means_no_date_filter(tmp_path, monkeypatch):
@@ -198,9 +151,9 @@ def test_the_same_drop_is_announced_once_not_per_query(tmp_path, monkeypatch, ca
         f'expression = "alpha beta"\nenabled = true\nconcept_ids = []\n'
         for i in (1, 2, 3)
     )
-    (tmp_path / "queries.toml").write_text(
-        "artifact_version = 1\n" + queries + '\n[constraints]\ncontent_types = ["Journals"]\n',
-        encoding="utf-8",
+    (tmp_path / "queries.toml").write_text("artifact_version = 1\n" + queries, encoding="utf-8")
+    (tmp_path / "research_brief.toml").write_text(
+        '[constraints]\ncontent_types = ["Journals"]\n', encoding="utf-8"
     )
     from academia.read.search import run_probe
     from academia.sources import openalex as source
@@ -210,7 +163,6 @@ def test_the_same_drop_is_announced_once_not_per_query(tmp_path, monkeypatch, ca
         queries_path=tmp_path / "queries.toml",
         out_dir=tmp_path,
         provider=source.OpenAlex(),
-        allow_unapproved_plan=True,
     )
 
     assert capsys.readouterr().out.count("does not accept") == 1
@@ -269,10 +221,11 @@ def test_a_source_is_filtered_against_its_own_signature():
         def search(self, expression, query_id, *, year_from=None) -> SearchPage:
             return SearchPage(source="narrow", query_id=query_id, page=1, total_count=0)
 
+    from academia.read.models import QueryItem
     from academia.read.search import _query_kwargs
 
     kwargs, dropped = _query_kwargs(
-        {"year_from": 2010, "content_types": ["Journals"]},
+        QueryItem(query_id="q", expression="x", year_from=2010, content_types=["Journals"]),
         defaults={},
         provider=Narrow(),
     )

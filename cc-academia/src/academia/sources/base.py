@@ -102,10 +102,22 @@ class PaperSource(ABC):
     request_delay: float = 0.5
     #: Attempts per page; only transient failures consume one.
     max_retries: int = 3
+    #: Environment variable holding this source's API key, when it takes one;
+    #: without it the client shares the anonymous rate limit.
+    key_env: str = ""
 
     @property
     @abstractmethod
     def name(self) -> str: ...
+
+    def key_hint(self) -> str:
+        """How to give this source its key; ``""`` when it takes none or one is set."""
+        from academia.core import environment, paths
+
+        if not self.key_env or environment.text(self.key_env):
+            return ""
+        env_file = paths.env_file_candidates()[0]
+        return f"set {self.key_env} (e.g. in {env_file}) for a dedicated rate limit"
 
     @abstractmethod
     def search(
