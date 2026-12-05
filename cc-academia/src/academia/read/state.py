@@ -1,7 +1,6 @@
 """Run state tracking — single-file resume via run_state.json.
 
-Replaces the old pattern of checking 6+ artifact files for resume decisions.
-One file, one source of truth for pipeline progress.
+One file is the source of truth for pipeline progress and resume decisions.
 """
 
 from __future__ import annotations

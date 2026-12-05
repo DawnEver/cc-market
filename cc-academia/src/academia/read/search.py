@@ -166,9 +166,8 @@ def failure_reasons(path: Path) -> list[str]:
 
     Read back from the file rather than returned by the run: the reason has to
     outlive the process that found it, and the artifact is the only thing that
-    does. The old code kept it in an exception object and then discarded it in
-    favour of "one or more queries failed", which is why a spent quota reached
-    the operator as no information at all.
+    does, so a spent quota reaches the operator as its reason rather than as
+    "one or more queries failed".
 
     Returns an empty list for a missing file, so a caller can treat "nothing
     recorded" and "no such artifact" the same way.

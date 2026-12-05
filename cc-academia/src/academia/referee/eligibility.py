@@ -18,14 +18,9 @@ nothing to the score it exists to feed.
 * **recent activity** — publishing at all, from their own profile
 * **seniority** — far enough past the doctorate, or the first paper
 * **doctoral year** — a doctoral candidate is past the journal's floor
-**Nothing here reads whether an invitation was answered.** Two rules did — a
-windowed response rate and an unresponsive-veteran gate — and they are gone
-rather than switched off. They asked one question on two windows, so they
-agreed by construction; on any store without a long invitation history, which
-is every store so far, both abstained; and the veteran gate carried a *second*
-career-length threshold beside the seniority rule's, so one axis had two
-numbers on it again. The record of who was invited is still kept, and still
-travels between machines — it is simply not a thing any rule judges.
+**Nothing here reads whether an invitation was answered.** The record of who
+was invited is kept and travels between machines, but no rule judges it: a
+response rate abstains on any store without a long invitation history.
 
 Every rule carries its own mode: ``require`` excludes, ``prefer`` only scores
 and annotates, ``off`` skips it entirely. ``require`` excludes rather than
@@ -449,16 +444,9 @@ def related_journals(record: CandidateRecord, constraint: Constraint) -> RuleOut
 def seniority(record: CandidateRecord, constraint: Constraint) -> RuleOutcome:
     """Position on the one seniority axis: a floor, and a soft ceiling.
 
-    This was two rules. ``academic_age`` set a floor in years since the
-    doctorate and ``career_length`` a ceiling in years of publishing, and
-    whenever a doctorate year was known they measured the same quantity — one
-    from the profile, one from the run's harvest, disagreeing by up to 28 years
-    in adjacent columns of the same spreadsheet. One axis is one rule.
-
-    It is also the *only* career threshold in the policy. An
-    unresponsive-veteran rule used to carry a second one — "a career of at least
-    ten years" — as its own gate, so the same axis was measured against two
-    numbers stated in two tables. That rule is gone, and its threshold with it.
+    Years since the doctorate and years of publishing measure the same
+    quantity, so one rule holds both bounds, and it is the *only* career
+    threshold in the policy.
 
     The floor obeys the mode; **the ceiling never excludes**, whatever the mode
     says. Refusing a reviewer for being too experienced is not something an

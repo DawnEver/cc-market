@@ -237,10 +237,8 @@ def evaluate_queries(
     _write_evaluation_md(out_dir, evaluations, min_total, max_total)
     _write_evaluation_artifact(out_dir, evaluations, min_total, max_total, plan)
 
-    # Report the reasons separately. The old line called everything ineligible
-    # "blocked", so a set of merely broad queries read as forty dead ones — and
-    # "blocked" is the word that means the source refused us, which is the one
-    # thing a reader must not confuse with a query that needs narrowing.
+    # Report each reason separately: "blocked" means the source refused us,
+    # which a reader must not confuse with a query that needs narrowing.
     counts = Counter(e["classification"] for e in evaluations)
     print(
         f"evaluated={len(evaluations)}"

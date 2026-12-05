@@ -156,7 +156,7 @@ def import_agent_screening(candidates_path: Path, batch_paths: list[Path], out_d
 
 
 # ---------------------------------------------------------------------------
-# Keyword filter (from AeroWdg pipeline_filter.py)
+# Keyword filter
 # ---------------------------------------------------------------------------
 
 

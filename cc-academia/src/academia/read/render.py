@@ -1,7 +1,4 @@
-"""Output rendering — PaperCard to markdown and CSV.
-
-Absorbed from ReviewAgent csv2md.py.
-"""
+"""Output rendering — PaperCard to markdown and CSV."""
 
 from __future__ import annotations
 

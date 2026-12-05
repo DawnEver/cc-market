@@ -1,7 +1,4 @@
-"""PDF text extraction and section splitting.
-
-Absorbed from ReviewAgent extract_text.py and AeroWdg pipeline_extract.py.
-"""
+"""PDF text extraction and section splitting."""
 
 from __future__ import annotations
 
