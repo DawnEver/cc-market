@@ -71,7 +71,7 @@ genre, then venue, field, preset, project.
 A rule says what the text must do; a criterion is a question a reviewer asks; self-review and peer review read
 the same criteria. Vocabulary classes: forbidden, caution (with a `when` condition), canonical (term to
 replacement), hyphenate, spelling, collocation, phrase (never flagged). A term is a literal phrase
-(case-insensitive, word-bounded) or `/regex/flags`; a flagged entry's `why` starts with the rule id it enforces.
+(case-insensitive, word-bounded) or `/regex/flags`, whose `replace` refers to groups as `\g<n>`; a flagged entry's `why` starts with the rule id it enforces.
 Machine-read `when` tokens: `sentence-start`, `before-noun`, `opener`, `opener-run`, `self-verb`, `pair`,
 `to-british`, `to-american`, `keep`, `keep-ending`; other text is a condition shown to the writer. Data tables a
 check needs sit beside their rules: `common/data/units.tsv`, `common/figure/palettes.tsv`.
