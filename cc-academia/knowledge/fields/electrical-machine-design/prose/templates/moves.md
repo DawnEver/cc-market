@@ -1,5 +1,3 @@
-<!-- Field source "electrical-machine-design" (knowledge/fields/electrical-machine-design). Migrated from skills/latex/reference/fields/electrical-machine-design.md; old rule numbers replaced by rule ids. -->
-
 # Moves per section
 
 ### Abstract (100-200 words; conference 120-180, journal 150-250)

@@ -24,6 +24,7 @@ from academia.documents.tex import prose_only, strip_code, text_lines
 from academia.knowledge.resolve import (
     Config,
     compile_term,
+    conditions_hold,
     dim,
     expand_term,
     resolve,
@@ -275,7 +276,11 @@ class State:
 def prepare(cfg: Config) -> State:
     """Build the checker state once per configuration."""
     st = State(cfg)
-    vocab = [v for v in cfg.vocabulary if v["content"] in ("prose", "data", "reference", "caption")]
+    vocab = [
+        v
+        for v in cfg.vocabulary
+        if v["content"] in ("prose", "data", "reference", "caption") and conditions_hold(cfg, v)
+    ]
     st.flagged = [
         {**v, "re": compile_term(v["term"]), "rule": _rule_of(v, cfg.rules)}
         for v in vocab

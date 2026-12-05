@@ -1,6 +1,6 @@
 # Default critique angles
 
-Compact default set — five angles. Each maps to one reviewer agent under `.claude/agents/`. The angle gate (step 03) presents these plus high-hit-count library angles; the user adds, removes, or customises before fanout.
+Compact default set — five angles. Each maps to one reviewer agent under `<plugin-root>/claude-agents/`. The angle gate (step 03) presents these plus high-hit-count library angles; the user adds, removes, or customises before fanout.
 
 ### novelty
 Novelty + related-work coverage. Decide whether each claimed contribution is genuinely new given what the paper cites — and what it omits.

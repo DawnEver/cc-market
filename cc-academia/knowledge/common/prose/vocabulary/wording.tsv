@@ -12,7 +12,7 @@ of paramount importance	forbidden			wording.plain: showy phrase	common	all
 /\battribution\b/i	caution		as a label of the paper's own work	argument.no-announced-novelty: ill-fitting abstract noun	common	all
 /\bto the best of (our|the authors'?) knowledge\b/i	forbidden			argument.no-announced-novelty: announced novelty	common	all
 /\bfor the first time\b/i	caution			argument.no-announced-novelty: announced novelty	common	all
-/\bmain contributions?\b/i	caution			argument.no-announced-novelty: announced contribution list	common	all
+/\bmain contributions?\b/i	caution			argument.no-announced-novelty: announced contribution list	common	all,introduction.contribution-list=none
 /\b(in which|so that)\b/i	caution			sentence.no-nested-clause: nested clause	common	all
 /^(How|What)\b/	caution		sentence-start	sentence.no-noun-clause-subject: noun-clause subject	common	all,!plan
 /^(There|This split|These studies)\b/	caution		sentence-start	wording.no-vague-reference: vague subject	common	all

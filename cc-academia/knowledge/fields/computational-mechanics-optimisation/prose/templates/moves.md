@@ -1,5 +1,3 @@
-<!-- Field source "computational-mechanics-optimisation" (knowledge/fields/computational-mechanics-optimisation). Migrated from skills/latex/reference/fields/computational-mechanics-optimisation.md; old rule numbers replaced by rule ids. -->
-
 # Moves per section
 
 Abstract (30 abstracts recovered):

@@ -1,5 +1,3 @@
-<!-- Field source "power-electronics-drives" (knowledge/fields/power-electronics-drives). Migrated from skills/latex/reference/fields/power-electronics-drives.md; old rule numbers replaced by rule ids. -->
-
 # Field writing profile: power electronics and drives (PWM losses, multiphase machines, co-simulation)
 
 Scope: journal and conference papers on PWM-induced machine losses, multiphase (dual three-phase) PMSM drives,

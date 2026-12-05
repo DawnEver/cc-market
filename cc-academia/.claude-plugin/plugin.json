@@ -1,16 +1,16 @@
 {
   "name": "cc-academia",
   "version": "2.2.0",
-  "description": "Academic research toolchain — reading the literature, writing manuscripts (LaTeX checks over a layered knowledge base), reviewing your own drafts and others' submissions, and refereeing (reviewer discovery), backed by one deterministic Python library and an accumulating local scholarly database.",
+  "description": "Academic research toolchain — reading the literature, writing manuscripts in LaTeX or Markdown (checks over a layered knowledge base), Word documents and slide decks, reviewing your own drafts and others' submissions, and refereeing (reviewer discovery), backed by one deterministic Python library and an accumulating local scholarly database.",
   "author": {
     "name": "Mingyang Bao"
   },
   "commands": "./claude-commands/",
   "agents": [
-    "./claude-agents/abstract-screener.md",
-    "./claude-agents/paper-reader.md",
+    "./claude-agents/literature-abstract-screener.md",
+    "./claude-agents/literature-paper-reader.md",
     "./claude-agents/polisher.md",
-    "./claude-agents/query-reviewer.md",
+    "./claude-agents/literature-query-reviewer.md",
     "./claude-agents/review-experiments.md",
     "./claude-agents/review-freestyle.md",
     "./claude-agents/review-methodology.md",

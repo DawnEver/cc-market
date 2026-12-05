@@ -5,13 +5,13 @@ Target `submission`. The output is the reviewer report for the editor and the au
 
 ## Host execution rule
 
-This directory and linked `.claude/workflows/` and `.claude/agents/` files are the single source of truth. Claude Code may invoke native `Workflow` and `Agent` runtimes. Codex reads those same specifications and uses the host-adaptive paths in steps 02, 04 and 07 (collaboration subagents, web search, and `mcp__fabric__call` / `mcp__fabric__fan_out` when available). Never duplicate their prompts in `.agents/skills`.
+This directory and the agent definitions in `<plugin-root>/claude-agents/` are the single source of truth. Claude Code spawns them with `Agent`; Codex reads the same files and uses the host-adaptive paths in steps 02, 04 and 07 (collaboration subagents, web search, and `mcp__fabric__call` / `mcp__fabric__fan_out` when available). Never duplicate their prompts in `.agents/skills`.
 
 You are the orchestrator. Given a PDF path (or a slug already in `ongoing/`), walk the pipeline below in order.
 
 ## Review voice
 
-If the `Review` output style has not already been injected by the host (Claude settings or a Codex custom system prompt), read `.claude/output-styles/Review.md` before producing reviewer-facing prose. Do not re-read or duplicate it when it is already active. `style/profile.md` remains the authoritative learned voice as specified there.
+If the `Review` output style has not already been injected by the host (Claude settings or a Codex custom system prompt), read `templates/reviewer-voice.md` before producing reviewer-facing prose. Do not re-read or duplicate it when it is already active. `style/profile.md` remains the authoritative learned voice as specified there.
 
 ## Pipeline
 
@@ -19,10 +19,10 @@ If the `Review` output style has not already been injected by the host (Claude s
 |------|------|--------------|
 | 0 | `00-language.md` | ⭐ Pick intermediate-file language (default English, switchable to Chinese) → `review-config.md` |
 | 1 | `01-ingest.md` | marker-pdf → `1-paper-text/paper.md` + `md/` + `img/sec*` + `INDEX.md` |
-| 2 | `02-literature.md` | Invoke workflow `manuscript-review-literature` — parallel extraction + IEEE search + author profiling |
+| 2 | `02-literature.md` | Extract refs/queries/authors, one agent per IEEE search and author lookup, merge |
 | 2b | `02b-consensus.md` | ⭐ Write `2-review/summary.md` — shared truth (folds in literature, + venue type + `Obvious gaps`), user confirms |
 | 3 | `03-angle-gate.md` | ⭐ Propose angles, user confirms |
-| 4 | `04-fanout.md` | Invoke workflow `manuscript-review-fanout` — parallel reviewers (Sonnet agents + MCP-takeover for Codex/DeepSeek) |
+| 4 | `04-fanout.md` | One `review-<angle>` agent (or Fabric route for Codex/DeepSeek) per angle, each critique landed as it finishes |
 | 5 | `05-aggregate.md` | Merge into `2-review/critiques.md` |
 | 6 | `06-user-draft.md` | ⭐ Orchestrator generates complete draft, user edits (hard gate, session boundary) |
 | 7 | `07-polish.md` | `polisher` → `3-response/final.md` (plain text) |
@@ -61,7 +61,7 @@ Re-invoking `review submission <slug>` resumes from the latest non-empty artifac
 - **Intermediate-file language**: steps writing prose read `lang:` from `review-config.md` (default `en`). `final.md` is always plain-text English.
 - **User gates**: steps 03 (angles) and 06 (draft) — iterate until approved; never skip.
 - **Session boundary at 06**: pipeline yields control; resume by re-invoking with the slug.
-- **Fanout is host-adaptive**: Claude's `manuscript-review-fanout` runtime handles `parallel()` and schemas; Codex uses collaboration/Fabric and then the same deterministic artifact validator. Routing remains `angles.md` override > agent frontmatter default.
+- **Fanout is host-adaptive**: Claude Code spawns `review-<angle>` agents, Codex collaboration subagents; external angles go through Fabric; every critique is checked as it lands. Routing remains `angles.md` override > agent frontmatter default.
 - **Archive always updates** `style/profile.md` and `critiques-library/angles.md`, with dedup + rolling caps.
 
 ## Slug

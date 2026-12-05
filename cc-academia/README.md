@@ -1,7 +1,7 @@
 # cc-academia
 
 Academic research toolchain for Claude Code and Codex: systematic literature
-review, manuscript writing in LaTeX, manuscript peer review, and reviewer
+review, manuscript writing in LaTeX or Markdown, manuscript peer review, and reviewer
 discovery for a journal editor; plus Word and PowerPoint deliverables built
 from Markdown and declarative specs.
 
@@ -40,21 +40,9 @@ text, figure approval, page budget) apply to every edit. A paper names its
 venue, fields and style preset in `<paper>/.academia/profile.tsv`. An agent
 loads only the rules of the part it edits, one line each, and expands one item
 on demand; everything a machine can check is left to lint, whose hits name the
-rule and its remedy:
+rule and its remedy. The commands and their flags: `skills/write/SKILL.md`.
 
-```shell
-academia write resolve --task write|review --scope <part>   # context index for an agent (one line per item)
-academia write explain <id>                                  # one rule, criterion or dimension in full
-academia write resolve [--md|--json|--criteria]              # full dump for humans; jurisdiction errors
-academia write lint-prose [files] [--min error|warn|info]
-academia write lint-table [files]
-academia write check-data [--write]               # numbers.tsv -> numbers.tex (\val{id})
-academia write page-budget [main.pdf]
-academia write word-count [dir] [--target N]
-academia write check-figure <script.py> <function> [--baseline layout.json]
-```
-
-Run each as `uv run --project "<plugin-root>" academia write ...`. The figure library
+The figure library
 is `academia.figure` (extra `plot`). How the knowledge is organised (sources,
 objects, scope, presets, policy) and how to add to it: `knowledge/README.md`.
 

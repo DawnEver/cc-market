@@ -1,5 +1,3 @@
-<!-- Field source "power-electronics-drives". Migrated from skills/latex/reference/fields/power-electronics-drives.md; split by object type (user review 2026-11-23 D3). -->
-
 # Conventions: equations
 
 - Equations cited as "(12)".

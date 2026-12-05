@@ -723,3 +723,11 @@ def test_however_and_whereas_are_avoided_only_through_preset_values():
             assert not re.search(r"\bhowever\b|\bwhereas\b", v["term"], re.I), v["_at"]
     assert COMMON.dimensions["connective.avoid"]["value"] == "none"
     assert "however" in PRESET.dimensions["connective.avoid"]["value"]
+
+
+def test_main_contributions_caution_only_when_the_venue_has_no_contribution_list():
+    src = "\\section{Introduction}\nThe main contributions are: a coupled model and a test rig.\n"
+    assert has(src, "argument.no-announced-novelty")
+    tte = resolve(_project([["venue", "tte"]]))
+    assert tte.dimensions["introduction.contribution-list"]["value"] == "numbered"
+    assert not has(src, "argument.no-announced-novelty", tte)

@@ -63,7 +63,7 @@ HEADERS = {
     "criteria": "id content source scope angle applies question why provenance",
     "profile": "kind id value evidence",
 }
-#: A scope token that gates a reviewer rule or a criterion on a dimension value: ``<dimension>=<value>`` or
+#: A scope token that gates a vocabulary term, a reviewer rule or a criterion on a dimension value: ``<dimension>=<value>`` or
 #: ``<dimension>!=<value>`` (e.g. ``introduction.contribution-list!=none``).
 CONDITION = re.compile(r"([a-z][\w.-]*?)(!?=)([\w-]+)", re.ASCII)
 #: References an item or a template makes to another id: ``related: <id>, <id>`` and ``rule <id>``.
@@ -335,7 +335,7 @@ class _Loaded:
             self.gated.append((item, what))
         elif conditions_of(item):
             self.errors.append(
-                f"{item['_at']}: {what} scope has a dimension condition; only a reviewer rule or a criterion can be gated"
+                f"{item['_at']}: {what} scope has a dimension condition; only a vocabulary term, a reviewer rule or a criterion can be gated"
             )
         bad = scope_errors(item.get("scope", ""))
         if bad:
@@ -344,7 +344,7 @@ class _Loaded:
             )
 
     def term_ok(self, v: dict) -> None:
-        self.scope_ok(v, f'term "{v["term"]}"')
+        self.scope_ok(v, f'term "{v["term"]}"', True)
         try:
             compile_term(v["term"])
         except re.error as e:

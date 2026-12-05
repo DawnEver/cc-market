@@ -48,7 +48,7 @@ parts `title`, `abstract`, `keywords`, `introduction`, `body` (every other secti
 `prose` (text outside captions), `table`; the figure kinds `data-plot`, `schematic`, `multi-panel`;
 `review-comment` (a referee report); `manuscript` (whole paper, review only). `!<token>` excludes one. `title`,
 `keywords`, `review-comment` and the roles take only items naming them; other parts also take `all`. A reviewer
-rule or a criterion may add a dimension condition, `<dimension>=<value>` or `<dimension>!=<value>`
+rule, a criterion or a vocabulary term may add a dimension condition, `<dimension>=<value>` or `<dimension>!=<value>`
 (e.g. `introduction,introduction.contribution-list!=none`): it enters the index only while the condition holds.
 
 **Genre** (document type): a project selects at most one with a profile row `genre <id>`; without one, no genre

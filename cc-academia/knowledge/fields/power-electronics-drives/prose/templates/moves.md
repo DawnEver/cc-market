@@ -1,5 +1,3 @@
-<!-- Field source "power-electronics-drives" (knowledge/fields/power-electronics-drives). Migrated from skills/latex/reference/fields/power-electronics-drives.md; old rule numbers replaced by rule ids. -->
-
 # Moves per section
 
 Abstract (median about 170 words; IEEE Trans. 150-250, conferences 100-170, no citations):

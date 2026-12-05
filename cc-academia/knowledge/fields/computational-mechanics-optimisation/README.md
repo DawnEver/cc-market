@@ -1,5 +1,3 @@
-<!-- Field source "computational-mechanics-optimisation" (knowledge/fields/computational-mechanics-optimisation). Migrated from skills/latex/reference/fields/computational-mechanics-optimisation.md; old rule numbers replaced by rule ids. -->
-
 # Field writing profile: computational mechanics and computational electromagnetics (topology optimisation, IGA, FEM)
 
 Scope: method papers that propose or extend a discretisation or optimisation scheme and demonstrate it on numerical examples, often on electric-machine geometries.

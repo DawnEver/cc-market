@@ -171,8 +171,8 @@ stated anything at all.
 A department directory lists dozens of addresses and several people with the
 same surname. So a *weak* match — the surname alone — is only accepted when it
 is the sole match on the page. A *strong* match carries more: two name parts
-(`guohai.liu`), or an initial and the surname (`ghliu`). Faced with
-`wei.liu@` and `hui.liu@` on one page, the tool reports nothing rather than
+(`anna.berg`), or an initial and the surname (`aberg`). Faced with
+`erik.berg@` and `lena.berg@` on one page, the tool reports nothing rather than
 picking one.
 
 ## What gets filled in

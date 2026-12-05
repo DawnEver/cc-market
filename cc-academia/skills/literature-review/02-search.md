@@ -7,7 +7,7 @@ AI generates queries → the CLI runs the search → AI screens the abstracts in
 1. **Read the brief**. Extract concepts with `selected: true` and `role` in `[must, should, context]`.
 
 2. **Generate Boolean queries** from concept taxonomy. Optionally review them with the canonical prompt in
-   `.claude/agents/query-reviewer.md`:
+   `<plugin-root>/claude-agents/literature-query-reviewer.md`:
    - **Claude Code:** invoke the `literature-query-reviewer` named agent.
    - **Codex:** read that prompt, then spawn a collaboration subagent with the brief and proposed queries. If collaboration tools are unavailable, run the same prompt in the current model; do not silently skip review.
    - Treat the prompt file as the single source of truth. Require one result for every `query_id`, reject duplicate/unknown IDs, and require `verdict`, `issues`, `suggested_fix`, and `rationale` before applying suggestions.
@@ -37,7 +37,7 @@ AI generates queries → the CLI runs the search → AI screens the abstracts in
      present the remaining providers' results as the whole literature without saying so.
 
 6. **AI screens every packet** using the canonical prompt in
-   `.claude/agents/abstract-screener.md`:
+   `<plugin-root>/claude-agents/literature-abstract-screener.md`:
    - Use the packets the CLI emitted; never invent, drop or re-split candidates by hand. Process independent packets in parallel when the host supports it.
    - Pass the workspace output language (`SKILL.md` § Output language) with each packet: free-text reasons/explanations in that language, every JSONL key and decision enum unchanged.
    - **Claude Code:** invoke one `literature-abstract-screener` named agent per packet.

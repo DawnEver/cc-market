@@ -1,5 +1,3 @@
-<!-- Field source "music-information-retrieval" (knowledge/fields/music-information-retrieval). Migrated from skills/latex/reference/fields/music-information-retrieval.md; old rule numbers replaced by rule ids. -->
-
 # Sentence templates
 
 Every template obeys the common rules: one claim each, no relative clauses or tails, contrasts split, "this paper" as the

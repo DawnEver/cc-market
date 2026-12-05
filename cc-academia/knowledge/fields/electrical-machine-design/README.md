@@ -1,5 +1,3 @@
-<!-- Field source "electrical-machine-design" (knowledge/fields/electrical-machine-design). Migrated from skills/latex/reference/fields/electrical-machine-design.md; old rule numbers replaced by rule ids. -->
-
 # Field writing profile: electrical machine design
 
 Scope: design, modelling and optimisation of PM, IPM, SynRM/PMaSynRM, induction and switched
