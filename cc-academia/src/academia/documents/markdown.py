@@ -1,5 +1,9 @@
-"""Markdown source to prose units, the Markdown side of ``documents.source``. Each line belongs to the nearest
-preceding heading (``#``..``####``); a genre's role mapping (role -> section-heading names, from
+"""The one Markdown grammar of cc-academia: block patterns (``HEADING``, ``ITEM``, ``IMAGE``, ``TABLE_ROW``,
+``TABLE_RULE``, ``table_cells``) and the inline grammar (``inline_spans`` and its inverse ``inline_markup``),
+read by the manuscript checks here and by the docx transcript (``documents.docx.transcript``).
+
+Markdown source to prose units, the Markdown side of ``documents.source``. Each line belongs to the nearest
+preceding heading (``#``..``######``); a genre's role mapping (role -> section-heading names, from
 ``genres/<genre>/genre.toml [roles]``) turns that heading into a role token, which vocabulary and rule scopes
 match. Mapping from LaTeX: ``\\section`` -> heading, ``\\cite`` -> an IEEE numeric group (``[3]``,
 ``[5]–[9], [12]``), ``thebibliography`` -> a References/Bibliography section, ``\\caption`` -> image alt
@@ -17,11 +21,12 @@ from academia.documents.tex import tokens, words
 #: role -> section-heading names; the genre loader (academia.knowledge) supplies it.
 RoleMap = dict[str, list[str]]
 
-_HEADING = re.compile(r"^(#{1,4})\s+(.*?)\s*#*\s*$")
-_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
-_IMAGE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
-_TABLE = re.compile(r"^\s*\|")
-_TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
+HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+#: An image: group 1 the alt text, group 2 the path.
+IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]*)\)")
+TABLE_ROW = re.compile(r"^\s*\|")
+TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _FOOTNOTE = re.compile(r"\[\^[^\]]+\](?!:)")
 _CITE_ONE = r"\[\d+(?:\s*[-–,]\s*\d+)*\]"
@@ -45,14 +50,18 @@ def heading_role(title: str, roles: RoleMap) -> str:
 
 
 def _inline(s: str) -> str:
-    """Markdown inline markup reduced to its text: images and footnote marks dropped, links to their label,
-    emphasis and code marks removed; citation groups kept as written (``_views`` reads them)."""
-    s = _IMAGE.sub(" ", s)
-    s = _FOOTNOTE.sub("", s)
-    s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)
-    s = re.sub(r"`[^`]*`", " ", s)
-    s = re.sub(r"(\*\*|__|\*|_)(?=\S)(.+?)(?<=\S)\1", r"\2", s)
-    return re.sub(r"\s+", " ", s).strip()
+    """Markdown inline markup reduced to its text (``inline_spans``): images, code and footnote marks
+    dropped, links to their label, emphasis to its text, maths kept as ``$...$`` for the LaTeX views;
+    citation groups kept as written (``_views`` reads them)."""
+    parts = []
+    for text, fmt in inline_spans(_FOOTNOTE.sub("", s)):
+        if fmt == "code" or (isinstance(fmt, tuple) and fmt[0] == "image"):
+            parts.append(" ")
+        elif fmt in ("math", "display"):
+            parts.append(f"${text}$")
+        else:
+            parts.append(text)
+    return re.sub(r"\s+", " ", "".join(parts)).strip()
 
 
 def _views(raw: str) -> dict:
@@ -85,7 +94,7 @@ def _scan(src: str) -> Iterator[tuple[int, str, str, str]]:
             display = not (len(s) > 2 and s.endswith("$$"))
             yield i, raw, "display" if display else "display-end", section
             continue
-        h = _HEADING.match(raw)
+        h = HEADING.match(raw)
         if h:
             level = len(h.group(1))
             if refs_level and level <= refs_level:
@@ -98,7 +107,7 @@ def _scan(src: str) -> Iterator[tuple[int, str, str, str]]:
         if refs_level:
             yield i, raw, "references", section
             continue
-        yield i, raw, "table" if _TABLE.match(raw) else "text", section
+        yield i, raw, "table" if TABLE_ROW.match(raw) else "text", section
 
 
 def md_lines(src: str) -> list[dict]:
@@ -107,7 +116,7 @@ def md_lines(src: str) -> list[dict]:
     for i, raw, kind, _ in _scan(src):
         if kind != "text":
             continue
-        s = _IMAGE.sub(" ", raw)
+        s = IMAGE.sub(" ", raw)
         if s.strip():
             out.append({"line": i, "s": s})
     return out
@@ -154,14 +163,14 @@ def md_units(src: str, roles: RoleMap) -> list[dict]:
         if kind != "text" or not raw.strip():
             flush()
             continue
-        item = _ITEM.match(raw)
+        item = ITEM.match(raw)
         if item:
             flush()
             raw = raw[item.end() :]
         s = _inline(raw)
         if s:
             buf.append((i, s))
-        elif _IMAGE.search(raw):
+        elif IMAGE.search(raw):
             flush()
     flush()
     return out
@@ -173,7 +182,7 @@ def md_captions(src: str) -> list[dict]:
     for i, raw, kind, _ in _scan(src):
         if kind != "text":
             continue
-        for m in _IMAGE.finditer(raw):
+        for m in IMAGE.finditer(raw):
             cap = _inline(m.group(1))
             if cap:
                 out.append(
@@ -191,10 +200,9 @@ def md_table_rows(src: str) -> list[dict]:
     """Rows of pipe tables [{line, cells}]; the header rule row skipped."""
     out = []
     for i, raw, kind, _ in _scan(src):
-        if kind != "table" or _TABLE_RULE.match(raw):
+        if kind != "table" or TABLE_RULE.match(raw):
             continue
-        cells = re.split(r"(?<!\\)\|", raw.strip().strip("|"))
-        out.append({"line": i, "cells": [c.strip() for c in cells]})
+        out.append({"line": i, "cells": table_cells(raw)})
     return out
 
 
@@ -206,3 +214,110 @@ def md_footnotes(src: str) -> list[int]:
 def md_display_ends(src: str) -> list[int]:
     """Lines on which a ``$$`` display block ends."""
     return [i for i, _, kind, _ in _scan(src) if kind == "display-end"]
+
+
+# ------------------------------------------------------------------ inline grammar (shared with docx)
+
+_SPAN = re.compile(
+    r"\\(?P<esc>[\\`*_\[\]|=!$])"
+    r"|!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]*)\)"
+    r"|\[(?P<label>[^\]]*)\]\((?P<url>[^)]*)\)"
+    r"|`(?P<code>[^`]+)`"
+    r"|\$\$(?P<display>(?:\\.|[^$\\])+)\$\$"
+    r"|\$(?P<math>(?:\\.|[^$\\])+)\$"
+    r"|==(?P<hl>.+?)=="
+    r"|\*\*(?P<b>[^*]+)\*\*"
+    r"|(?<!\w)__(?P<b_>[^_]+)__(?!\w)"
+    r"|\*(?P<i>[^*]+)\*"
+    r"|(?<!\w)_(?P<i_>[^_\s](?:[^_]*[^_\s])?)_(?!\w)"
+)
+_UNESCAPE = re.compile(r"\\([\\`*_\[\]|=!$])")
+_ESCAPE = re.compile(r"[\\`*|$]|==|(?<!\w)_|_(?!\w)|!?\[(?=[^\]]*\]\()")
+#: Inline formats: "" text, "b", "i", "code", "hl", "hl+b", "hl+i", "hl+code", "math" ($..$), "display"
+#: ($$..$$), ("link", url), ("image", path). The markup of the wrapping ones:
+_MARKUP = {
+    "b": "**{}**",
+    "i": "*{}*",
+    "hl": "=={}==",
+    "hl+b": "==**{}**==",
+    "hl+i": "==*{}*==",
+    "hl+code": "==`{}`==",
+}
+
+
+def inline_spans(text: str) -> list[tuple[str, object]]:
+    """Inline Markdown -> [(text, format)], adjacent plain text merged. A backslash escapes a markup
+    character; ``_``/``__`` emphasis only at word boundaries, so snake_case stays text; ``==x==`` is
+    a highlight (``==**x**==`` highlight + bold)."""
+    out: list[tuple[str, object]] = []
+
+    def add(t: str, fmt: object) -> None:
+        if not t:
+            return
+        if fmt == "" and out and out[-1][1] == "":
+            out[-1] = (out[-1][0] + t, "")
+        else:
+            out.append((t, fmt))
+
+    pos = 0
+    for m in _SPAN.finditer(text):
+        add(text[pos : m.start()], "")
+        pos = m.end()
+        g = m.groupdict()
+        if g["esc"] is not None:
+            add(g["esc"], "")
+        elif g["src"] is not None:
+            add(g["alt"] or " ", ("image", g["src"]))
+        elif g["url"] is not None:
+            add(_UNESCAPE.sub(r"\1", g["label"]), ("link", g["url"]))
+        elif g["code"] is not None:
+            add(g["code"], "code")
+        elif g["display"] is not None:
+            add(g["display"].strip(), "display")
+        elif g["math"] is not None:
+            add(g["math"].strip(), "math")
+        elif g["hl"] is not None:
+            sub = inline_spans(g["hl"])
+            if len(sub) == 1 and sub[0][1] in ("b", "i", "code"):
+                add(sub[0][0], "hl+" + sub[0][1])
+            else:
+                add("".join(t for t, _ in sub), "hl")
+        elif g["b"] is not None or g["b_"] is not None:
+            add(_UNESCAPE.sub(r"\1", g["b"] if g["b"] is not None else g["b_"]), "b")
+        else:
+            add(_UNESCAPE.sub(r"\1", g["i"] if g["i"] is not None else g["i_"]), "i")
+    add(text[pos:], "")
+    return out
+
+
+def escape_inline(text: str) -> str:
+    """Plain text -> Markdown that ``inline_spans`` reads back as the same plain text."""
+    return _ESCAPE.sub(lambda m: "".join("\\" + c for c in m.group()), text)
+
+
+def inline_markup(spans: list[tuple[str, object]]) -> str:
+    """[(text, format)] -> inline Markdown; ``inline_spans`` is its inverse."""
+    out = []
+    for text, fmt in spans:
+        if fmt == "":
+            out.append(escape_inline(text))
+        elif fmt == "code":
+            out.append(f"`{text}`")
+        elif fmt == "math":
+            out.append(f"${text}$")
+        elif fmt == "display":
+            out.append(f"$${text}$$")
+        elif isinstance(fmt, tuple) and fmt[0] == "link":
+            out.append(f"[{escape_inline(text)}]({fmt[1]})")
+        elif isinstance(fmt, tuple) and fmt[0] == "image":
+            out.append(f"![{text}]({fmt[1]})")
+        else:
+            inner = text if fmt == "hl+code" else escape_inline(text)
+            out.append(_MARKUP[fmt].format(inner))
+    return "".join(out)
+
+
+def table_cells(line: str) -> list[str]:
+    """Cells of a pipe-table row, split on unescaped ``|`` (``\\|`` is a literal pipe)."""
+    cells = re.split(r"(?<!\\)\|", line.strip().strip("|"))
+    return [c.strip().replace("\\|", "|") for c in cells]
