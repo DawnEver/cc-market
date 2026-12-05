@@ -60,3 +60,37 @@ def test_require_approved_queries_gates_on_the_fingerprint():
     with pytest.raises(UsageError, match="changed since"):
         require_approved_queries("s", _State("stale"), profile)
     require_approved_queries("s", _State(queries_fingerprint(profile.queries)), profile)
+
+
+def test_verdict_from_dict_replays_the_audited_findings():
+    from academia.referee import coi
+
+    row = {
+        "person_id": "p",
+        "findings": [
+            {"rule": "coauthor", "status": coi.BLOCK, "evidence": {"paper": "x"}},
+        ],
+    }
+    verdict = coi.Verdict.from_dict(row)
+    assert verdict.person_id == "p" and verdict.blocked
+    assert verdict.findings[0].rule == "coauthor"
+
+
+def test_report_emails_prefer_audit_then_store_and_list_an_alternate(tmp_path):
+    from academia.core.models import Author
+    from academia.store import db
+    from academia.store import repository as repo
+
+    conn = db.connect(tmp_path / "r.db")
+    try:
+        a = repo.upsert_person(conn, Author(name="Ann Example", idx=0, orcid="0000-0001-0000-0001"))
+        b = repo.upsert_person(conn, Author(name="Bo Example", idx=0, orcid="0000-0001-0000-0002"))
+        repo.record_email(conn, b, "bo@uni.example", source="orcid", confidence=0.9)
+        repo.record_email(conn, b, "bo2@uni.example", source="page", confidence=0.5)
+        audit = {a: {"email": {"email": "ann@uni.example", "source": "orcid", "confidence": 0.8}}}
+        emails, alternates = enrich.report_emails(conn, [a, b], audit)
+        assert emails[a].email == "ann@uni.example"
+        assert emails[b].email == "bo@uni.example"
+        assert alternates[b].email == "bo2@uni.example" and a not in alternates
+    finally:
+        conn.close()

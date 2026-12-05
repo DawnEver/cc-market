@@ -953,12 +953,7 @@ def run_report(args: argparse.Namespace) -> int:
 
             verdict_row = coi_rows.get(person.person_id)
             if verdict_row:
-                verdict = coi_module.Verdict(person_id=person.person_id)
-                for finding in verdict_row["findings"]:
-                    verdict.add(
-                        coi_module.Finding(finding["rule"], finding["status"], finding["evidence"])
-                    )
-                candidate.verdict = verdict
+                candidate.verdict = coi_module.Verdict.from_dict(verdict_row)
 
             candidate.geo = geo.assess(person, profile.origin_countries, policy)
             candidates.append(
@@ -974,46 +969,9 @@ def run_report(args: argparse.Namespace) -> int:
 
         all_ordered = rank.rank(candidates)
         ordered = rank.take(all_ordered, args.top)
-        emails = {
-            pid: enrich_module.EmailFinding(
-                email=(row["email"] or {}).get("email") or "",
-                source=(row["email"] or {}).get("source") or enrich_module.NOT_FOUND,
-                source_url=(row["email"] or {}).get("source_url") or "",
-                confidence=(row["email"] or {}).get("confidence") or 0.0,
-            )
-            for pid, row in email_rows.items()
-        }
-        # The database is the durable source of verified addresses.  The audit
-        # snapshot can be partial after an interrupted or targeted pass, so it
-        # must not make already verified contacts disappear from a report.
-        for candidate in ordered:
-            pid = candidate.person.person_id
-            if emails.get(pid, enrich_module.EmailFinding()).email:
-                continue
-            if stored := repo.emails_of(conn, pid):
-                best = stored[0]
-                emails[pid] = enrich_module.EmailFinding(
-                    email=best["email"],
-                    source=best["source"],
-                    source_url=best["source_url"] or "",
-                    confidence=best["confidence"],
-                )
-        # Everything else observed for this person, best first. The chosen
-        # address is dropped from the list rather than repeated beside itself.
-        alternates = {}
-        for candidate in ordered:
-            pid = candidate.person.person_id
-            chosen = emails.get(pid, enrich_module.EmailFinding()).email
-            for stored in repo.emails_of(conn, pid):
-                if stored["email"] == chosen:
-                    continue
-                alternates[pid] = enrich_module.EmailFinding(
-                    email=stored["email"],
-                    source=stored["source"],
-                    source_url=stored["source_url"] or "",
-                    confidence=stored["confidence"],
-                )
-                break
+        emails, alternates = enrich_module.report_emails(
+            conn, [candidate.person.person_id for candidate in ordered], email_rows
+        )
 
         signals = {
             candidate.person.person_id: reviewing.signals(

@@ -871,3 +871,43 @@ def record_doctorate(conn, person, supplied: tuple[str, int | None, int | None, 
             source_url=source_url,
         )
     )
+
+
+def _stored_finding(row: sqlite3.Row) -> EmailFinding:
+    return EmailFinding(
+        email=row["email"],
+        source=row["source"],
+        source_url=row["source_url"] or "",
+        confidence=row["confidence"],
+    )
+
+
+def report_emails(
+    conn: sqlite3.Connection, person_ids: list[str], audit: dict[str, dict]
+) -> tuple[dict[str, EmailFinding], dict[str, EmailFinding]]:
+    """The address a report shows per person, and the best other address observed.
+
+    The audit snapshot (``enrichment.jsonl`` rows by person) comes first; the
+    database is the durable source of verified addresses, and fills every person
+    the snapshot lacks, since the snapshot can be partial after an interrupted or
+    targeted pass and must not make verified contacts disappear from a report.
+    The alternate is the best stored address other than the chosen one.
+    """
+    emails = {
+        pid: EmailFinding(
+            email=(row["email"] or {}).get("email") or "",
+            source=(row["email"] or {}).get("source") or NOT_FOUND,
+            source_url=(row["email"] or {}).get("source_url") or "",
+            confidence=(row["email"] or {}).get("confidence") or 0.0,
+        )
+        for pid, row in audit.items()
+    }
+    alternates: dict[str, EmailFinding] = {}
+    for pid in person_ids:
+        stored = repo.emails_of(conn, pid)
+        if not emails.get(pid, EmailFinding()).email and stored:
+            emails[pid] = _stored_finding(stored[0])
+        chosen = emails.get(pid, EmailFinding()).email
+        if other := next((row for row in stored if row["email"] != chosen), None):
+            alternates[pid] = _stored_finding(other)
+    return emails, alternates

@@ -65,6 +65,14 @@ class Verdict:
         if _SEVERITY[finding.status] > _SEVERITY[self.status]:
             self.status = finding.status
 
+    @classmethod
+    def from_dict(cls, row: dict) -> Verdict:
+        """A verdict replayed from its audited findings (``coi.jsonl``)."""
+        verdict = cls(person_id=row["person_id"])
+        for finding in row["findings"]:
+            verdict.add(Finding(finding["rule"], finding["status"], finding["evidence"]))
+        return verdict
+
     def summary(self) -> str:
         if self.status == CLEAR:
             return CLEAR_WORDING
