@@ -70,7 +70,7 @@ def write_csv(tmp_path: Path, *rows: list[str], slug: str = "tte") -> Path:
     )
     shortlist = case / "5-shortlist"
     shortlist.mkdir()
-    src = shortlist / "contact-list-audit.csv"
+    src = shortlist / "invitation-list-audit.csv"
     # Written through csv, because a run does: the restricted-country list is
     # a single cell holding "IN, IR", and joining on commas silently shifted
     # every column after it.

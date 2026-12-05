@@ -171,7 +171,7 @@ def register(sub) -> None:
         commands,
         "contacts",
         run_contacts,
-        help="List candidates still needing an address looked up.",
+        help="List candidates still missing an email address.",
     )
     contacts.add_argument("--slug", required=True)
     _add_facts_flag(contacts)

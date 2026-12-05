@@ -25,7 +25,7 @@ Two sheets follow the audit when their CSVs sit beside it: ``reviewer list``
 ``academia referee report`` writes it. To rebuild one by hand from a CSV that is already
 on disk:
 
-    uv run python -m academia.referee.workbook         <workspace>/ongoing/<slug>/5-shortlist/contact-list-audit.csv
+    uv run python -m academia.referee.workbook         <workspace>/ongoing/<slug>/5-shortlist/invitation-list-audit.csv
 
 Nothing in this file is confidential: it reads whatever CSV it is handed and
 never touches the manuscript.
@@ -442,7 +442,7 @@ def _extra_sheets(wb, directory: Path) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("csv", type=Path, help="a 5-shortlist/contact-list-audit.csv")
+    parser.add_argument("csv", type=Path, help="a 5-shortlist/invitation-list-audit.csv")
     parser.add_argument(
         "--journal",
         default="",

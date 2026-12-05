@@ -128,7 +128,7 @@ def run_report(args: argparse.Namespace) -> int:
         # was just written so the workbook cannot describe an earlier run.
         deliverable = workspace.deliverable
         try:
-            workbook_module.build(written["contact_list_audit"], deliverable, state.journal)
+            workbook_module.build(written["invitation_list_audit"], deliverable, state.journal)
         except PermissionError as error:
             # Excel holds an exclusive lock on an open workbook, and this is the
             # last step of the run: say which file and what to do about it,
@@ -137,9 +137,6 @@ def run_report(args: argparse.Namespace) -> int:
                 f"cannot write {deliverable}: it is open in another program",
                 remedy="close it and re-run `academia referee report`",
             ) from error
-        # Earlier versions left the workbook beside its CSV, where it read as
-        # another working file. Two copies of one deliverable is one too many.
-        (workspace.shortlist_dir / "contact-list-audit.xlsx").unlink(missing_ok=True)
         all_people = [candidate.person for candidate in all_ordered]
         resolved = {
             person.person_id
@@ -163,7 +160,7 @@ def run_report(args: argparse.Namespace) -> int:
         "deliverable": str(deliverable),
         "shortlist": str(written["shortlist"]),
         "csv": str(written["csv"]),
-        "contact_list": str(written["contact_list"]),
+        "invitation_list": str(written["invitation_list"]),
         "dossiers": str(written["dossiers"]),
         "candidates": len(rows),
         "without_affiliation": unknown,

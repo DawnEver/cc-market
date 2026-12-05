@@ -530,10 +530,10 @@ def test_a_verified_affiliation_outranks_a_bibliographic_guess(conn, policy):
     assert person.country_code == "GB"
 
 
-# ------------------------------------------------------------ contact list --
+# ------------------------------------------------------------ invitation list --
 
 
-def test_contact_list_marks_every_candidate_and_explains_rejections(conn, policy):
+def test_invitation_list_marks_every_candidate_and_explains_rejections(conn, policy):
     """The one export whose only job is to address invitations."""
     from academia.core.models import Affiliation
     from academia.referee import invitation_list
@@ -559,7 +559,7 @@ def test_contact_list_marks_every_candidate_and_explains_rejections(conn, policy
         row(3, "Conflicted", True, EmailFinding(email="c@uni.edu.example", source="orcid_public")),
     ]
 
-    lines = invitation_list.render_contact_list(rows, load_policy()).strip().split("\n")
+    lines = invitation_list.render_invitation_list(rows, load_policy()).strip().split("\n")
     assert lines[0] == "reviewer,institution,email,status,decision_reason"
     assert lines[1].startswith("Invitable,Some Uni,a@uni.edu.example,manual_review,")
     # A missing address asks for a human, and never excludes: the editorial

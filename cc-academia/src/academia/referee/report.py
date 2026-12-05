@@ -25,7 +25,7 @@ from academia.referee.export import (
     render_editorial,
     render_works,
 )
-from academia.referee.invitation_list import render_audit, render_contact_list
+from academia.referee.invitation_list import render_audit, render_invitation_list
 from academia.referee.policy import Policy
 from academia.referee.profile import Profile
 from academia.referee.shortlist import Row, email_affiliation_domain
@@ -268,10 +268,10 @@ def write_all(
     ):
         (directory / obsolete).unlink(missing_ok=True)
 
-    contacts = directory / "contact-list.csv"
-    contacts.write_text(render_contact_list(rows, policy), encoding="utf-8-sig")
+    invitations = directory / "invitation-list.csv"
+    invitations.write_text(render_invitation_list(rows, policy), encoding="utf-8-sig")
 
-    audit = directory / "contact-list-audit.csv"
+    audit = directory / "invitation-list-audit.csv"
     audit.write_text(render_audit(rows, policy), encoding="utf-8-sig")
 
     works = directory / "works.csv"
@@ -296,8 +296,8 @@ def write_all(
     return {
         "shortlist": shortlist,
         "csv": csv_path,
-        "contact_list": contacts,
-        "contact_list_audit": audit,
+        "invitation_list": invitations,
+        "invitation_list_audit": audit,
         "works": works,
         "reading_list": reading,
         "dossiers": dossier_dir,

@@ -257,7 +257,7 @@ def test_an_imported_editorial_page_merges_into_the_workbook(
     assert chen["Recommend as reviewer"] == "Already invited"
     assert chen["Why not recommended"] is None
 
-    contacts = Path(payload["contact_list"]).read_text(encoding="utf-8-sig")
+    contacts = Path(payload["invitation_list"]).read_text(encoding="utf-8-sig")
     assert "Chen Placeholder" not in contacts
 
     reviewers = book["reviewer list"]

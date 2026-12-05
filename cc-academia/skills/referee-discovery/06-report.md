@@ -18,7 +18,7 @@ after its contents: mailed on, renamed by an inbox or dropped in a shared
 folder, it still says which submission it belongs to.
 
 Three sheets — `decision`, `audit`, `columns` — built from
-`contact-list-audit.csv` and documented in `academia/referee/workbook.py`,
+`invitation-list-audit.csv` and documented in `academia/referee/workbook.py`,
 then `reviewer list` (only after `import-scholarone`) and `works` (each
 candidate's three closest works, plus the Locator's).
 
@@ -39,7 +39,7 @@ The review-record check reads *Check by hand* when a review count is out of
 proportion to the person's output **and** only a free-mail address is known or
 their affiliations span many countries. It is a hint for the editor and nothing
 else. Anyone already invited on this manuscript reads *Already invited*, is left
-off `contact-list.csv`, and gets no blocking reason. The
+off `invitation-list.csv`, and gets no blocking reason. The
 `decision` sheet carries **Homepage or paper**: a clickable link to the ORCID
 record, else the publication profile, else the paper of theirs closest to this
 manuscript. Never a constructed search or a guessed university homepage — a
@@ -52,7 +52,7 @@ disputed, and none of it is handed over.
 
 The workflow exports exactly two CSV tables. `shortlist.csv` is comprehensive:
 one row per candidate, scalar columns for sorting plus JSON cells for complete
-one-to-many history. `contact-list.csv` is deliberately minimal.
+one-to-many history. `invitation-list.csv` is deliberately minimal.
 
 Writes into `5-shortlist/`:
 
@@ -65,7 +65,7 @@ Writes into `5-shortlist/`:
   who has changed institution: a corresponding-author footnote outranks a staff
   page, and it necessarily predates the move, so the higher-ranked address is
   the likelier of the two to be dead.
-- `contact-list.csv` — name, email, institution and nothing else, for addressing
+- `invitation-list.csv` — name, email, institution and nothing else, for addressing
   the invitations. Blocked candidates are omitted from this one file: they stay
   in every other export so the editor can see they were considered, but a list
   whose only purpose is to send mail must not carry someone the conflict rules

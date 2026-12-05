@@ -21,6 +21,11 @@ build if they drift.
   `ExternalError` / `SourceError` carrying the remedy; the catch-alls in `academia read` that turned
   every exception into a bare message are gone.
 - `referee.discover.run_search` is `search_profile`.
+- One term for the deliverable: the invitation list. `5-shortlist/contact-list.csv` is
+  `invitation-list.csv`, `contact-list-audit.csv` is `invitation-list-audit.csv`, the `referee report`
+  JSON key `contact_list` is `invitation_list`, and `render_contact_list` is `render_invitation_list`.
+  `referee contacts` keeps its name: it lists candidates still missing an email address. The report no
+  longer deletes a stale `contact-list-audit.xlsx` left by earlier versions.
 
 ### Changed: review and literature-review playbooks (re-audit round 1)
 

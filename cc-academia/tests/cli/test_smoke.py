@@ -8,8 +8,10 @@ PDF acquisition is a transport concern rather than a method on a search source.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
+import sysconfig
 
 import pytest
 
@@ -30,16 +32,21 @@ def test_academia_help():
     assert _run("--help").returncode == 0
 
 
+def _script(name: str) -> str | None:
+    """A console script in this interpreter's own scripts dir, venv activated or not."""
+    return shutil.which(name, path=sysconfig.get_path("scripts"))
+
+
 def test_academia_is_the_one_console_script():
-    result = subprocess.run(["academia", "--version"], capture_output=True, text=True)
+    script = _script("academia")
+    assert script is not None
+    result = subprocess.run([script, "--version"], capture_output=True, text=True)
     assert result.returncode == 0
 
 
 @pytest.mark.parametrize("script", ["academia-read", "academia-write", "academia-docx"])
 def test_the_hyphenated_scripts_are_gone(script):
-    import shutil
-
-    assert shutil.which(script) is None
+    assert _script(script) is None
 
 
 def test_doctor_reports_the_active_configuration():

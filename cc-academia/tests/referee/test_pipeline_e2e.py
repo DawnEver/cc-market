@@ -101,7 +101,6 @@ def test_full_pipeline_produces_an_evidenced_shortlist(tmp_path, stub_sources, c
     assert all(cell.hyperlink.target == cell.value for cell in links if cell.hyperlink), (
         "a link cell must display the URL it opens"
     )
-    assert not (case / "5-shortlist" / "contact-list-audit.xlsx").exists()
 
     text = shortlist.read_text(encoding="utf-8")
     assert "Gökhan Çakal" in text
@@ -125,7 +124,7 @@ def test_full_pipeline_produces_an_evidenced_shortlist(tmp_path, stub_sources, c
         "invitations_json",
     ):
         assert isinstance(json.loads(exported[0][name]), list)
-    assert Path(payload["contact_list"]).exists()
+    assert Path(payload["invitation_list"]).exists()
 
 
 def test_the_raw_pdf_is_never_required_and_body_text_never_stored(tmp_path, stub_sources):

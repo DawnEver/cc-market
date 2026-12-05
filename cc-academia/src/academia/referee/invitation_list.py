@@ -1,4 +1,4 @@
-"""Who an invitation can go to: the contact list, its recommendation classes, email coverage and the per-rule audit."""
+"""Who an invitation can go to: the invitation list, its recommendation classes, email coverage and the per-rule audit."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from academia.referee.shortlist import Row, email_affiliation_domain, profile_ur
 CONTACT_COLUMNS = ("reviewer", "institution", "email", "status", "decision_reason")
 
 
-def render_contact_list(rows: list[Row], policy: Policy) -> str:
+def render_invitation_list(rows: list[Row], policy: Policy) -> str:
     """Name, email, institution — the paste-into-the-system version.
 
     Blocked candidates are the one thing left out. They stay in every other
