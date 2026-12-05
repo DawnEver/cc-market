@@ -403,7 +403,7 @@ def run_probe(
 # ---------------------------------------------------------------------------
 
 
-def run_search(
+def search_provider(
     queries_path: Path,
     out_dir: Path,
     provider: PaperSource,

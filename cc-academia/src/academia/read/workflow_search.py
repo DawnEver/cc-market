@@ -51,7 +51,7 @@ def run_search(
     from academia.read.schema import load_data
     from academia.read.screen import write_screening_packet
     from academia.read.search import failure_reasons, run_dedupe_rank, run_probe
-    from academia.read.search import run_search as _run_search
+    from academia.read.search import search_provider
     from academia.sources import SOURCE_FACTORIES, get_source
     from academia.sources.base import PaperSource
 
@@ -180,7 +180,7 @@ def run_search(
             continue
         print(f"  Provider: {prov.name}")
         try:
-            code, records = _run_search(
+            code, records = search_provider(
                 queries_path=queries_path,
                 out_dir=search_dir,
                 provider=prov,
