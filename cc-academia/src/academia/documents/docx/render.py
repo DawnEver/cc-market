@@ -6,7 +6,7 @@ with the md's content. Original layout and styles survive; unanchored
 (new) blocks are inserted after the previous anchored block.
 
 Usage:  academia-docx render <input.md> <template.docx> [output.docx] [--author NAME]
-            [--revision-granularity word|block] [--no-track-changes]
+            [--revision-granularity word|block] [--block-section TITLE]... [--no-track-changes]
 
 Review mode is the default: every change is a tracked change stamped with the
 `Revision` author and time, so the user can accept or reject it in Word's
@@ -34,6 +34,7 @@ from docx.oxml import OxmlElement
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
+from academia.documents.docx.escape import unescape
 from academia.documents.ooxml import qn
 
 ANCHOR_PREFIX = "ccx"
@@ -51,7 +52,9 @@ IMAGE_LINE = re.compile(r"^\s*(?:!\[[^\]]*\]\([^)\s]+\)\s*)+$")
 class Revision:
     """Who and when every tracked change of one render is attributed to, and how finely a
     changed paragraph is diffed: `granularity` "word" (only the changed words) or "block"
-    (the whole old paragraph deleted, the whole new one inserted).
+    (the whole old paragraph deleted, the whole new one inserted). `block_sections` names
+    sections (heading text, or the text of the paragraph that starts one, case-insensitive)
+    diffed at "block" granularity whatever `granularity` says, e.g. a renumbered reference list.
 
     Ids are drawn from one counter per render; `render` starts it above every
     `w:id` already in the document, so revision ids never collide.
@@ -60,11 +63,20 @@ class Revision:
     author: str
     when: datetime.datetime
     granularity: str = "word"
+    block_sections: tuple[str, ...] = ()
     _ids: itertools.count = field(default_factory=lambda: itertools.count(1), repr=False)
 
     @classmethod
-    def now(cls, author: str, granularity: str = "word") -> "Revision":
-        return cls(author, datetime.datetime.now(datetime.UTC).replace(microsecond=0), granularity)
+    def now(
+        cls, author: str, granularity: str = "word", block_sections: tuple[str, ...] = ()
+    ) -> "Revision":
+        when = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
+        return cls(author, when, granularity, tuple(block_sections))
+
+    def starts_block_section(self, text: str) -> bool:
+        """Whether a heading or paragraph with markdown `text` starts a block section."""
+        title = _norm_ws(_md_plain(text)).rstrip(":").casefold()
+        return any(title == name.strip().casefold() for name in self.block_sections)
 
     @property
     def date(self) -> str:
@@ -155,7 +167,13 @@ def enable_track_revisions(doc):
 
 # ------------------------------------------------------------ inline markdown
 
-TOKEN_RE = re.compile(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]*\]\([^)]*\)|[^*`]+)")
+# A backslash escape (`\*`, `\|`, ...) is one literal character inside any token; `unescape`
+# (shared with extract's `escape`) decodes every token's text.
+_ESC = r"\\."
+TOKEN_RE = re.compile(
+    rf"(\*\*(?:{_ESC}|[^*\\])+\*\*|\*(?:{_ESC}|[^*\\])+\*|`(?:{_ESC}|[^`\\])+`"
+    rf"|\[(?:{_ESC}|[^\]\\])*\]\([^)]*\)|(?:{_ESC}|[^*`\\])+|.)"
+)
 # `==text==` yellow highlight — split BEFORE the plain tokeniser, whose
 # greedy catch-all would otherwise swallow it mid-text.
 HL_RE = re.compile(r"==(.*?)==")
@@ -186,17 +204,17 @@ def _parse_inline_plain(text, tokens):
     for m in TOKEN_RE.finditer(text):
         tok = m.group(0)
         if tok.startswith("**") and tok.endswith("**") and len(tok) > 4:
-            tokens.append((tok[2:-2], "b"))
+            tokens.append((unescape(tok[2:-2]), "b"))
         elif tok.startswith("*") and tok.endswith("*") and len(tok) > 2:
-            tokens.append((tok[1:-1], "i"))
-        elif tok.startswith("`") and tok.endswith("`"):
-            tokens.append((tok[1:-1], "code"))
+            tokens.append((unescape(tok[1:-1]), "i"))
+        elif tok.startswith("`") and tok.endswith("`") and len(tok) > 2:
+            tokens.append((unescape(tok[1:-1]), "code"))
         else:
-            link = re.match(r"\[([^\]]*)\]\(([^)]*)\)", tok)
-            if link and link.group(0) == tok:
-                tokens.append((link.group(1), ("link", link.group(2))))
+            link = re.fullmatch(r"\[(.*)\]\(([^)]*)\)", tok)
+            if link:
+                tokens.append((unescape(link.group(1)), ("link", link.group(2))))
             else:
-                tokens.append((tok, ""))
+                tokens.append((unescape(tok), ""))
 
 
 def _make_element(elm, tag, attrs=None):
@@ -294,15 +312,17 @@ def _unchanged(template_elm, md_text):
     docx) and untouched instruction lines stay pristine."""
     if _norm_ws(_plain_text(template_elm)) != _norm_ws(_md_plain(md_text)):
         return False
-    return not ("**" in md_text and not _has_bold(template_elm))
+    adds_bold = any(f in ("b", "hl+b") for _, f in parse_inline(md_text))
+    return not (adds_bold and not _has_bold(template_elm))
 
 
-def set_paragraph_md(p, text, link_part, rev=None):
+def set_paragraph_md(p, text, link_part, rev=None, granularity=None):
     """Replace a paragraph's runs with parsed inline markdown.
     Keeps w:pPr and any ccx bookmark pair (the round-trip anchors).
     With a `rev`, blocks whose content is unchanged are left untouched (no
-    revision); a changed block is diffed word by word (`rev.granularity` "word")
-    or keeps all its old runs as w:del beside the new ones as w:ins ("block").
+    revision); a changed block is diffed word by word (`granularity`, default
+    `rev.granularity`, "word") or is one w:del of all its old runs beside one w:ins
+    of the new ones ("block").
     Without one, the old runs are simply replaced."""
     elm = p._p
     if rev is not None and _unchanged(elm, text):
@@ -310,18 +330,47 @@ def set_paragraph_md(p, text, link_part, rev=None):
     if rev is not None and not _norm_ws(_md_plain(text)):
         delete_paragraph(elm, rev)
         return
-    if rev is not None and rev.granularity == "word":
+    if rev is not None and (granularity or rev.granularity) == "word":
         _diff_paragraph(elm, text, link_part, rev)
         return
     if rev is not None:
-        rev.delete_runs(elm)
-    else:
-        for child in list(elm):
-            if child.tag in (qn("w:pPr"), qn("w:bookmarkStart"), qn("w:bookmarkEnd")):
-                continue
+        _replace_block(elm, text, link_part, rev)
+        return
+    for child in list(elm):
+        if child.tag not in (qn("w:pPr"), qn("w:bookmarkStart"), qn("w:bookmarkEnd")):
             elm.remove(child)
     for text_i, fmt in parse_inline(text):
-        _new_run(p, text_i, fmt, link_part, rev)
+        _new_run(p, text_i, fmt, link_part, None)
+
+
+def _replace_block(p_elm, text, link_part, rev):
+    """The whole old paragraph as one w:del, the whole new text as one w:ins after it. Runs
+    inside hyperlinks or earlier insertions are deleted in place (a w:del holds only runs)."""
+    deletion = rev.mark(p_elm, "w:del")
+    last = None
+    for child in list(p_elm):
+        if child.tag == qn("w:r"):
+            for t in child.findall(qn("w:t")):
+                t.tag = qn("w:delText")
+            for t in child.findall(qn("w:instrText")):
+                t.tag = qn("w:delInstrText")
+            if deletion.getparent() is None:
+                child.addprevious(deletion)
+            deletion.append(child)
+            last = deletion
+        elif child.tag in (qn("w:hyperlink"), qn("w:ins"), qn("w:smartTag")):
+            rev.delete_runs(child)
+            last = child
+        elif child.tag == qn("w:del"):
+            last = child
+    insertion = rev.mark(p_elm, "w:ins")
+    if last is not None:
+        last.addnext(insertion)
+    else:
+        p_elm.append(insertion)
+    base = next((r.find(qn("w:rPr")) for r in deletion.findall(qn("w:r"))), None)
+    for text_i, fmt in parse_inline(text):
+        insertion.append(_make_run(p_elm, text_i, fmt, link_part, base))
 
 
 # ---------------------------------------------------- word-level revisions
@@ -377,6 +426,11 @@ def _token_key(token, bold):
     return (" " if token.isspace() else _norm_ws(token), bold)
 
 
+def _squeeze(text, spans):
+    """The text of token `spans` with all whitespace removed."""
+    return "".join(re.sub(r"\s+", "", text[a:b]) for a, b in spans)
+
+
 def _diff_paragraph(p_elm, text, link_part, rev):
     """Rewrite a paragraph as word-level revisions against markdown `text`: unchanged words keep
     their runs, removed words are w:del in their own formatting, added words are w:ins formatted
@@ -404,6 +458,15 @@ def _diff_paragraph(p_elm, text, link_part, rev):
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "equal":
             kept += zip(range(i1, i2), range(j1, j2), strict=True)
+            continue
+        olds = [i for i in range(i1, i2) if not okeys[i][0].isspace()]
+        news = [j for j in range(j1, j2) if not nkeys[j][0].isspace()]
+        if _squeeze(old, otoks[i1:i2]) == _squeeze(new, ntoks[j1:j2]) and {
+            okeys[i][1] for i in olds
+        } == {nkeys[j][1] for j in news}:
+            # Only whitespace differs: the original runs stay, no revision.
+            if len(olds) == len(news):
+                kept += zip(olds, news, strict=True)
             continue
         for a, b in otoks[i1:i2]:
             deleted[a:b] = [True] * (b - a)
@@ -528,10 +591,14 @@ def set_cell_text(cell, text, link_part, rev=None):
 # -------------------------------------------------------------- md parsing
 
 
+# One table cell up to its closing unescaped `|` (escapes stay for parse_inline to decode).
+_CELL = re.compile(r"((?:\\.|[^|\\])*)\|")
+
+
 def _parse_table(lines):
     rows = []
     for line in lines:
-        cells = [c.strip().replace(r"\|", "|") for c in line.strip().strip("|").split("|")]
+        cells = [c.strip() for c in _CELL.findall(line.strip().removeprefix("|"))]
         # separator row = every cell is dashes; empty cells are DATA, not separators
         if cells and all(c and re.fullmatch(r":?-{3,}:?", c) for c in cells):
             continue
@@ -830,13 +897,19 @@ def render(md_path, docx_path, out_path, revision):
             _delete_block(kind, elm, rev)
 
     cursor = None
+    granularity = None  # None: the revision's own; "block" inside a block section
     for block in blocks:
+        if rev is not None and block["kind"] in ("heading", "para"):
+            if rev.starts_block_section(block.get("text", "")):
+                granularity = "block"
+            elif block["kind"] == "heading":
+                granularity = None
         if block["anchor"]:
             entry = anchors.get(block["anchor"])
             kind, elm = entry
             if kind == "p" and block["kind"] != "table":
                 p = Paragraph(elm, doc)
-                set_paragraph_md(p, block.get("text", ""), link_part, rev=rev)
+                set_paragraph_md(p, block.get("text", ""), link_part, rev, granularity)
             elif kind == "tbl" and block["kind"] == "table":
                 sync_table(Table(elm, doc), block["rows"], link_part, rev=rev)
             if elm.getparent() is body_elm:  # only body blocks position inserts

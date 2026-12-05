@@ -6,6 +6,15 @@ build if they drift.
 
 ## [Unreleased]
 
+### Fixed: docx render
+
+- Markdown escapes round-trip: `documents.docx.escape` is the one escape/unescape pair extract and render
+  share; a literal `*`, `|`, `\` or backtick no longer renders as a stray backslash, and table cells split
+  only on unescaped `|`.
+- A word-level hunk that differs only in whitespace keeps the original runs instead of a no-op revision.
+- `render --block-section TITLE` (repeatable): changed paragraphs in the named sections (e.g. References) are
+  one whole-paragraph deletion plus one insertion; word stays the global default.
+
 ### Changed: layering (refactor batch 2)
 
 - `check/*` are library functions returning results (`prose.lint_files`, `table.lint_table_files`,

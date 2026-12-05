@@ -1,7 +1,7 @@
 # Phase 3 — Render: markdown → docx (the daily delivery)
 
 ```bash
-academia-docx render <input.md> <template.docx> [output.docx] [--author NAME] [--revision-granularity word|block] [--no-track-changes]
+academia-docx render <input.md> <template.docx> [output.docx] [--author NAME] [--revision-granularity word|block] [--block-section TITLE]... [--no-track-changes]
 ```
 
 Default output: `<md-project>/out/<template-stem>-<yyMMdd>.docx`. The renderer rejects an output path that resolves to the template itself.

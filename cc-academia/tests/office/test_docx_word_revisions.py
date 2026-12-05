@@ -241,3 +241,104 @@ def test_quote_characters_are_compared_exactly(tmp_path):
     (p,) = new
     assert _text(_accept(p)) == 'A "quoted" word.'
     assert _text(_reject(p)) == "A “quoted” word."
+
+
+def _revisions(p):
+    return [e for e in p.iter(qn("w:ins"), qn("w:del")) if e.getparent().tag != qn("w:rPr")]
+
+
+def test_markdown_escapes_round_trip_without_revisions(tmp_path):
+    text = r"a*b _c_ x|y back\slash `tick` [1] **not bold**"
+
+    def build(d):
+        d.add_paragraph(text)
+        d.add_table(rows=1, cols=1).rows[0].cells[0].paragraphs[0].add_run("p|q*r")
+
+    _, new = _round_trip(tmp_path, build, lambda t: t, _rev())
+    assert _text(new[0]) == text
+    body = new[0].getparent()
+    assert not [e for e in body.iter(qn("w:ins"), qn("w:del"))]
+
+
+def test_escaped_characters_render_literally_when_the_paragraph_changes(tmp_path):
+    _, new = _round_trip(
+        tmp_path,
+        lambda d: d.add_paragraph(r"Rated 5* old | 2\3."),
+        lambda t: t.replace("old", "new"),
+        _rev(),
+    )
+    assert _text(_accept(new[0])) == r"Rated 5* new | 2\3."
+
+
+def test_escape_and_unescape_are_inverse():
+    from academia.documents.docx import escape
+
+    for s in ("plain", r"a\b*c|d`e_f", "**x**", "\\\\"):
+        assert escape.unescape(escape.escape(s)) == s
+
+
+def test_whitespace_only_hunks_keep_the_original_runs(tmp_path):
+    _, new = _round_trip(
+        tmp_path,
+        lambda d: d.add_paragraph("One  two three.  Four five six."),
+        lambda t: (
+            t.replace("One  two", "One two")
+            .replace("three.  Four", "three. Four")
+            .replace("six", "seven")
+        ),
+        _rev(),
+    )
+    (p,) = new
+    dels = "".join(t.text for t in p.iter(qn("w:delText")))
+    ins = "".join(t.text for i in p.iter(qn("w:ins")) for t in i.iter(qn("w:t")))
+    assert (dels, ins) == ("six", "seven")
+    assert _text(_reject(p)) == "One  two three.  Four five six."
+
+
+def test_whitespace_presence_only_hunk_is_no_revision(tmp_path):
+    _, new = _round_trip(
+        tmp_path,
+        lambda d: d.add_paragraph("Value is 5 % here, old."),
+        lambda t: t.replace("5 %", "5%").replace("old", "new"),
+        _rev(),
+    )
+    (p,) = new
+    dels = "".join(t.text for t in p.iter(qn("w:delText")))
+    assert dels == "old"
+
+
+def _refs(d):
+    d.add_paragraph("Intro text one.")
+    d.add_paragraph("References")
+    d.add_paragraph("[1] A. Author, Old title, 2020.")
+    d.add_paragraph("Appendix", style="Heading 1")
+    d.add_paragraph("Tail text one.")
+
+
+def _refs_edit(t):
+    return t.replace("one", "two").replace("Old title", "New title")
+
+
+def test_block_section_rewrites_whole_paragraphs_only_inside_it(tmp_path):
+    rev = Revision(author="A", when=WHEN, block_sections=("references",))
+    _, new = _round_trip(tmp_path, _refs, _refs_edit, rev)
+    intro, _, ref, _, tail = new
+    assert "".join(t.text for t in ref.iter(qn("w:delText"))) == "[1] A. Author, Old title, 2020."
+    assert len([e for e in _revisions(ref) if e.tag == qn("w:del")]) >= 1
+    assert _text(_accept(ref)) == "[1] A. Author, New title, 2020."
+    for p in (intro, tail):
+        assert "".join(t.text for t in p.iter(qn("w:delText"))) == "one"
+
+
+def test_cli_block_section_option(tmp_path):
+    path = tmp_path / "P.docx"
+    doc = Document()
+    _refs(doc)
+    doc.save(path)
+    md = tmp_path / "p.md"
+    md.write_text(_refs_edit(extract.anchor_and_transcribe(str(path))), encoding="utf-8")
+    out = tmp_path / "o.docx"
+    args = ["render", str(md), str(path), str(out), "--author", "A"]
+    assert docx_main([*args, "--block-section", "REFERENCES"]) == 0
+    dels = [t.text for t in Document(out).element.body.iter(qn("w:delText"))]
+    assert "[1] A. Author, Old title, 2020." in "".join(dels)

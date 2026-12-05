@@ -54,6 +54,15 @@ def build_parser() -> argparse.ArgumentParser:
         "block: a changed paragraph is deleted and re-inserted whole.",
     )
     p.add_argument(
+        "--block-section",
+        action="append",
+        default=[],
+        metavar="TITLE",
+        help="Section (heading text, or the text of the paragraph that starts it; "
+        "case-insensitive) whose changed paragraphs are block revisions whatever "
+        "--revision-granularity says, e.g. References. Repeatable.",
+    )
+    p.add_argument(
         "--no-track-changes",
         action="store_true",
         help="Write a clean copy without revisions. Only when the user asks for one.",
@@ -131,7 +140,7 @@ def run_render(args: argparse.Namespace) -> int:
                 "render: no revision author. Pass --author NAME, or set one with "
                 'git config --global user.name "NAME".'
             )
-        revision = render.Revision.now(author, args.revision_granularity)
+        revision = render.Revision.now(author, args.revision_granularity, tuple(args.block_section))
     out = args.output or paths.dated_output(args.markdown, args.template)
     try:
         path = render.render(args.markdown, args.template, out, revision)

@@ -15,6 +15,7 @@ from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
+from academia.documents.docx.escape import escape
 from academia.documents.ooxml import qn
 
 ANCHOR_PREFIX = "ccx"
@@ -66,11 +67,6 @@ def _run_attrs(r_elm):
     if any("Courier" in f or "Consolas" in f or "Monaco" in f for f in fonts):
         attrs["mono"] = True
     return attrs
-
-
-def _escape_md(text):
-    # escape characters that would be misread as markdown markup
-    return text.replace("\\", "\\\\").replace("|", "\\|").replace("*", "\\*")
 
 
 def _inline_md(elm, part):
@@ -127,7 +123,7 @@ def _para_text_md(p):
             merged.append((key, tok[1]))
     out = []
     for fmt, text in merged:
-        t = _escape_md(text)
+        t = escape(text)
         if fmt == "b":
             t = f"**{t}**"
         elif fmt == "i":
