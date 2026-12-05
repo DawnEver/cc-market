@@ -33,7 +33,7 @@ test('every retired plugin README says so in its first lines', () => {
   assert.deepEqual(present.filter((name) => unmarkedReadme(readFileSync(readme(name), 'utf8'))), []);
 });
 
-test('traceme leaves nothing behind, and cc-latex points to cc-academia', () => {
+test('traceme leaves nothing behind, and the cc-academia changelog records the cc-latex retirement', () => {
   assert.equal(existsSync(join(root, 'traceme')), false);
-  assert.match(readFileSync(readme('cc-academia'), 'utf8').split('\n').slice(0, 8).join('\n'), /cc-latex.*RETIRED.*cc-academia|cc-latex.*folded into cc-academia/i);
+  assert.match(readFileSync(join(root, 'cc-academia', 'CHANGELOG.md'), 'utf8'), /cc-latex plugin is retired/i);
 });

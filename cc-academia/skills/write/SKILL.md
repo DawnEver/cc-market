@@ -64,7 +64,7 @@ human reader, not for drafting.
 | New field | the `field-reading` skill |
 | New style preset | the `style-profiling` skill |
 | The user corrects the writing | the `ruling-capture` skill |
-| Word counts | the `count-tex` skill |
+| Word counts | the `word-count` skill |
 
 A check that stops names its cause and the file to fix; fix that file, never bypass the check. Do not commit or
 push without the author's agreement.

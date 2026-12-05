@@ -538,7 +538,7 @@ def _paper_to_bibtex(paper: dict[str, Any], cite_key: str) -> str:
 def _cayw_import(bibtex: str) -> bool:
     try:
         with open_web(
-            f"{BBT_CAYW_URL}?progid=lit-review",
+            f"{BBT_CAYW_URL}?progid=cc-academia",
             data=bibtex.encode("utf-8"),
             headers={"Content-Type": "text/plain"},
             method="POST",

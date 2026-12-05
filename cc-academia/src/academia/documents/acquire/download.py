@@ -12,20 +12,17 @@ from pathlib import Path
 from typing import Any
 
 from academia.documents.acquire import oa_resolve, researchgate
-from academia.documents.acquire.options import (  # noqa: F401 - re-exported
-    COMPLETION_MODES,
+from academia.documents.acquire.options import (
     DEFAULT_BROWSER_CHANNEL,
     DEFAULT_NETWORK_MODE,
     IEEE_HOME,
-    SUPPORTED_BROWSER_CHANNELS,
-    SUPPORTED_NETWORK_MODES,
 )
 
 # ---------------------------------------------------------------------------
-# Playwright setup (inlined from deleted browser/login.py)
+# Playwright setup
 # ---------------------------------------------------------------------------
 
-PROFILE_MARKER = ".lit-review-profile"
+PROFILE_MARKER = ".academia-profile"
 
 
 def _start_playwright():
@@ -51,7 +48,11 @@ def _launch_options(channel: str = "chromium", network_mode: str = "direct"):
 def _validate_dedicated_profile(profile: Path) -> None:
     marker = profile / PROFILE_MARKER
     if not marker.is_file() and any(profile.iterdir()):
-        raise ValueError(f"profile exists but is not a recognized browser profile: {profile}")
+        raise ValueError(
+            f"profile exists but is not a recognized browser profile: {profile} lacks the "
+            f"{PROFILE_MARKER} marker. Point --profile at an empty directory, or, if this is "
+            f"a login profile made by browser-login, create an empty {PROFILE_MARKER} file in it."
+        )
 
 
 def open_login(
@@ -217,7 +218,3 @@ def playwright_page(
             playwright.stop()
 
     return page, close
-
-
-# Public entry point lives in engine.py; re-exported so existing callers
-# (orchestrator, tests) keep importing it from here.

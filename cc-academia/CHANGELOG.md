@@ -20,10 +20,20 @@ build if they drift.
 - `write/SKILL.md` points to `knowledge/README.md` for the model (six forms) and to `markdown.md` for Markdown
   manuscripts; `referee-discovery/SKILL.md` keeps the map, its procedure moved into `01-intake.md` and `06-report.md`.
 
+### Changed (breaking)
+
+- Skill `count-tex` is now `word-count` (it counts LaTeX and Markdown manuscripts).
+- `academia-docx build` reads a validated TOML content file (`title`, `kept_headings`, `[[items]]`) instead of
+  executing a Python module; kind `l2p` and the unused change fields are gone; the review thresholds are the
+  `--kept-above` / `--edited-above` options.
+- The dedicated browser profile marker is `.academia-profile` (was `.lit-review-profile`): create it in an
+  existing login profile, or log in again with a fresh one. The model-list cache moved to `~/.cache/cc-academia/`.
+- The cc-latex plugin is retired (no longer updated, 2026-11-24); its LaTeX checks live on here (see 1.0.0).
+
 ### Added: Word and PowerPoint tooling (moved from ai-agents cc-docx and cc-slides)
 
 - `academia-docx` (extra `docx`, skill `docx`): `extract` (docx -> anchored Markdown), `render` (patch back into the
-  template; changes as `w:ins` revisions by "AI Agent" unless `--no-track-changes`), `build` (content module -> clean
+  template; changes as `w:ins` revisions by "AI Agent" unless `--no-track-changes`), `build` (TOML content file -> clean
   document, optional colour-coded review against a baseline), `compare` (Word Compare engine), `pdf`. Code in
   `documents.docx`.
 - `academia-slides` (extra `slides`, skill `slides`): `inspect`, `build` (deck.toml patterns), `lint`, `preview`

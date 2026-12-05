@@ -16,6 +16,7 @@ from typing import Any
 
 from academia.core import environment
 from academia.core.http import open_web
+from academia.core.paths import APP_DIRNAME
 
 
 @dataclass
@@ -102,7 +103,7 @@ MODELS: dict[str, ModelSpec] = {
     ),
 }
 
-_CACHE_PATH = Path.home() / ".cache" / "lit-review" / "models.json"
+_CACHE_PATH = Path.home() / ".cache" / APP_DIRNAME / "models.json"
 _CACHE_TTL_S = 24 * 3600
 
 

@@ -95,3 +95,14 @@ def test_marketplace_sources_point_at_this_directory() -> None:
     assert claude["source"] == "./cc-academia"
     assert codex["source"] == {"source": "local", "path": "./cc-academia"}
     assert (MARKET / "cc-academia").is_dir()
+
+
+def test_skill_names_match_their_directories():
+    """A skill is invoked by its frontmatter name; the directory must carry the same name."""
+    skills = ROOT / "skills"
+    names = {}
+    for skill in skills.glob("*/SKILL.md"):
+        match = re.search(r"^name:\s*(\S+)\s*$", skill.read_text(encoding="utf-8"), re.MULTILINE)
+        names[skill.parent.name] = match and match.group(1)
+    assert names and all(dir_name == name for dir_name, name in names.items()), names
+    assert "word-count" in names and "count-tex" not in names

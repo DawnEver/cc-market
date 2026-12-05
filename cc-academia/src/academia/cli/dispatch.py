@@ -1,8 +1,7 @@
 """Argument parsing and dispatch.
 
-Deliberately thin: every command body lives in its domain module. The old 713-line
-``cli.py`` mixed parser construction with business logic, which is why a
-one-parameter change used to touch three unrelated code paths.
+Deliberately thin: every command body lives in its domain module; this module only
+builds parsers and routes to handlers.
 """
 
 from __future__ import annotations

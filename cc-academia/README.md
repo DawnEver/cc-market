@@ -1,7 +1,5 @@
 # cc-academia
 
-> cc-latex is **RETIRED (no longer updated, 2026-11-24)**: it was folded into cc-academia, whose manuscript-writing LaTeX checks replace it.
-
 Academic research toolchain for Claude Code and Codex: systematic literature
 review, manuscript writing in LaTeX, manuscript peer review, and reviewer
 discovery for a journal editor; plus Word and PowerPoint deliverables built
@@ -27,7 +25,7 @@ manifest refers to the other installation.
 | Manuscript writing | skill `write` (draft, revise, compress, figure, table, data) | invoke `write` |
 | Review of your own edit | skill `review` with target `own` (lint, `review-writing` agent, compile, page budget) | invoke `review` with `own` |
 | Writing knowledge | skills `field-reading`, `style-profiling`, `ruling-capture` | same names |
-| Word counts | skill `count-tex` (`academia-write word-count`) | invoke `count-tex` |
+| Word counts | skill `word-count` (`academia-write word-count`) | invoke `word-count` |
 | Word documents | skill `docx` (`academia-docx`: Markdown round trip, tracked-change render, compare, PDF; extra `docx`) | invoke `docx` |
 | Slide decks | skill `slides` (`academia-slides`: template patterns, lint, PowerPoint preview; extra `slides`) | invoke `slides` |
 

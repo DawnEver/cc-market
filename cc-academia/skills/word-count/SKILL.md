@@ -1,11 +1,11 @@
 ---
-name: count-tex
-description: Count words in a LaTeX project with texcount - per-section breakdown and grand total, references excluded. Use when the user asks for the document word count, per-section counts, or progress against a word-count target (e.g. "count the words", "word count", "how many words", "word count per chapter", including the same requests in Chinese).
+name: word-count
+description: Count words in a LaTeX project (texcount) or a Markdown manuscript - per-section breakdown and grand total, references excluded. Use when the user asks for the document word count, per-section counts, or progress against a word-count target (e.g. "count the words", "word count", "how many words", "word count per chapter", including the same requests in Chinese).
 ---
 
-# count-tex
+# word-count
 
-Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` from the LaTeX project root (see
+Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` from the manuscript root (see
 `skills/_shared/running-the-cli.md`; `<plugin-root>` comes from this skill's path).
 
 ```bash
