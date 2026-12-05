@@ -342,3 +342,69 @@ def test_cli_block_section_option(tmp_path):
     assert docx_main([*args, "--block-section", "REFERENCES"]) == 0
     dels = [t.text for t in Document(out).element.body.iter(qn("w:delText"))]
     assert "[1] A. Author, Old title, 2020." in "".join(dels)
+
+
+_WORDS = " ".join(f"word{chr(97 + i % 26)}{'x' * (i // 26)}" for i in range(100)) + "."
+
+
+def _page_break_run(d, text):
+    """One run with a rendered page-break marker, as Word writes after layout."""
+    p = d.add_paragraph()
+    r = p.add_run()
+    r.font.size = 200000
+    r._r.append(parse_xml(f"<w:lastRenderedPageBreak {nsdecls('w')}/>"))
+    r._r.append(parse_xml(f"<w:t {nsdecls('w')}>{text}</w:t>"))
+
+
+@pytest.mark.parametrize("marker", [False, True])
+def test_one_word_change_in_a_long_run_is_one_deletion_and_one_insertion(tmp_path, marker):
+    def build(d):
+        if marker:
+            _page_break_run(d, _WORDS)
+        else:
+            d.add_paragraph().add_run(_WORDS).font.size = 200000
+
+    _, new = _round_trip(tmp_path, build, lambda t: t.replace("wordm ", "prewordm "), _rev())
+    (p,) = new
+    revs = _revisions(p)
+    assert [r.tag for r in revs] == [qn("w:del"), qn("w:ins")]
+    assert "".join(t.text for t in revs[0].iter(qn("w:delText"))) == "wordm"
+    assert _text(revs[1]) == "prewordm"
+    plain = [r for r in p.findall(qn("w:r"))]
+    assert "".join(_text(r) for r in plain) == _WORDS.replace("wordm ", " ")
+    assert all(r.find(f".//{qn('w:sz')}") is not None for r in p.iter(qn("w:r")))
+    assert _text(_accept(p)) == _WORDS.replace("wordm ", "prewordm ")
+    assert _text(_reject(p)) == _WORDS
+
+
+def test_adjacent_changed_words_merge_into_one_revision_each(tmp_path):
+    _, new = _round_trip(
+        tmp_path,
+        lambda d: _page_break_run(d, "Keep alpha beta gamma here."),
+        lambda t: t.replace("alpha beta gamma", "one two three"),
+        _rev(),
+    )
+    (p,) = new
+    revs = _revisions(p)
+    assert [r.tag for r in revs] == [qn("w:del"), qn("w:ins")]
+    assert len(revs[1].findall(qn("w:r"))) == 1
+    assert _text(_accept(p)) == "Keep one two three here."
+    assert _text(_reject(p)) == "Keep alpha beta gamma here."
+
+
+def test_audit_reports_revised_share_per_paragraph(tmp_path):
+    from .revision_audit import audit
+
+    path = tmp_path / "Paper.docx"
+    doc = Document()
+    _page_break_run(doc, _WORDS)
+    doc.add_paragraph("Untouched.")
+    doc.save(path)
+    md = tmp_path / "paper.md"
+    text = extract.anchor_and_transcribe(str(path)).replace("wordm ", "prewordm ")
+    md.write_text(text, encoding="utf-8")
+    out = tmp_path / "out.docx"
+    render.render(str(md), str(path), str(out), revision=_rev())
+    (row,) = audit(out)
+    assert (row.revised, row.elements) == (len("wordm") + len("prewordm"), 2)
+    assert row.ratio < 0.05

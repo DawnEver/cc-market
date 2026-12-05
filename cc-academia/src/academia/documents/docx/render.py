@@ -33,6 +33,7 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.table import Table
 from docx.text.paragraph import Paragraph
+from lxml import etree
 
 from academia.documents.docx.escape import unescape
 from academia.documents.ooxml import qn
@@ -398,6 +399,11 @@ def _field_delta(run):
     return kinds.count("begin") - kinds.count("end")
 
 
+# A run holding only these splits at any character: w:lastRenderedPageBreak is a layout cache
+# Word rebuilds, so a piece drops it.
+_SPLITTABLE = (qn("w:rPr"), qn("w:t"), qn("w:lastRenderedPageBreak"))
+
+
 def _paragraph_units(p_elm):
     units, field, depth = [], None, 0
     for child in p_elm:
@@ -411,7 +417,7 @@ def _paragraph_units(p_elm):
         if child.tag == qn("w:r") and _field_delta(child) > 0:
             field, depth = [child], _field_delta(child)
         elif child.tag == qn("w:r"):
-            plain = all(c.tag in (qn("w:rPr"), qn("w:t")) for c in child)
+            plain = all(c.tag in _SPLITTABLE for c in child)
             units.append(_Unit([child], _plain_text(child), plain))
         elif child.tag in (qn("w:hyperlink"), qn("w:ins")):
             units.append(_Unit([child], _plain_text(child)))
@@ -429,6 +435,66 @@ def _token_key(token, bold):
 def _squeeze(text, spans):
     """The text of token `spans` with all whitespace removed."""
     return "".join(re.sub(r"\s+", "", text[a:b]) for a, b in spans)
+
+
+def _join_hunks(opcodes, okeys):
+    """Opcodes with every equal span of whitespace alone between two changes folded into one
+    change, so adjacent changed words become one deletion and one insertion."""
+    joined = []
+    for k, op in enumerate(opcodes):
+        tag, i1, i2, _, j2 = op
+        between = 0 < k < len(opcodes) - 1 and all(okeys[i][0].isspace() for i in range(i1, i2))
+        if joined and joined[-1][0] != "equal" and (tag != "equal" or between):
+            joined[-1] = ("replace", joined[-1][1], i2, joined[-1][3], j2)
+        else:
+            joined.append(op)
+    return joined
+
+
+def _merge_revisions(p_elm):
+    """Fold each w:ins / w:del into an identical-kind sibling right before it, and join its runs
+    that share formatting, so a change of k words is O(k) elements."""
+    previous = None
+    for elm in list(p_elm):
+        if (
+            previous is not None
+            and elm.tag == previous.tag
+            and elm.tag in (qn("w:ins"), qn("w:del"))
+        ):
+            for run in list(elm):
+                previous.append(run)
+            p_elm.remove(elm)
+            continue
+        previous = elm
+    for mark in p_elm.findall(qn("w:ins")) + p_elm.findall(qn("w:del")):
+        last = None
+        for run in list(mark):
+            if (
+                last is not None
+                and run.tag == last.tag == qn("w:r")
+                and _run_text_only(run)
+                and _run_text_only(last)
+                and _rpr_xml(run) == _rpr_xml(last)
+            ):
+                lt, rt = _texts(last)[-1], _texts(run)
+                lt.text = (lt.text or "") + "".join(t.text or "" for t in rt)
+                lt.set(qn("xml:space"), "preserve")
+                mark.remove(run)
+                continue
+            last = run
+
+
+def _texts(run):
+    return run.findall(qn("w:t")) or run.findall(qn("w:delText"))
+
+
+def _run_text_only(run):
+    return all(c.tag in (qn("w:rPr"), qn("w:t"), qn("w:delText")) for c in run) and _texts(run)
+
+
+def _rpr_xml(run):
+    rpr = run.find(qn("w:rPr"))
+    return b"" if rpr is None else etree.tostring(rpr)
 
 
 def _diff_paragraph(p_elm, text, link_part, rev):
@@ -455,7 +521,7 @@ def _diff_paragraph(p_elm, text, link_part, rev):
     deleted = [False] * len(old)
     inserts, kept = [], []
     matcher = difflib.SequenceMatcher(None, okeys, nkeys, autojunk=False)
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+    for tag, i1, i2, j1, j2 in _join_hunks(matcher.get_opcodes(), okeys):
         if tag == "equal":
             kept += zip(range(i1, i2), range(j1, j2), strict=True)
             continue
@@ -529,12 +595,13 @@ def _diff_paragraph(p_elm, text, link_part, rev):
                 flush(y)
     flush(len(old))
     p_elm.extend(out)
+    _merge_revisions(p_elm)
 
 
 def _run_piece(run, text):
     """A copy of a plain run holding `text`."""
     piece = copy.deepcopy(run)
-    for t in piece.findall(qn("w:t")):
+    for t in [*piece.findall(qn("w:t")), *piece.findall(qn("w:lastRenderedPageBreak"))]:
         piece.remove(t)
     t = _make_element(piece, "w:t")
     t.text = text
