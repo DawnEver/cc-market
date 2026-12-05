@@ -6,6 +6,16 @@ build if they drift.
 
 ## [Unreleased]
 
+### Changed: layering (refactor batch 2)
+
+- `check/*` are library functions returning results (`prose.lint_files`, `table.lint_table_files`,
+  `numbers.check_project`, `pages.page_budget`, `words.count_words`); argument parsing, project discovery,
+  printing, JSON and exit codes live in `cli/write.py`.
+- `documents.sentences.split` is the one format-neutral sentence splitter LaTeX and Markdown share.
+- The `academia-referee` parser and handlers moved from `cli/dispatch.py` to `cli/referee.py`; the facts sync
+  session is `store.facts.synced_session` (with `exchange` for the `facts` command); referee and literature-review
+  domain helpers moved from the CLI into `referee/`, `read/` (`read.workspace`) and `documents/`.
+
 ### Changed: knowledge base (audit 2026-12-04, rulings 2026-12-05)
 
 - Dimension `introduction.contribution-list` (`none`, `inline`, `numbered`; owner `venue,field`) replaces the
