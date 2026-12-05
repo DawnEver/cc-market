@@ -1,4 +1,4 @@
-"""Cross-paper synthesis — compare, theme, and rank across PaperCards."""
+"""Cross-paper synthesis — compare and theme across PaperCards."""
 
 from __future__ import annotations
 
@@ -50,30 +50,3 @@ def compare_papers(
         model_key, system=_SYNTHESIS_SYSTEM + language_instruction(language), prompt=prompt
     )
     return result or "Synthesis failed."
-
-
-def rank_by_relevance(
-    cards: list[PaperCard],
-    criteria: list[str],
-) -> list[PaperCard]:
-    """Rank papers by how many criteria keywords appear in their one-sentence summary.
-
-    Args:
-        cards: List of PaperCard objects.
-        criteria: List of keyword/phrase strings to match against.
-
-    Returns:
-        Cards sorted by descending relevance score.
-    """
-    if not criteria:
-        return list(cards)
-
-    lowered_criteria = [c.lower() for c in criteria]
-
-    def _score(card: PaperCard) -> int:
-        text = (card.one_sentence + " " + " ".join(card.technical_core)).lower()
-        return sum(1 for kw in lowered_criteria if kw in text)
-
-    scored = [(_score(c), c) for c in cards]
-    scored.sort(key=lambda x: x[0], reverse=True)
-    return [c for _, c in scored]

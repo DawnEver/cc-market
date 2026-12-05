@@ -10,7 +10,7 @@ from typing import Any
 
 from academia.core.errors import UsageError
 from academia.core.jsonl import read_jsonl, write_jsonl
-from academia.read.models import Candidate, ScreeningDecision
+from academia.read.models import ScreeningDecision
 
 _META = ("title", "publication_year", "publication_title", "doi", "html_url", "pdf_url")
 _LISTS = ("inclusion_reasons", "exclusion_reasons", "uncertainties")
@@ -189,39 +189,3 @@ def import_agent_screening(candidates_path: Path, batch_paths: list[Path], out_d
         for row in merged:
             fh.write(json.dumps(row, ensure_ascii=True) + "\n")
     return len(merged)
-
-
-# ---------------------------------------------------------------------------
-# Keyword filter
-# ---------------------------------------------------------------------------
-
-
-def filter_by_keywords(
-    candidates: list[Candidate],
-    keywords: list[str],
-    *,
-    mode: str = "any",
-    field: str = "abstract",
-) -> list[Candidate]:
-    """Filter candidates whose abstract/title contain given keywords.
-
-    Args:
-        candidates: Candidate objects to filter.
-        keywords: Case-insensitive keywords.
-        mode: 'any' (at least one) or 'all' (every keyword).
-        field: 'abstract', 'title', or 'both'.
-    """
-    if not keywords:
-        return list(candidates)
-    lowered = [kw.lower() for kw in keywords]
-
-    def _matches(c: Candidate) -> bool:
-        parts: list[str] = []
-        if field in ("abstract", "both"):
-            parts.append(c.abstract)
-        if field in ("title", "both"):
-            parts.append(c.title)
-        hs = " ".join(parts).lower()
-        return all(kw in hs for kw in lowered) if mode == "all" else any(kw in hs for kw in lowered)
-
-    return [c for c in candidates if _matches(c)]
