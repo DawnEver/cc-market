@@ -14,7 +14,7 @@ from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from academia.documents.source import default_files, parse
+from academia.documents.source import manuscript, parse
 from academia.documents.tex import strip_code
 from academia.knowledge.resolve import PROJECT_DIR, read_tsv
 
@@ -233,7 +233,7 @@ def check_project(root: Path, files: list[Path]) -> dict:
     results = check_registry(root)
     typed = [
         {"file": f.name, **h}
-        for f in files or default_files(root)
+        for f in files or manuscript(root).files
         for h in hand_typed(f.read_text(encoding="utf-8"), results, f)
     ]
     return {"results": results, "handTyped": typed}

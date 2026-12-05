@@ -71,23 +71,44 @@ def parse(src: str, file: str | Path, roles: markdown.RoleMap | None = None) -> 
     )
 
 
-_TEX_CITE_ONE = r"\\cite\w*\*?(?:\[[^\]]*\])*\{[^}]*\}"
-#: A LaTeX citation group: one ``\\cite{...}``, or adjacent ones joined by spaces, "~" or commas.
-_TEX_CITE = re.compile(rf"{_TEX_CITE_ONE}(?:[\s~,]*{_TEX_CITE_ONE})*")
-
-
 def citation_groups(raw: str, fmt: str) -> list[tuple[int, int]]:
     """Spans of the citation groups in a unit's ``raw`` text, for ``fmt`` "markdown" or "latex"."""
-    rx = markdown.CITE if fmt == "markdown" else _TEX_CITE
+    rx = markdown.CITE if fmt == "markdown" else tex.CITE
     return [m.span() for m in rx.finditer(raw)]
 
 
-def default_files(d: Path | str) -> list[Path]:
-    """Default manuscript files of a project: its .tex files (``tex.default_tex_files``), else the
-    Markdown files in the directory."""
-    d = Path(d)
-    found = tex.default_tex_files(d)
-    return found or sorted(p for p in d.iterdir() if p.is_file() and is_markdown(p))
+@dataclass(frozen=True)
+class Manuscript:
+    """Where a manuscript is: ``root`` its directory, ``main`` the entry file (``main.tex``, or the one
+    file named; ``None`` when a directory has no main.tex) and ``files`` the files the checks read."""
+
+    root: Path
+    main: Path | None
+    files: list[Path]
+
+
+def manuscript(target: Path | str) -> Manuscript:
+    """The one discovery rule. A named file is the whole manuscript. A directory's entry is its
+    ``main.tex``, else the ``main.tex`` of its single subdirectory holding one (several: ValueError
+    listing them); the checked files are the ``.tex`` files of ``<root>/Sections`` if it exists, else
+    of the root, else the root's Markdown files."""
+    d = Path(target).resolve()
+    if d.is_file():
+        return Manuscript(d.parent, d, [d])
+    main = d / "main.tex"
+    if not main.is_file():
+        found = sorted(c / "main.tex" for c in d.iterdir() if (c / "main.tex").is_file())
+        if len(found) > 1:
+            raise ValueError(
+                "multiple main.tex found; pick one explicitly:\n  "
+                + "\n  ".join(str(f.parent) for f in found)
+            )
+        main = found[0] if found else None
+    root = main.parent if main else d
+    base = root / "Sections" if (root / "Sections").is_dir() else root
+    files = sorted(p for p in base.iterdir() if p.is_file() and p.suffix == ".tex")
+    files = files or sorted(p for p in root.iterdir() if p.is_file() and is_markdown(p))
+    return Manuscript(root, main, files)
 
 
 def project_start(files: list[Path]) -> Path | None:

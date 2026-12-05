@@ -172,7 +172,7 @@ def run_lint_prose(args: argparse.Namespace) -> int:
     """``academia-write lint-prose``. Exit codes: 0 no hit at or above --min (default warn), 1 hits, 2 usage
     or jurisdiction error."""
     from academia.check import prose
-    from academia.documents.source import default_files
+    from academia.documents.source import manuscript
     from academia.knowledge.resolve import defaults_note, source_list
 
     if args.min not in prose.RANK:
@@ -182,7 +182,7 @@ def run_lint_prose(args: argparse.Namespace) -> int:
     cfg = _config(root)
     if cfg is None:
         return 2
-    files = files or default_files(root or Path("."))
+    files = files or manuscript(root or Path(".")).files
     if not files:
         print(
             "lint-prose: no manuscript files (.tex under Sections/ or the project root, else .md "
@@ -228,14 +228,14 @@ def run_lint_prose(args: argparse.Namespace) -> int:
 def run_lint_table(args: argparse.Namespace) -> int:
     """``academia-write lint-table``. Exit codes: 0 no hits, 1 hits, 2 usage or jurisdiction error."""
     from academia.check import table
-    from academia.documents.source import default_files
+    from academia.documents.source import manuscript
     from academia.knowledge.resolve import defaults_note
 
     files, root = _files_and_root(args)
     cfg = _config(root)
     if cfg is None:
         return 2
-    res = table.lint_table_files(cfg, files or default_files(root or Path(".")))
+    res = table.lint_table_files(cfg, files or manuscript(root or Path(".")).files)
     hits = res["hits"]
     if args.json:
         print(json.dumps(res, indent=2, ensure_ascii=False))

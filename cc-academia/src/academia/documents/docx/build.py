@@ -38,6 +38,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.shared import Pt
 
+from academia.core import text as core_text
 from academia.documents.ooxml import qn
 
 # --- tunable presentation -------------------------------------------------
@@ -335,7 +336,8 @@ def build_review(
 
 # --------------------------------------------------------------------------
 def word_count(content: Content):
+    """Words of the title, items and table cells (core.text.word_count)."""
     joined = [content.title]
     for item in content.items:
         joined += [" ".join(r) for r in item.rows] if item.kind == "table" else [item.text]
-    return len(re.findall(r"\b\w+\b", " ".join(joined)))
+    return core_text.word_count(" ".join(joined))

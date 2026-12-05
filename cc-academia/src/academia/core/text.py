@@ -15,6 +15,9 @@ from typing import Any
 _DOI_PREFIX = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.IGNORECASE)
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 _WORD = re.compile(r"[a-z0-9][a-z0-9\-']*")
+#: One counted word: letters/digits, joined through internal apostrophes and hyphens ("don't",
+#: "high-speed" are one word each), so punctuation and dashes standing alone count as nothing.
+_COUNTED_WORD = re.compile(r"\w+(?:['’-]\w+)*")
 
 #: Stop words tuned for scholarly titles rather than prose.
 STOP_WORDS = frozenset(
@@ -199,6 +202,11 @@ def person_name_key(surname: Any, given: Any) -> tuple[str, str]:
     """
     folded = _fold(given)
     return _fold(surname), folded[:1]
+
+
+def word_count(text: str) -> int:
+    """The one word-count definition of cc-academia (manuscript sections, docx content)."""
+    return len(_COUNTED_WORD.findall(text))
 
 
 def tokenize(text: str) -> list[str]:

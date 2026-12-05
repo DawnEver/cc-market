@@ -1,6 +1,6 @@
 """Count words in a LaTeX project with texcount, or in a Markdown manuscript.
 
-Finds main.tex (project root, the single ``*/main.tex`` beneath it, or an explicit path argument), runs
+Finds main.tex by ``documents.source.manuscript`` (project root, the single ``*/main.tex`` beneath it, or an explicit path argument), runs
 ``texcount -inc -sum -sub=section``, and returns a breakdown (per section for article-style documents, per
 file for chapter-style documents) plus the grand total. The bibliography is never counted: references live
 in .bib files, outside the \\input chain. Sums follow texcount's "Sum count": text + headers + captions +
@@ -17,7 +17,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from academia.documents.source import is_markdown, parse
+from academia.core.text import word_count
+from academia.documents.source import is_markdown, manuscript, parse
 
 # texcount 3.x subcount line: "  7+1+0 (1/0/0/0) Section: Abstract", and the trailing per-file summary
 # (chapter-style documents): "  197+1+0 (1/0/0/0) Included file: ./Sections/1-abstract.tex".
@@ -39,23 +40,6 @@ def _unit(m: re.Match) -> dict:
         "captions": captions,
         "sum": text + headers + captions + inlines + displayed,
     }
-
-
-def find_main_tex(root: Path | str) -> dict:
-    """Locate main.tex: an explicit file argument, the root itself, or a single depth-1 subdirectory."""
-    d = Path(root).resolve()
-    if d.is_file():
-        return {"dir": str(d.parent), "main": d.name}
-    if (d / "main.tex").exists():
-        return {"dir": str(d), "main": "main.tex"}
-    candidates = [str(c) for c in sorted(d.iterdir()) if c.is_dir() and (c / "main.tex").exists()]
-    if not candidates:
-        raise ValueError(f"no main.tex found under {d} (searched the root and its subdirectories)")
-    if len(candidates) > 1:
-        raise ValueError(
-            "multiple main.tex found; pick one explicitly:\n  " + "\n  ".join(candidates)
-        )
-    return {"dir": candidates[0], "main": "main.tex"}
 
 
 def tokenize(cmdline: str) -> list[str]:
@@ -107,7 +91,7 @@ def count_markdown(path: Path) -> dict:
     """{sections, total} of a Markdown manuscript: running-text words per section, in document order."""
     counts: dict[str, int] = {}
     for u in parse(path.read_text(encoding="utf-8"), path).units:
-        n = len(re.findall(r"\S+", u["text"]))
+        n = word_count(u["text"])
         key = u["section"] or "(before the first heading)"
         counts[key] = counts.get(key, 0) + n
     sections = [{"name": k, "sum": v} for k, v in counts.items()]
@@ -151,9 +135,13 @@ def count_words(root: Path | str, command: str) -> dict:
             raise FileNotFoundError(f"word-count: {path} not found")
         path = path.resolve()
         return {"root": str(path.parent), "main": path.name, **count_markdown(path)}
-    found = find_main_tex(root)
+    found = manuscript(root)
+    if found.main is None:
+        raise FileNotFoundError(
+            f"no main.tex found under {found.root} (searched the root and its subdirectories)"
+        )
     try:
-        r = run_texcount(found["dir"], found["main"], command)
+        r = run_texcount(str(found.root), found.main.name, command)
     except OSError as e:
         raise TexcountError(
             f"texcount not found: {command} — install it (tlmgr install texcount)"
@@ -166,4 +154,4 @@ def count_words(root: Path | str, command: str) -> dict:
         parsed = parse_texcount(r.stdout)
     except ValueError as e:
         raise TexcountError(str(e)) from e
-    return {"root": found["dir"], "main": found["main"], **parsed}
+    return {"root": str(found.root), "main": found.main.name, **parsed}

@@ -4,7 +4,6 @@ and lines outside maths/code. No style knowledge lives here; checkers get their 
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 from academia.documents.sentences import PROTECT
 from academia.documents.sentences import split as split_sentences
@@ -26,6 +25,9 @@ CODE_ALL = re.compile(
 CODE_FIRST = re.compile(
     r"\\(color|textcolor|colorbox|fcolorbox|pagecolor|href)\s*(\[[^\]]*\])?\s*\{[^{}]*\}", A
 )
+_CITE_ONE = r"\\cite\w*\*?(?:\[[^\]]*\])*\{[^}]*\}"
+#: A citation group: one ``\cite{...}``, or adjacent ones joined by spaces, "~" or commas.
+CITE = re.compile(rf"{_CITE_ONE}(?:[\s~,]*{_CITE_ONE})*")
 REFS = re.compile(r"\\(cite\w*|ref|eqref|autoref|[cC]ref|pageref)\{[^}]*\}", A)
 _LINES = re.compile(r"\r?\n")
 
@@ -228,13 +230,6 @@ def table_rows(src: str) -> list[dict]:
                 continue
             out.append({"line": line, "cells": [c.strip() for c in re.split(r"(?<!\\)&", t)]})
     return out
-
-
-def default_tex_files(d: Path | str) -> list[Path]:
-    """Default .tex files of a project: Sections/*.tex under dir, else *.tex in dir."""
-    d = Path(d)
-    base = d / "Sections" if (d / "Sections").exists() else d
-    return sorted((p for p in base.iterdir() if p.name.endswith(".tex")), key=lambda p: p.name)
 
 
 def strip_code(line: str) -> str:

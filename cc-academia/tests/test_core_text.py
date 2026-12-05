@@ -225,3 +225,10 @@ def test_name_keys_connect_the_spellings_a_repository_actually_writes():
     assert text.name_keys("Zhu, Zi-Qiang") & text.name_keys("ZHU Z.Q.")
     # and the intersections must not swallow unrelated people
     assert not text.name_keys("Wang, Bo") & text.name_keys("Wang, Ci")
+
+
+def test_word_count_is_one_definition_for_every_counter():
+    from academia.core.text import word_count
+
+    assert word_count("Don't stop - the high-speed motor's 75 kW, ok?") == 8
+    assert word_count("  — | ") == 0

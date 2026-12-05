@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from academia.check.words import (
-    find_main_tex,
     fmt,
     format_table,
     parse_texcount,
@@ -58,37 +57,6 @@ def test_parse_texcount_chapter_style_falls_back_to_per_file_breakdown():
 def test_parse_texcount_fails_clearly_without_sum_count():
     with pytest.raises(ValueError, match="Sum count"):
         parse_texcount("File: main.tex\nWords in text: 3\n")
-
-
-def test_find_main_tex_at_the_root(project):
-    assert find_main_tex(project) == {"dir": str(project.resolve()), "main": "main.tex"}
-
-
-def test_find_main_tex_single_depth_1_subdirectory(tmp_path):
-    sub = tmp_path / "chapter_1"
-    sub.mkdir()
-    (sub / "main.tex").write_text("", encoding="utf-8")
-    assert find_main_tex(tmp_path) == {"dir": str(sub.resolve()), "main": "main.tex"}
-
-
-def test_find_main_tex_ambiguous_candidates_are_listed(tmp_path):
-    for d in ("a", "b"):
-        (tmp_path / d).mkdir()
-        (tmp_path / d / "main.tex").write_text("", encoding="utf-8")
-    with pytest.raises(ValueError, match=r"(?s)multiple main\.tex.*a.*b"):
-        find_main_tex(tmp_path)
-
-
-def test_find_main_tex_missing_main_tex(tmp_path):
-    with pytest.raises(ValueError, match=r"no main\.tex found"):
-        find_main_tex(tmp_path)
-
-
-def test_find_main_tex_explicit_file_path(project):
-    assert find_main_tex(project / "main.tex") == {
-        "dir": str(project.resolve()),
-        "main": "main.tex",
-    }
 
 
 def test_cli_table_with_sections_total_and_target(project, capsys, monkeypatch):
