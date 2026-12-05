@@ -1,7 +1,7 @@
 # 06 — Report
 
 ```bash
-uv run --project "<plugin-root>" academia-referee report --slug <slug> --top 25 --json
+uv run --project "<plugin-root>" academia referee report --slug <slug> --top 25 --json
 ```
 
 The shortlist distinguishes current institution from verified institutional
@@ -18,7 +18,7 @@ after its contents: mailed on, renamed by an inbox or dropped in a shared
 folder, it still says which submission it belongs to.
 
 Three sheets — `decision`, `audit`, `columns` — built from
-`contact-list-audit.csv` and documented in `academia/referee/workbook.py`,
+`invitation-list-audit.csv` and documented in `academia/referee/workbook.py`,
 then `reviewer list` (only after `import-scholarone`) and `works` (each
 candidate's three closest works, plus the Locator's).
 
@@ -39,7 +39,7 @@ The review-record check reads *Check by hand* when a review count is out of
 proportion to the person's output **and** only a free-mail address is known or
 their affiliations span many countries. It is a hint for the editor and nothing
 else. Anyone already invited on this manuscript reads *Already invited*, is left
-off `contact-list.csv`, and gets no blocking reason. The
+off `invitation-list.csv`, and gets no blocking reason. The
 `decision` sheet carries **Homepage or paper**: a clickable link to the ORCID
 record, else the publication profile, else the paper of theirs closest to this
 manuscript. Never a constructed search or a guessed university homepage — a
@@ -52,7 +52,7 @@ disputed, and none of it is handed over.
 
 The workflow exports exactly two CSV tables. `shortlist.csv` is comprehensive:
 one row per candidate, scalar columns for sorting plus JSON cells for complete
-one-to-many history. `contact-list.csv` is deliberately minimal.
+one-to-many history. `invitation-list.csv` is deliberately minimal.
 
 Writes into `5-shortlist/`:
 
@@ -65,7 +65,7 @@ Writes into `5-shortlist/`:
   who has changed institution: a corresponding-author footnote outranks a staff
   page, and it necessarily predates the move, so the higher-ranked address is
   the likelier of the two to be dead.
-- `contact-list.csv` — name, email, institution and nothing else, for addressing
+- `invitation-list.csv` — name, email, institution and nothing else, for addressing
   the invitations. Blocked candidates are omitted from this one file: they stay
   in every other export so the editor can see they were considered, but a list
   whose only purpose is to send mail must not carry someone the conflict rules
@@ -146,7 +146,7 @@ and the veteran gate carried its *own* ten-year career threshold beside
 
 Who was invited is still recorded, still travels between machines, and is still
 reported beside a candidate in `shortlist.csv` and the dossier. It is simply not
-something any rule or score judges. `academia-referee invite` is now bookkeeping for the
+something any rule or score judges. `academia referee invite` is now bookkeeping for the
 editor rather than an input to the next run's ranking.
 
 `[seniority]` therefore holds the only career threshold in the policy — a floor
@@ -165,7 +165,7 @@ Each rule's audit columns are named after it — `seniority_years`,
 `related_journals_count` — so the workbook groups them by the rule that produced
 them instead of by a table of prefixes that goes stale. The *set* of columns is
 derived from the rules that ran; what each is *called* is a table in
-`reviewer/workbook.py`, and tests run every rule over every branch to refuse a
+`referee/workbook_columns.py`, and tests run every rule over every branch to refuse a
 column with no heading, no explanation, or a heading left behind by a deleted
 rule.
 
@@ -300,8 +300,10 @@ A journal that genuinely requires exclusion rather than preference sets
 
 ## Presenting it
 
-Hand over the workbook, then walk the user through the top handful rather than
-dumping the table. For each:
+Hand over the workbook itself (`ongoing/<slug>/<slug>.xlsx`); everything in `5-shortlist/` is working material,
+kept so a verdict can be disputed, not sent to anybody. Do not paste a shortlist table into the conversation as a
+substitute: the workbook states the rule behind every column and a pasted table does not. Walk the user through
+the top handful. For each:
 
 - who they are and where
 - the two or three papers that make them a fit
@@ -315,12 +317,40 @@ Then flag what needs their judgement:
 - an unusually thin shortlist — nearly always a query problem, so offer to go
   back to step 01 rather than quietly lowering the bar
 
-Say plainly that **Clear\*** means *no detected conflict*. If the user reads it as
-a guarantee, correct that: a bibliographic database cannot prove the absence of a
-personal, financial or competitive relationship.
+What the shortlist means:
+
+- **Clear\*** is *no detected conflict*. Never report it as "no conflict": a
+  bibliographic database cannot prove the absence of a personal, financial or
+  competitive relationship. Say so if the user reads it as a guarantee.
+- **Blocked candidates stay on the list.** An editor needs to see that an obvious
+  name was considered and why it was set aside.
+- **A score is never the whole answer.** Every row carries its evidence, and each
+  dossier breaks the score into components.
+- **Email `not found` means not found.** No address is ever generated from a
+  name-and-domain pattern; a guess either bounces or reaches the wrong person.
 
 ## Afterwards
 
-Offer to record who was invited. Invitation history feeds the next manuscript's
-ranking; without it, someone who never responds keeps resurfacing at the top of
-every shortlist.
+Once invitations go out, record them — one command per candidate:
+
+```bash
+uv run --project "<plugin-root>" academia referee invite --slug <slug> --person <person_id> --invited-at 2026-03-01 --responded yes --accepted no --note "thorough, on time"
+```
+
+When the editor can save the manuscript's ScholarOne *Assign Reviewers* page,
+`academia referee import-scholarone` records every invitation on it at once, with its
+status — see `04-enrich.md`.
+
+Leave `--responded` unset while the outcome is still open. Run the command again
+for the same person when the answer arrives: it amends that invitation rather
+than adding a second one.
+
+**This is bookkeeping, not an input.** No rule and no score reads whether an
+invitation was answered — the two rules that did were removed, because they
+asked one question on two windows and abstained for everybody on any store
+without a long history. What the record buys you is knowing who you have
+already asked, on this submission and every earlier one; it is one of the few
+facts nobody can re-derive, so it travels between machines. It is reported
+beside a candidate in `shortlist.csv` and in their dossier.
+
+Offer this; do not do it unasked.

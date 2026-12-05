@@ -12,8 +12,7 @@ from academia.check.numbers import check_registry, evaluate, hand_typed, numbers
 from academia.check.pages import count_pages, pages_from_log
 from academia.check.table import lint_tables
 from academia.knowledge.resolve import resolve
-
-from .helpers import cleanup, profile, run_cli, tmp_tree, tsv
+from knowledge_tree import cleanup, profile, run_cli, tmp_tree, tsv
 
 
 # ---- lint-table ----
@@ -47,7 +46,7 @@ def test_lint_table_bracket_style_follows_the_dimension():
         cfg.dimensions["table.unit-brackets"] = {
             **cfg.dimensions["table.unit-brackets"],
             "value": "parentheses",
-            "defaultUsed": False,
+            "default_used": False,
         }
         assert table_rules([["Stator outer diameter [mm]", "180.0"]], cfg) == ["table.unit"]
         assert table_rules([["Stator outer diameter (mm)", "180.0"]], cfg) == []
@@ -101,7 +100,8 @@ def test_check_data_registry_numbers_tex_and_hand_typed_numbers(capsys, monkeypa
             "\\val never collides with siunitx \\num"
         )
         assert [
-            h["id"] for h in hand_typed((d / "Sections/a.tex").read_text(encoding="utf-8"), res)
+            h["id"]
+            for h in hand_typed((d / "Sections/a.tex").read_text(encoding="utf-8"), res, "a.tex")
         ] == ["skew-gain", "shape-share"]
         code, out, _ = run_cli(["check-data", "--write"], d, capsys, monkeypatch)
         assert code == 1, "hand-typed numbers make the exit 1"

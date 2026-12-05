@@ -10,7 +10,7 @@ from typing import Any
 from xml.etree import ElementTree
 
 from academia.core.errors import SourceError
-from academia.core.http import _request, build_url
+from academia.core.http import build_url, request
 from academia.core.models import Author, Paper, position_label
 from academia.core.text import as_text, optional_int
 from academia.sources.base import PaperSource, SearchPage
@@ -89,7 +89,9 @@ def parse_feed(xml_text: str) -> tuple[list[Paper], int]:
     try:
         root = ElementTree.fromstring(xml_text)  # noqa: S314 -- expat (>=2.4.1) caps entity expansion and ElementTree resolves no external entities; defusedxml is not a dependency
     except ElementTree.ParseError as error:
-        raise SourceError("malformed_xml", SOURCE) from error
+        raise SourceError(
+            "malformed_xml", SOURCE, remedy="arXiv returned a broken feed (outage): rerun later"
+        ) from error
 
     total_element = root.find(f"{{{OPENSEARCH_NS}}}totalResults")
     total = optional_int(total_element.text) if total_element is not None else None
@@ -134,7 +136,9 @@ class ArXiv(PaperSource):
                 "max_results": per_page,
             },
         )
-        body, _ = _request(url, SOURCE, headers={"Accept": "application/atom+xml"}, timeout=timeout)
+        body = request(
+            url, SOURCE, headers={"Accept": "application/atom+xml"}, timeout=timeout
+        ).text
         papers, total = parse_feed(body)
 
         # arXiv has no server-side year filter, so it is applied here.

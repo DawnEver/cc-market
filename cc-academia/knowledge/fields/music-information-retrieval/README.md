@@ -1,5 +1,3 @@
-<!-- Field source "music-information-retrieval" (knowledge/fields/music-information-retrieval). Migrated from skills/latex/reference/fields/music-information-retrieval.md; old rule numbers replaced by rule ids. -->
-
 # Field writing profile: music information retrieval and machine learning for audio
 
 Scope: conference and preprint papers on transcription, datasets and audio models (ISMIR, ICASSP, DAFx, SMC, arXiv ML style).

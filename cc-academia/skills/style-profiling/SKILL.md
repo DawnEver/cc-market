@@ -6,15 +6,15 @@ description: Record a writer's reusable style choices as a style preset (dimensi
 # style-profiling
 
 Extract one writer's choices into `<plugin-root>/knowledge/presets/<name>/` (name: lower-case, hyphenated, e.g.
-`jane-doe`). Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` from the LaTeX project root (see
+`jane-doe`). Run `academia write` as `uv run --project "<plugin-root>" academia write ...` from the LaTeX project root (see
 `skills/_shared/running-the-cli.md`; `<plugin-root>` comes from this skill's path).
 
 A preset holds only dimension values (`<content>/values.tsv`) and recommended phrases (`phrase` vocabulary, never
-flagged). `academia-write resolve` rejects anything else in a preset and names where it belongs.
+flagged). `academia write resolve` rejects anything else in a preset and names where it belongs.
 
 1. **Corpus.** Only approved text (the writer says which); note the file and approval date. Mechanical slips are not
    style: a stray comma between subject and verb, missing hyphens in compound modifiers, unit spacing, broken fixed
-   phrases, agreement errors. Run `academia-write lint-prose` on the corpus first and exclude every error-level hit.
+   phrases, agreement errors. Run `academia write lint-prose` on the corpus first and exclude every error-level hit.
 2. **Unpublished text is never quoted** in the knowledge base (`knowledge/README.md`, Unpublished text). Evidence is a
    dated user ruling described neutrally; an example drawn from unpublished text is a paraphrase in another technical
    setting with invented numbers, marked `paraphrase; original withheld until publication`.
@@ -26,6 +26,6 @@ flagged). `academia-write resolve` rejects anything else in a preset and names w
    belongs to one paper, it goes to the project (`<paper>/.academia/`). Never write a rule, criterion or template into
    a preset.
 5. **Phrase bank.** Recurring phrasing as `phrase` vocabulary with placeholders (`when` = its role; source `preset`).
-6. Add `preset <name>` to the project profile, run `academia-write resolve`, fix every jurisdiction error, and run
-   `academia-write lint-prose` on the corpus: it must not flag the writer's chosen patterns. Add a synthetic test case
+6. Add `preset <name>` to the project profile, run `academia write resolve`, fix every jurisdiction error, and run
+   `academia write lint-prose` on the corpus: it must not flag the writer's chosen patterns. Add a synthetic test case
    for each new pattern (never a corpus sentence).

@@ -5,7 +5,7 @@
 # had already drifted: it narrowed the co-authorship window to four years, which
 # made TTE *more* permissive than the default and let a collaborator from five
 # years ago through unflagged. Nothing recorded why. Every IEEE journal now
-# resolves to knowledge/common/editorial/coi.toml, and a deviation belongs here only with its
+# resolves to knowledge/common/policy/coi.toml, and a deviation belongs here only with its
 # reason beside it.
 journal = "IEEE Transactions on Transportation Electrification"
 # How public review records name this journal (ISSNs as OpenAlex lists them).

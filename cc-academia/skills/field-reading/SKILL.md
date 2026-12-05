@@ -7,7 +7,7 @@ description: Learn how a research field writes before drafting in it - read a wi
 
 Each field writes its own way: what an abstract states, how strongly a gap is claimed, where numbers sit. Common rules
 govern sentences; a field source records the field's moves, templates and conventions, and never relaxes a common
-rule. Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` from the LaTeX project root (see
+rule. Run `academia write` as `uv run --project "<plugin-root>" academia write ...` from the LaTeX project root (see
 `skills/_shared/running-the-cli.md`; `<plugin-root>` comes from this skill's path).
 
 1. **Existing source.** List `knowledge/fields/`. A matching field is the starting point; skip to step 5 when it
@@ -29,6 +29,6 @@ rule. Run `academia-write` as `uv run --project "<plugin-root>" academia-write .
    field requirements, optional `<content>/vocabulary/*.tsv`, optional `lens.toml` (reading-lens procedure; schema
    `knowledge/common/lens-template.toml`; its review questions are the criteria). A habit is described, not judged; it
    never becomes a rule row redefining a common id (resolve rejects that).
-   Add `field <name>` to the project's `profile.tsv`, run `academia-write resolve` and fix every jurisdiction error. Add a
+   Add `field <name>` to the project's `profile.tsv`, run `academia write resolve` and fix every jurisdiction error. Add a
    test case if a new vocabulary entry or check appears.
 5. **Use it.** Before drafting a section, re-read its moves and templates; the reviewer checks the moves.

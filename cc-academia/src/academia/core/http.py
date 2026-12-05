@@ -1,8 +1,8 @@
-"""One HTTP layer for every scholarly source.
+"""The one HTTP layer: every web request in the package goes through :func:`request`.
 
-The four legacy providers each grew their own ``_api_get``, their own retry loop
-and their own idea of which failures were worth retrying. That duplication is the
-single largest source of drift in the old codebase, so it lives here once.
+It owns the User-Agent, the API-key header, the typed ``SourceError`` (with
+remedy) for every failure, and the retry policy (:func:`with_retries`); the
+``get_*``/``post_*`` helpers are thin shapes over it.
 
 Only stdlib — no ``requests``/``httpx`` dependency for what amounts to GET and POST.
 """
@@ -14,13 +14,14 @@ import shutil
 import subprocess
 import time
 import urllib.parse
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from academia.core.errors import SourceError
+from academia.core.errors import SourceError, UsageError
 from academia.core.paths import contact_email
 
 #: Timeouts, rate limits and server hiccups are worth another attempt.
@@ -65,12 +66,48 @@ def open_web(
     method: str | None = None,
     timeout: float,
 ):
-    """``urlopen`` for an ``http(s)`` URL only; any other scheme raises ``ValueError``."""
+    """``urlopen`` for an ``http(s)`` URL only; any other scheme raises ``UsageError``."""
     scheme = urllib.parse.urlsplit(url).scheme.lower()
     if scheme not in WEB_SCHEMES:
-        raise ValueError(f"refusing to open a {scheme or 'scheme-less'} URL: {url!r}")
+        raise UsageError(
+            f"refusing to open a {scheme or 'scheme-less'} URL: {url!r}",
+            remedy="give a full http:// or https:// URL",
+        )
     request = Request(url, data=data, headers=headers or {}, method=method)  # noqa: S310 -- scheme checked to http(s) above
     return urlopen(request, timeout=timeout)  # noqa: S310 -- scheme checked to http(s) above
+
+
+def remedy_for(reason: str) -> str:
+    """The action that gets past a source failure, keyed by its ``reason`` token."""
+    if reason == "http_429":
+        return "the source is rate limiting: wait a minute and rerun, or slow the run with --delay"
+    if reason in ("http_401", "http_403"):
+        return (
+            "the source refused access: check its API key in .env "
+            "(e.g. OPENALEX_API_KEY, S2_API_KEY, SCOPUS_API_KEY) or open the URL in a browser"
+        )
+    if reason == "http_404":
+        return "the resource does not exist: check the identifier or URL"
+    if reason.startswith("http_5") or reason in ("http_408", "http_425"):
+        return "the source is failing on its side: rerun later"
+    if reason.startswith("http_"):
+        return "check the query or identifier the request was built from, then rerun"
+    if reason.startswith(("network_error", "timeout")):
+        return "check the network connection (VPN, proxy, firewall) and rerun"
+    if reason.startswith("bad_url"):
+        return "fix the URL: it must be a well-formed http:// or https:// address"
+    if reason == "curl_unavailable":
+        return "install curl and put it on PATH, or fetch the page in a browser"
+    if reason.startswith("curl_"):
+        return "rerun later, or fetch the URL in a browser and save the file by hand"
+    if reason in ("non_json_response", "unexpected_json_shape"):
+        return "the source answered with an unexpected page (outage or block): rerun later"
+    return "rerun later; if it persists, fetch the URL in a browser to see what the source returns"
+
+
+def _failure(reason: str, source: str, details: dict[str, Any] | None = None) -> SourceError:
+    """A ``SourceError`` for ``reason`` carrying its remedy from :func:`remedy_for`."""
+    return SourceError(reason, source, details, remedy=remedy_for(reason))
 
 
 def polite_user_agent() -> str:
@@ -89,76 +126,94 @@ def build_url(base: str, params: dict[str, Any]) -> str:
     return f"{base}{joiner}{encoded}"
 
 
-def _request(
+@dataclass(frozen=True)
+class Response:
+    """What one HTTP exchange returned: status, raw body, content type, served URL."""
+
+    status: int
+    body: bytes
+    content_type: str
+    url: str
+
+    @property
+    def text(self) -> str:
+        return self.body.decode("utf-8", errors="replace")
+
+
+def request(
     url: str,
     source: str,
     *,
     method: str = "GET",
     body: bytes | None = None,
     headers: dict[str, str] | None = None,
-    timeout: int = 30,
-) -> tuple[str, str]:
-    """Perform one request. Returns ``(body_text, content_type)``."""
-    return _request_resolved(
-        url, source, method=method, body=body, headers=headers, timeout=timeout
-    )[:2]
+    key: tuple[str, str] | None = None,
+    timeout: float = 30,
+    raise_for_status: bool = True,
+) -> Response:
+    """Perform one HTTP request; the one place the package talks to the web.
 
+    Sends the polite User-Agent unless ``headers`` names another. ``key`` is a
+    ``(header, secret)`` pair for an API key, kept apart from ``headers`` so the
+    caller never has to build the credential into a dict it might log. A
+    non-2xx status raises a ``SourceError`` (``http_<status>``) unless
+    ``raise_for_status`` is false, in which case the status and body come back
+    for the caller to read (an API whose 412 or 404 is an answer, not a
+    failure). Every transport failure raises a ``SourceError`` carrying its
+    remedy.
 
-def _request_resolved(
-    url: str,
-    source: str,
-    *,
-    method: str = "GET",
-    body: bytes | None = None,
-    headers: dict[str, str] | None = None,
-    timeout: int = 30,
-) -> tuple[str, str, str]:
-    """As ``_request``, but also reports the URL actually served.
-
-    Almost every open-access landing page is a ``doi.org`` link that redirects
-    to a publisher. Callers that track which hosts are failing need the host
-    that failed, not the redirector every one of them shares.
+    The ``final url`` is reported because almost every open-access landing page
+    is a ``doi.org`` link that redirects to a publisher: a caller that tracks
+    failing hosts needs the host that failed, not the redirector.
     """
+    merged = {"User-Agent": polite_user_agent()}
+    merged.update(headers or {})
+    if key:
+        merged[key[0]] = key[1]
     try:
-        with open_web(url, data=body, method=method, headers=headers, timeout=timeout) as response:
-            return (
-                response.read().decode("utf-8", errors="replace"),
+        with open_web(url, data=body, method=method, headers=merged, timeout=timeout) as response:
+            return Response(
+                getattr(response, "status", 200),
+                response.read(),
                 response.headers.get("content-type", ""),
                 getattr(response, "url", url) or url,
             )
     except HTTPError as exc:
-        text = exc.read().decode("utf-8", errors="replace")
-        raise SourceError(
+        raw = exc.read()
+        if not raise_for_status:
+            content_type = exc.headers.get("content-type", "") if exc.headers else ""
+            return Response(exc.code, raw, content_type, url)
+        text = raw.decode("utf-8", errors="replace")
+        raise _failure(
             f"http_{exc.code}", source, {"status": exc.code, "body": text[:500]}
         ) from exc
     except URLError as exc:
-        raise SourceError(f"network_error: {exc.reason}", source) from exc
-    except ValueError as exc:
+        raise _failure(f"network_error: {exc.reason}", source) from exc
+    except (ValueError, UsageError) as exc:
         # A non-http(s) scheme ``open_web`` refused, or a URL urllib cannot parse.
-        raise SourceError(f"bad_url: {exc}", source) from exc
+        raise _failure(f"bad_url: {exc}", source) from exc
     except TimeoutError as exc:
-        raise SourceError("timeout", source) from exc
+        raise _failure("timeout", source) from exc
     except OSError as exc:
         # Everything the socket layer does that urllib does not wrap. A
         # connection reset mid-body (WinError 10054) arrives as a bare
         # ConnectionResetError: it is raised *after* urlopen has returned the
         # response object, so there is no URLError around it. Uncaught, it
-        # escaped every caller's handling and took a whole enrich run down,
-        # losing the work already done — an expensive way to lose one
-        # unreachable host, which is all this ever is.
+        # escapes every caller's ``except SourceError`` and takes a whole run
+        # down with the work already done.
         #
         # URLError and TimeoutError are OSError subclasses, so this arm is
         # reached only by what the three above do not already claim.
-        raise SourceError(f"network_error: {exc}", source) from exc
+        raise _failure(f"network_error: {exc}", source) from exc
 
 
 def _parse_json(text: str, source: str) -> dict[str, Any]:
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise SourceError("non_json_response", source) from exc
+        raise _failure("non_json_response", source) from exc
     if not isinstance(data, dict):
-        raise SourceError("unexpected_json_shape", source)
+        raise _failure("unexpected_json_shape", source)
     return data
 
 
@@ -171,8 +226,7 @@ def get_json(
 ) -> dict[str, Any]:
     merged = {"User-Agent": polite_user_agent(), "Accept": "application/json"}
     merged.update(headers or {})
-    text, _ = _request(url, source, headers=merged, timeout=timeout)
-    return _parse_json(text, source)
+    return _parse_json(request(url, source, headers=merged, timeout=timeout).text, source)
 
 
 def get_text(
@@ -202,8 +256,8 @@ def get_text_resolved(
     """Fetch a page as text, reporting ``(text, final_url)`` after redirects."""
     merged = dict(BROWSER_HEADERS)
     merged.update(headers or {})
-    text, _, final = _request_resolved(url, source, headers=merged, timeout=timeout)
-    return text, final
+    response = request(url, source, headers=merged, timeout=timeout)
+    return response.text, response.url
 
 
 def get_body_resolved(
@@ -221,34 +275,8 @@ def get_body_resolved(
     """
     merged = {**BROWSER_HEADERS, "Accept": "text/html,application/pdf,*/*"}
     merged.update(headers or {})
-    try:
-        with open_web(url, headers=merged, method="GET", timeout=timeout) as response:
-            return (
-                response.read(),
-                response.headers.get("content-type", ""),
-                getattr(response, "url", url) or url,
-            )
-    except HTTPError as exc:
-        raise SourceError(f"http_{exc.code}", source, {"status": exc.code}) from exc
-    except URLError as exc:
-        raise SourceError(f"network_error: {exc.reason}", source) from exc
-    except ValueError as exc:
-        # A non-http(s) scheme ``open_web`` refused, or a URL urllib cannot parse.
-        raise SourceError(f"bad_url: {exc}", source) from exc
-    except TimeoutError as exc:
-        raise SourceError("timeout", source) from exc
-    except OSError as exc:
-        # Everything the socket layer does that urllib does not wrap. A
-        # connection reset mid-body (WinError 10054) arrives as a bare
-        # ConnectionResetError: it is raised *after* urlopen has returned the
-        # response object, so there is no URLError around it. Uncaught, it
-        # escaped every caller's handling and took a whole enrich run down,
-        # losing the work already done — an expensive way to lose one
-        # unreachable host, which is all this ever is.
-        #
-        # URLError and TimeoutError are OSError subclasses, so this arm is
-        # reached only by what the three above do not already claim.
-        raise SourceError(f"network_error: {exc}", source) from exc
+    response = request(url, source, headers=merged, timeout=timeout)
+    return response.body, response.content_type, response.url
 
 
 def get_body_via_curl(
@@ -265,7 +293,7 @@ def get_body_via_curl(
     """
     executable = shutil.which("curl")
     if not executable:
-        raise SourceError("curl_unavailable", source)
+        raise _failure("curl_unavailable", source)
     with TemporaryDirectory(prefix="academia-curl-") as temporary:
         target = Path(temporary) / "body"
         try:
@@ -292,14 +320,14 @@ def get_body_via_curl(
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
-            raise SourceError("curl_failed", source) from exc
+            raise _failure("curl_failed", source) from exc
         if result.returncode or not target.is_file():
             detail = result.stderr.decode("utf-8", errors="replace")[:500]
-            raise SourceError("curl_failed", source, {"body": detail})
+            raise _failure("curl_failed", source, {"body": detail})
         try:
             metadata = json.loads(result.stdout.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise SourceError("curl_metadata_invalid", source) from exc
+            raise _failure("curl_metadata_invalid", source) from exc
         return (
             target.read_bytes(),
             str(metadata.get("content_type") or ""),
@@ -326,14 +354,14 @@ def post_json(
         "Content-Type": "application/json",
     }
     merged.update(headers or {})
-    text, _ = _request(
+    text = request(
         url,
         source,
         method="POST",
         body=json.dumps(payload).encode("utf-8"),
         headers=merged,
         timeout=timeout,
-    )
+    ).text
     return _parse_json(text, source), text
 
 
@@ -352,20 +380,20 @@ def post_json_list(
         "Content-Type": "application/json",
     }
     merged.update(headers or {})
-    text, _ = _request(
+    text = request(
         url,
         source,
         method="POST",
         body=json.dumps(payload).encode("utf-8"),
         headers=merged,
         timeout=timeout,
-    )
+    ).text
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise SourceError("non_json_response", source) from exc
+        raise _failure("non_json_response", source) from exc
     if not isinstance(data, list):
-        raise SourceError("unexpected_json_shape", source)
+        raise _failure("unexpected_json_shape", source)
     return data
 
 

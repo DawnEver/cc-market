@@ -6,7 +6,9 @@ this module only maps them onto matplotlib rcParams.
 
 import csv
 
-from academia.knowledge.resolve import knowledge_root, resolve
+from academia.core.errors import UsageError
+from academia.knowledge.load import knowledge_root
+from academia.knowledge.resolve import resolve
 
 # font-family option -> matplotlib settings (mechanism, not style data)
 FONTS = {
@@ -33,7 +35,10 @@ def load_dimensions(project=None):
     """{dimension id: value} of the resolved knowledge for a LaTeX project root (or common only)."""
     cfg = resolve(project)
     if cfg.errors:
-        raise RuntimeError("knowledge jurisdiction errors:\n" + "\n".join(cfg.errors))
+        raise UsageError(
+            "the knowledge sources break jurisdiction:\n  " + "\n  ".join(cfg.errors),
+            remedy="move each item to the source that owns it; `academia write resolve` lists them",
+        )
     return {k: v["value"] for k, v in cfg.dimensions.items()}
 
 

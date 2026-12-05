@@ -4,7 +4,7 @@ Sentence by sentence, never a block replacement. Whole paragraphs are written in
 replacement of a paragraph, section or abstract is BLOCK. Show the analysis first when the text is author-approved
 or analysis was asked for.
 
-1. `academia-write resolve --task write --scope <part>` for the part under revision; `explain <id>` on demand. Read the project's `decisions.md`: approved text is BLOCK for meaning changes
+1. `academia write resolve --task write --scope <part>` for the part under revision; `explain <id>` on demand. Read the project's `decisions.md`: approved text is BLOCK for meaning changes
    (hard constraint 2).
 2. For each sentence of the passage: is it needed (what breaks if it goes)? Keep, cut, merge or replace. Log old
    sentence, new sentence, rule id. Work at the highest broken level first (revision order, higher wins: L1 argument —

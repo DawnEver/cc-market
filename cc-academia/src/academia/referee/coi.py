@@ -26,7 +26,8 @@ from typing import Any
 from academia.core.models import Person
 from academia.core.text import normalize_name, normalize_title
 from academia.referee.policy import Policy, excluded_names
-from academia.store import repository as repo
+from academia.referee.profile import Profile
+from academia.store import manuscript_store, paper_store, person_store
 
 BLOCK = "BLOCK"
 REVIEW = "REVIEW"
@@ -63,6 +64,14 @@ class Verdict:
         self.findings.append(finding)
         if _SEVERITY[finding.status] > _SEVERITY[self.status]:
             self.status = finding.status
+
+    @classmethod
+    def from_dict(cls, row: dict) -> Verdict:
+        """A verdict replayed from its audited findings (``coi.jsonl``)."""
+        verdict = cls(person_id=row["person_id"])
+        for finding in row["findings"]:
+            verdict.add(Finding(finding["rule"], finding["status"], finding["evidence"]))
+        return verdict
 
     def summary(self) -> str:
         if self.status == CLEAR:
@@ -165,15 +174,13 @@ def identify_authors(
     identities: list[AuthorIdentity] = []
     for name, orcid in authors:
         if orcid:
-            row = conn.execute(
-                "SELECT person_id FROM persons WHERE orcid = ?", (orcid.strip(),)
-            ).fetchone()
-            if row is not None:
-                identities.append(AuthorIdentity(name, row["person_id"], "orcid"))
+            person_id = person_store.person_by_orcid(conn, orcid)
+            if person_id is not None:
+                identities.append(AuthorIdentity(name, person_id, "orcid"))
                 continue
         identities.extend(
             AuthorIdentity(name, row["person_id"], "name")
-            for row in repo.find_person_by_name(conn, name)
+            for row in person_store.find_person_by_name(conn, name)
         )
 
     # An identified author is not also a guess about the same person.
@@ -217,7 +224,7 @@ def _coauthorship(
     # Inclusive window: coauthor_years = 5 means the five years ending with the
     # submission year, not six.
     cutoff = (context.year or 0) - policy.coauthor_years + 1
-    edges = {row["other"]: row for row in repo.coauthors_of(conn, person.person_id)}
+    edges = {row["other"]: row for row in paper_store.coauthors_of(conn, person.person_id)}
 
     ordered = [(pid, "identity") for pid in context.author_person_ids]
     ordered += [(pid, "name") for pid in supposed]
@@ -367,7 +374,7 @@ def _citation_density(
     """
     if not context.referenced_paper_ids:
         return []
-    own = {row["paper_id"] for row in repo.papers_of(conn, person.person_id, limit=500)}
+    own = {row["paper_id"] for row in paper_store.papers_of(conn, person.person_id, limit=500)}
     hits = own & set(context.referenced_paper_ids)
     if len(hits) >= policy.heavy_citation_threshold:
         return [
@@ -423,7 +430,7 @@ def evaluate(
 def persist(conn: sqlite3.Connection, run_id: str, verdict: Verdict) -> None:
     """Record the audit trail, including a clean bill of health."""
     if not verdict.findings:
-        repo.record_coi(
+        manuscript_store.record_coi(
             conn,
             run_id,
             verdict.person_id,
@@ -433,7 +440,7 @@ def persist(conn: sqlite3.Connection, run_id: str, verdict: Verdict) -> None:
         )
         return
     for finding in verdict.findings:
-        repo.record_coi(
+        manuscript_store.record_coi(
             conn,
             run_id,
             verdict.person_id,
@@ -441,3 +448,42 @@ def persist(conn: sqlite3.Connection, run_id: str, verdict: Verdict) -> None:
             status=finding.status,
             evidence=finding.evidence,
         )
+
+
+def manuscript_context(conn: sqlite3.Connection, profile: Profile, year: int) -> ManuscriptContext:
+    """Assemble what the rules need, including who the authors actually are.
+
+    ``year`` stands in when the profile states none. Resolution has to happen at
+    ``coi`` time rather than at ``profile`` time: the corpus
+    that contains the authors has not been fetched yet when the profile is
+    built. Identified authors are written back so a re-run and the dossiers
+    agree on them.
+    """
+    author_rows = manuscript_store.manuscript_authors(conn, profile.manuscript_id)
+    names = [r["name"] for r in author_rows] or profile.author_names
+    orcids = dict(zip(profile.author_names, profile.author_orcids, strict=False))
+    recorded = [r["person_id"] for r in author_rows if r["person_id"]]
+
+    identities = identify_authors(conn, [(name, orcids.get(name, "")) for name in names])
+    certain = [i.person_id for i in identities if i.certain]
+    possible = [i.person_id for i in identities if not i.certain]
+    for identity in identities:
+        if identity.certain:
+            manuscript_store.add_manuscript_author(
+                conn,
+                profile.manuscript_id,
+                name=identity.name,
+                person_id=identity.person_id,
+            )
+
+    return ManuscriptContext(
+        ms_id=profile.manuscript_id,
+        author_names=names,
+        author_person_ids=list(dict.fromkeys(recorded + certain)),
+        possible_author_person_ids=possible,
+        author_institutions=[r["affiliation"] for r in author_rows if r["affiliation"]]
+        or profile.author_institutions,
+        author_countries=profile.origin_countries,
+        referenced_paper_ids=[],
+        year=profile.year or year,
+    )

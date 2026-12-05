@@ -8,7 +8,7 @@
 - Self-reference: IEEE Trans. house style is "this article"; the field mixes "paper", "work", "study" and "we".
   Related: self-reference.
 - Enumerated lists: contribution lists (17/46) and numbered conclusion findings (14/46) are standard in IEEE Trans.
-  Related: argument.no-enumerative-scaffolding, introduction.roadmap.
+  Related: introduction.contribution-list, argument.no-enumerative-scaffolding, introduction.roadmap.
 - Abstract opening: 12/46 abstracts open on the method ("This paper presents ..."). Related: structure.funnel-opening.
 - Textbook material: about 30/46 papers re-derive VSD matrices, double Fourier integrals or MTPA equations.
   Related: audience.general-practitioner.

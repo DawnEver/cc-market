@@ -69,7 +69,8 @@ class Constraint:
     def __post_init__(self) -> None:
         if self.mode not in _MODES:
             raise UsageError(
-                f"{self.name}: unknown mode '{self.mode}'. Use one of {', '.join(_MODES)}"
+                f"{self.name}: unknown mode '{self.mode}'",
+                remedy=f"set the mode in the COI policy to one of {', '.join(_MODES)}",
             )
 
     @property
@@ -171,7 +172,8 @@ class Policy:
         """
         if name not in RULE_TABLES:
             raise UsageError(
-                f"unknown eligibility rule '{name}'. Known: {', '.join(sorted(RULE_TABLES))}"
+                f"unknown eligibility rule '{name}'",
+                remedy=f"use a known rule: {', '.join(sorted(RULE_TABLES))}",
             )
         table = self.data
         for key in RULE_TABLES[name]:
@@ -233,7 +235,10 @@ def load_policy(journal: str = "", *, exclusion_list: list[str] | None = None) -
     """
     base_path = paths.policy_file()
     if not base_path.exists():
-        raise UsageError(f"COI policy not found: {base_path}")
+        raise UsageError(
+            f"COI policy not found: {base_path}",
+            remedy="restore knowledge/common/policy/coi.toml or place coi.toml in $ACADEMIA_CONFIG_DIR",
+        )
 
     data = _load_toml(base_path)
     sources = [str(base_path)]
@@ -243,7 +248,9 @@ def load_policy(journal: str = "", *, exclusion_list: list[str] | None = None) -
         if not journal_path.exists():
             available = paths.policy_venues()
             raise UsageError(
-                f"unknown journal '{journal}'. Available: {', '.join(available) or 'none'}"
+                f"unknown journal '{journal}'",
+                remedy=f"pass --journal as one of: {', '.join(available) or 'none'}, or add "
+                f"knowledge/venues/{journal.lower()}/policy/coi.toml",
             )
         overlay = _load_toml(journal_path)
         data = _merge(data, overlay)
@@ -276,13 +283,14 @@ def _validate_restricted_countries(policy: Policy) -> None:
     countries = constraint.upper_set("countries")
     if not countries:
         raise UsageError(
-            "geo.restricted.mode is "
-            f"'{constraint.mode}' but geo.restricted.countries is empty — "
-            "name the countries or set the mode to 'off'"
+            f"geo.restricted.mode is '{constraint.mode}' but geo.restricted.countries is empty",
+            remedy="list the countries in geo.restricted.countries or set the mode to 'off'",
         )
     if malformed := sorted(code for code in countries if len(code) != 2):
         raise UsageError(
-            "geo.restricted.countries takes two-letter ISO codes; got: " + ", ".join(malformed)
+            "geo.restricted.countries has codes that are not two-letter ISO codes: "
+            + ", ".join(malformed),
+            remedy="use ISO 3166 two-letter codes, e.g. GB, CN, US",
         )
 
 
@@ -304,7 +312,8 @@ def _validate_retrieval(policy: Policy) -> None:
             details.append("duplicate entries")
         raise UsageError(
             "retrieval.email_precedence must list every configured email source "
-            f"exactly once ({'; '.join(details)})"
+            f"exactly once ({'; '.join(details)})",
+            remedy="make retrieval.email_precedence name each retrieval.email_confidence key once",
         )
 
 

@@ -1,5 +1,3 @@
-<!-- Field source "music-information-retrieval". Migrated from skills/latex/reference/fields/music-information-retrieval.md; split by object type (user review 2026-11-23 D3). -->
-
 # Conventions: data
 
 - **Metrics and baselines**: precision, recall, F1 at frame and note level; tablature-specific metrics (TDR);

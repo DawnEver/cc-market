@@ -93,14 +93,13 @@ def test_candidate_from_dict_tolerant():
 
 
 # ---------------------------------------------------------------------------
-# ResearchBrief — accepts both flat and nested 'constraints' layout
+# ResearchBrief — constraints are one nested table
 # ---------------------------------------------------------------------------
 
 
 def test_research_brief_from_dict_nested_constraints():
     brief = ResearchBrief.from_dict(
         {
-            "brief_id": "b1",
             "original_request": "r",
             "research_objective": "o",
             "inclusion_criteria": ["a"],
@@ -108,12 +107,12 @@ def test_research_brief_from_dict_nested_constraints():
             "concepts": [{"concept_id": "c1", "role": "must", "term": "LLC", "junk": 1}],
         }
     )
-    assert brief.year_from == 2020
+    assert brief.constraints.year_from == 2020
     assert brief.concepts[0].term == "LLC"
 
 
 def test_research_brief_round_trip():
-    brief = ResearchBrief(brief_id="b1", original_request="r", research_objective="o")
+    brief = ResearchBrief(original_request="r", research_objective="o")
     assert ResearchBrief.from_dict(brief.to_dict()) == brief
 
 
@@ -142,12 +141,10 @@ def test_workspace_from_dict_nested():
             "workspace_id": "w1",
             "name": "W",
             "zotero": {"collection_key": "K"},
-            "defaults": {"year_from": 2019},
             "providers": ["ieee_xplore", "arxiv"],
         }
     )
     assert ws.zotero.collection_key == "K"
-    assert ws.defaults.year_from == 2019
     assert ws.providers == ["ieee_xplore", "arxiv"]
 
 

@@ -1,6 +1,6 @@
 # Step 04 — Fanout sharp review
 
-Spawn one reviewer per angle **in parallel** via the `manuscript-review-fanout` workflow.
+Spawn one reviewer per angle, all at once; each critique lands the moment its reviewer finishes.
 
 ## Inputs
 - `ongoing/<slug>/2-review/angles.md` (chosen angles + optional router overrides)
@@ -13,111 +13,89 @@ Spawn one reviewer per angle **in parallel** via the `manuscript-review-fanout` 
 
 ## Routing resolution
 
+Each standard angle has a reviewer agent `review-<angle>`, defined in `<plugin-root>/claude-agents/review-<angle>.md`.
 For each angle in `angles.md`:
 1. If `Router override:` is non-empty, use it.
 2. Else use the agent's frontmatter `router:` field.
 
 | Router value | Provider | How invoked |
 |--------------|----------|-------------|
-| `sonnet-vision` | claude (Sonnet) | Direct via `agentType: review-<angle>` inside the workflow |
-| `takeover-codex` | codex | Claude Workflow relay → `mcp__plugin_fabric_fabric__call`; Codex bypass → `mcp__fabric__call` |
-| `takeover-deepseek` | deepseek | Claude Workflow relay → `mcp__plugin_fabric_fabric__call`; Codex bypass → `mcp__fabric__call` |
+| `sonnet-vision` | claude (Sonnet) | Claude Code: `Agent(subagent_type: review-<angle>)`; Codex: a collaboration subagent with that agent's prompt |
+| `takeover-codex` | codex | Fabric `call` — Claude Code `mcp__plugin_fabric_fabric__call`, Codex `mcp__fabric__call` |
+| `takeover-deepseek` | deepseek | Fabric `call` — as above |
 
-Fabric tool names are host adapters: this Claude-only Workflow uses `mcp__plugin_fabric_fabric__call`; the Codex bypass uses `mcp__fabric__call` (or `mcp__fabric__fan_out` for a batch). Both use the `prompt` parameter (not legacy `userPrompt`).
+Both Fabric tool names take the review text as `prompt`.
 
 ## Exclusive routing rule
 
 Each angle runs **exactly once** on one route:
 
-- Local `claude` / `sonnet-vision`: a Claude named reviewer agent, or a Codex collaboration subagent using that agent's canonical prompt.
+- Local `claude` / `sonnet-vision`: the named reviewer agent (Claude Code), or a Codex collaboration subagent using that agent's prompt.
 - External `codex` / `deepseek`: after explicit user confirmation of provider and model, Fabric only.
 - If and only if the selected external Fabric route is unavailable or fails, offer an explicitly labelled same-model local fallback. It replaces the failed external result; it never runs alongside or duplicates a successful Fabric review.
 
 Never launch both local and external routes for the same angle, and never silently convert an external route to local.
 
-## Execution
-
-Read `angles.md` and build the args:
-
-```json
-{
-  "slug": "<slug>",
-  "lang": "<en|zh from review-config.md>",
-  "angles": [
-    { "name": "novelty", "definition": "...", "provider": "claude", "model": "" },
-    { "name": "methodology", "definition": "...", "provider": "deepseek", "model": "deepseek-v4-pro" }
-  ]
-}
-```
-
-Map router → provider: `sonnet-vision` → `claude`, `takeover-codex` → `codex`, `takeover-deepseek` → `deepseek`.
+## Prepare each angle
 
 **Criteria.** The reviewers' checklists live in the knowledge base, shared with `review own`. For each
-angle, run `uv run --project "<plugin-root>" academia-write resolve --task review --scope manuscript --applies peer --angle <angle>` (the agent's
-description names its angles; add `--field <field>` when the paper's field has a source under `knowledge/fields/`)
-and add the output to that angle as `criteria`. Every route, local or Fabric, receives it in the prompt.
+angle, run `uv run --project "<plugin-root>" academia write resolve --task review --scope manuscript --applies peer --angle <angle>` (the agent's
+description names its angles; add `--field <field>` when the paper's field has a source under `knowledge/fields/`).
+Every route, local or Fabric, receives that output in its prompt.
 
-**If any angle uses external Fabric (codex/deepseek)**, pre-read the paper text to pass as `paperSections` in args. This prevents the relay agent from reading paper files directly, closing a prompt-injection vector where paper content could influence relay behavior before it builds the downstream prompt (H2).
+**Every prompt names:** the slug, `lang:`, the angle definition from `angles.md`, the criteria, and the exact output
+path `2-review/critiques/<angle>.md`. The critique is numbered points, each with `Evidence`, `Severity`
+(`critical` / `major` / `minor`) and `Suggested action`.
 
-Pre-read steps:
-1. Read `ongoing/<slug>/1-paper-text/paper.md` for title + abstract.
-2. Read `ongoing/<slug>/1-paper-text/md/` — prioritize Method, Theory, Experimental Setup / Results sections. Skip appendices unless an angle specifically needs them.
-3. Concatenate into a single string `paperSections`. Cap at ~50K words; note truncation if applied.
-4. Add `paperSections` to the workflow args object.
+**External angles (Fabric) get the paper inline.** The external model cannot read the workspace, and paper text must
+never steer the call itself. Read `paper.md` (title + abstract) and the Method, Theory, Experimental Setup / Results
+sections of `md/` (skip appendices unless the angle needs them), concatenate them (cap ~50K words; note truncation),
+and build the full review prompt yourself: the reviewer agent's prompt body from
+`<plugin-root>/claude-agents/review-<angle>.md`, the items above, `summary.md`, and the paper text as quoted data.
 
-If all angles use direct Sonnet (`provider: "claude"`), `paperSections` can be omitted — the reviewer agents read files from disk directly.
+**A custom angle** with no `review-<angle>` agent uses `review-freestyle` with the custom definition as its angle.
 
-**Before spawning, tell the user**: "Launching <N> reviewers in parallel via workflow — results will arrive in ~2–5 minutes."
+## Launch — one reviewer per angle, no barrier
 
-Then invoke the workflow:
+Tell the user: "Launching <N> reviewers in parallel — each critique lands as it finishes (~2–5 minutes)."
 
-```
-Workflow({ name: "manuscript-review-fanout", args: { slug, lang, angles, paperSections } })
-```
+Spawn every angle in the same message so they run concurrently:
 
-### Host adaptation
+- **Claude Code, local angle:** `Agent(subagent_type: review-<angle>)` with the prompt above; the agent reads the
+  paper from disk and writes its critique file.
+- **Claude Code, external angle:** one `Agent` per angle whose only job is to send the prepared prompt through
+  `mcp__plugin_fabric_fabric__call` (confirmed provider and model) and write the returned text verbatim to the
+  critique path. It does not read paper files.
+- **Codex, local angle:** read `<plugin-root>/claude-agents/review-<angle>.md` and spawn one bounded collaboration
+  subagent per angle with that prompt plus the items above. Without collaboration tools, run the angles one after
+  another in the current model.
+- **Codex, external angle:** after user confirmation, one `mcp__fabric__call` per angle (or one `mcp__fabric__fan_out`
+  batch); write each returned text to its critique path.
+- If Fabric or the provider is unavailable, report it before launch and offer the labelled same-model fallback
+  above; never present it as a cross-model review.
 
-- **Claude Code with `Workflow` available:** use the invocation above. Local angles use named agents; external angles use the workflow's current Fabric relay.
-- **Codex local angles only (`claude` / `sonnet-vision`):** read `.claude/workflows/manuscript-review-fanout.js` and matching `.claude/agents/review-<angle>.md` prompts, then spawn exactly one bounded collaboration subagent per local angle. Run those local angles in parallel, providing the workflow safety boundaries, paper inputs, language, format and exact output path. For a custom local angle use the workflow's generic inline prompt.
-- **Codex external angles only (`codex` / `deepseek`):** do not spawn a collaboration reviewer. After user confirmation, invoke exactly one Fabric route using `mcp__fabric__call` per angle or one `mcp__fabric__fan_out` batch. Preserve provider/model routing and pass review text as `prompt`.
-- If Fabric or the provider is unavailable, report it before launch and offer an explicit same-model fallback using an isolated Codex collaboration subagent with the same prompt. Label this in the completion report; do not pretend it was cross-model review.
-- On every host, verify all critique files and apply the partial-recovery protocol below.
-
-The workflow handles:
-- Parallel execution of all reviewers via `parallel()`
-- Direct Sonnet reviewers via `agentType: review-<angle>` (reads files from disk)
-- External reviewers via relay agent → Fabric `call` (inlines paper content)
-- Structured output validation via schema
-- Writing critiques to `critiques/<angle>.md`
+As each reviewer returns, check its file at once: it exists, is non-empty, and every numbered point carries
+`Evidence`, a `Severity` from the allowed set and a `Suggested action`. Re-launch a failing angle right away; the
+others carry on.
 
 ## After fanout
 
-For the Codex path, replace prompt-only schema trust with deterministic validation after all writers finish:
+Step 05 needs the whole set: advance only when every angle in `angles.md` has a passing critique file, and
+`critiques/` holds no other `*.md` (move stale ones out so they cannot leak into aggregation).
 
-```bash
-python scripts/validate_workflow_output.py fanout "ongoing/<slug>/2-review/critiques" <angle-1> <angle-2> ...
-```
+**Partial-recovery protocol** — when an angle still fails after its re-launch:
 
-This checks that the directory's `*.md` set equals the complete expected angle set (so stale critiques cannot leak into aggregation) and validates each numbered point's `Evidence`, constrained `Severity`, and `Suggested action`. A non-zero exit is a failed/partial fanout and must enter the recovery protocol; it must not advance to step 05.
-
-Wait for the workflow to complete. Check every expected `2-review/critiques/<angle>.md` exists and is non-empty.
-
-**Partial-recovery protocol**: if the workflow returns fewer results than angles, or critique files are missing:
-
-1. **Retry missing reviewers** — re-invoke the workflow with only the failed angles (recommended). Do not advance until the full expected set validates.
-2. **Approve a reduced set** — only after the user explicitly accepts the available subset, write `2-review/fanout-approved.json`:
+1. **Retry the missing angles** (recommended) — re-launch only those. Do not advance until the full set passes.
+2. **Approve a reduced set** — only after the user explicitly accepts the available subset, write
+   `2-review/fanout-approved.json`:
 
    ```json
    {"user_approved": true, "approved_angles": ["novelty", "experiments"], "skipped_angles": ["methodology"]}
    ```
 
-   Move stale/non-approved `*.md` out of `critiques/`, then validate the exact approved subset and record:
-
-   ```bash
-   python scripts/validate_workflow_output.py fanout "ongoing/<slug>/2-review/critiques" --approval "ongoing/<slug>/2-review/fanout-approved.json" novelty experiments
-   ```
-
-   Only successful validation permits step 05 to aggregate a reduced set. Record skipped angles in `critiques.md`.
-3. **Keep partial for later retry** — remain at step 04 and rerun later; do not create placeholder critique files and do not advance to aggregation.
+   Move non-approved `*.md` out of `critiques/`. Step 05 then aggregates the approved subset and records the
+   skipped angles in `critiques.md`.
+3. **Keep partial for later retry** — remain at step 04 and rerun later; do not create placeholder critique files
+   and do not advance to aggregation.
 
 Do not silently enter step 05 with a partial set.

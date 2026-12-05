@@ -6,6 +6,177 @@ build if they drift.
 
 ## [Unreleased]
 
+### Removed: dead PDF extractor and old-CSV cleanup
+
+- `academia.read.extract` (`extract_text_from_pdf`, `extract_sections`) is gone; nothing called it.
+- `referee` report writing no longer deletes the six detail CSVs only older versions wrote.
+
+### Breaking: no approval identity in the download queue
+
+- `academia read acquire --approved-by` is gone, as are the `approved_by` parameter of
+  `run_acquire` / `approve_download_queue` and the `confirmed_by_user` parameter of
+  `write_download_queue`. The user's confirmation in conversation is the gate.
+- Queue items no longer carry `approval: {approved_by, approved_at}`; an approved item carries
+  `approved: true` and `approved_at`. `screening_confirmation.confirmed_by` is gone.
+- A `download_queue.json` still carrying those fields stops with `fix: run once: academia read
+  repair --topic <slug>`; repair rewrites it once (an item's `approval.approved_at` becomes its
+  `approved_at`).
+
+### Breaking: one CLI (refactor batch 4)
+
+- One console script, `academia <task> <command>`, invoked as
+  `uv run --project "<plugin-root>" academia <task> <command>`. The six hyphenated scripts are gone,
+  with no aliases: `academia-read X` is now `academia read X`, and likewise `academia-write`,
+  `academia-review`, `academia-referee`, `academia-docx`, `academia-slides`. `academia doctor` and
+  `academia db` are unchanged; `academia-zotero-mcp` stays a separate script.
+- Every command takes `--json` (payload alone on stdout, progress on stderr) and `-v/--verbose`;
+  `academia --version` is the one version flag. `academia read` commands gained `--json`.
+- Error contract: a refusal prints `error: <cause>` and `fix: <remedy>` on stderr and exits 2 (usage)
+  or 3 (external: a source API, Word, PowerPoint, Ghostscript, texcount). A missing texcount now
+  exits 3 (was 1); a failed Office export exits 3 (was 2). Domain code raises `UsageError` /
+  `ExternalError` / `SourceError` carrying the remedy; the catch-alls in `academia read` that turned
+  every exception into a bare message are gone.
+- `referee.discover.run_search` is `search_profile`.
+- One term for the deliverable: the invitation list. `5-shortlist/contact-list.csv` is
+  `invitation-list.csv`, `contact-list-audit.csv` is `invitation-list-audit.csv`, the `referee report`
+  JSON key `contact_list` is `invitation_list`, and `render_contact_list` is `render_invitation_list`.
+  `referee contacts` keeps its name: it lists candidates still missing an email address. The report no
+  longer deletes a stale `contact-list-audit.xlsx` left by earlier versions.
+
+### Changed: review and literature-review playbooks (re-audit round 1)
+
+- `review submission` steps 02 and 04 spawn plain agents (one per search or author lookup; one `review-<angle>`
+  agent or Fabric route per angle), each result landed as it finishes; the nonexistent `Workflow` calls and
+  `validate_workflow_output.py` are gone. Agent definitions are named `<plugin-root>/claude-agents/<file>.md`.
+- Agents `literature-abstract-screener`, `literature-paper-reader`, `literature-query-reviewer` live in files of the
+  same name (were `abstract-screener.md`, `paper-reader.md`, `query-reviewer.md`).
+
+### Changed: single source of truth (refactor batch 3)
+
+- One Markdown grammar, `documents.markdown` (block patterns, `inline_spans` / `inline_markup` /
+  `escape_inline`), read by the manuscript checks and the docx transcript; `documents.docx.escape` is gone.
+- docx render writes `$...$` and whole-paragraph `$$...$$` as native Word equations (`documents.omml`, shared
+  with slides; `ACADEMIA_MML2OMML` replaces `ACADEMIA_SLIDES_MML2OMML`).
+- `docx/render.py` split into `anchors` (the `ccxN` ids), `transcript` (the transcript grammar both ways),
+  `runs`, `revisions` and `sync`; `Revision` lives in `docx.revisions`.
+- One Office -> PDF ladder, `documents.office_pdf`: `academia docx pdf` gains macOS Word and LibreOffice.
+- One of each: OOXML namespace table (`documents.ooxml`), extras guard (`core.extras`, naming the real
+  plugin root), manuscript discovery (`documents.source.manuscript`), word count (`core.text.word_count`),
+  dated output path (`core.paths.dated_output`), slides transcript grammar (`slides.mdformat`),
+  facts-sync warning; the environment is read only in `core.environment` (guard test).
+
+### Fixed: docx render
+
+- Markdown escapes round-trip: extract and render share one escape grammar; a literal `*`, `|`, `\` or
+  backtick no longer renders as a stray backslash, and table cells split only on unescaped `|`.
+- A word-level hunk that differs only in whitespace keeps the original runs instead of a no-op revision.
+- `render --block-section TITLE` (repeatable): changed paragraphs in the named sections (e.g. References) are
+  one whole-paragraph deletion plus one insertion; word stays the global default.
+
+### Changed: literature-review pipeline (refactor batch 9, ruling 2026-12-05)
+
+- The hash approval mechanism is retired: no approval hashes, `require_approved_plan`,
+  `allow_unapproved_plan`, evaluation gate or `confirm-brief`/`confirm-queries` texts. The user's verbal
+  confirmation in the skill is the gate. Query evaluation (`search/evaluation/<provider>/query_evaluation.md`)
+  is advisory only.
+- One schema per workspace file, in `read/models.py`; `init` renders `workspace.toml` and skeletons of
+  `research_brief.toml` and `queries.toml` from it. The brief's `[constraints]` is the one source of the year
+  range and content types (a query may still narrow its own).
+- New brief table `[existing_references]` (`dois`, `bibtex`, `action = "drop" | "mark"`): papers the project
+  already cites are kept out of the screening packets (`search/known_references.jsonl`) or flagged
+  `known_reference`.
+- `search --packet-size N` writes `screening/packets/packet_NNN.jsonl`; `packets --topic <slug> --size N`
+  re-splits without searching. `--delay` is now a real per-provider floor between requests.
+- A provider that refuses the account (429, rejected key, quota) is reported with a remedy: the key variable
+  (`PaperSource.key_env`, e.g. `S2_API_KEY`), a longer `--delay`, or `--provider` to leave it out.
+- `workflow_search.run_search` is `run_search_phase`; the CLI imports `get_source` from `academia.sources`.
+- **Migration**: a workspace written earlier stops with "retired field(s): ..." until
+  `academia read repair --topic <slug>` is run once. It removes `approval`/`status` (brief),
+  `approval`/`brief_ref`/`constraints` (queries), `defaults`/`description`/`lenses`/`pdf_store`/`parent` and
+  `zotero.group_id`/`sync_notes`/`sync_attachments` (workspace), moving the retired year range and content
+  types into the brief's `[constraints]` (queries.toml's wins, as it did); it also hoists a
+  `screening_stage1.jsonl` an old import left inside a directory (formerly done on every `import-screening`).
+
+### Changed: layering (refactor batch 2)
+
+- `check/*` are library functions returning results (`prose.lint_files`, `table.lint_table_files`,
+  `numbers.check_project`, `pages.page_budget`, `words.count_words`); argument parsing, project discovery,
+  printing, JSON and exit codes live in `cli/write.py`.
+- `documents.sentences.split` is the one format-neutral sentence splitter LaTeX and Markdown share.
+- The `academia referee` parser and handlers moved from `cli/dispatch.py` to `cli/referee/`; the facts sync
+  session is `store.facts.synced_session` (with `exchange` for the `facts` command); referee and literature-review
+  domain helpers moved from the CLI into `referee/`, `read/` (`read.workspace`) and `documents/`.
+
+### Changed: knowledge base (audit 2026-12-04, rulings 2026-12-05)
+
+- Dimension `introduction.contribution-list` (`none`, `inline`, `numbered`; owner `venue,field`) replaces the
+  numbered-list ban in `argument.no-enumerative-scaffolding`; `numbered` for venue `tte` and fields
+  `electrical-machine-design`, `music-information-retrieval`. A dimension may name several owner kinds.
+- A reviewer rule, criterion or vocabulary term may gate on a dimension in its scope (`<dimension>!=<value>`);
+  `emd.contributions-not-abstract-copy` applies only while a contribution list exists, and the `main
+  contributions` caution only while there is none (`introduction.contribution-list=none`).
+- `resolve` checks every `related: <id>` and `rule <id>` in criteria and templates (`sentence.one-role` ->
+  `sentence.one-claim`).
+- Provenance holds current rulings; a retired id is written `merged:<id>`; `MAPPING.tsv` is the sole migration
+  record.
+- `write/SKILL.md` points to `knowledge/README.md` for the model (six forms) and to `markdown.md` for Markdown
+  manuscripts; `referee-discovery/SKILL.md` keeps the map, its procedure moved into `01-intake.md` and `06-report.md`.
+
+### Changed (breaking)
+
+- Skill `count-tex` is now `word-count` (it counts LaTeX and Markdown manuscripts).
+- `academia docx build` reads a validated TOML content file (`title`, `kept_headings`, `[[items]]`) instead of
+  executing a Python module; kind `l2p` and the unused change fields are gone; the review thresholds are the
+  `--kept-above` / `--edited-above` options.
+- The dedicated browser profile marker is `.academia-profile` (was `.lit-review-profile`): create it in an
+  existing login profile, or log in again with a fresh one. The model-list cache moved to `~/.cache/cc-academia/`.
+- The cc-latex plugin is retired (no longer updated, 2026-11-24); its LaTeX checks live on here (see 1.0.0).
+
+### Added: Word and PowerPoint tooling (moved from ai-agents cc-docx and cc-slides)
+
+- `academia docx` (extra `docx`, skill `docx`): `extract` (docx -> anchored Markdown), `render` (patch back into the
+  template; changes as `w:ins` revisions by "AI Agent" unless `--no-track-changes`), `build` (TOML content file -> clean
+  document, optional colour-coded review against a baseline), `compare` (Word Compare engine), `pdf`. Code in
+  `documents.docx`.
+- `academia slides` (extra `slides`, skill `slides`): `inspect`, `build` (deck.toml patterns), `lint`, `preview`
+  (PowerPoint + Ghostscript contact sheet), `pdf`, `extract` / `reword` (anchored wording round trip). Code in
+  `documents.slides`.
+- `academia docx render` tracks changes at word level by default: only changed words become `w:del` / `w:ins`,
+  unchanged and deleted words keep their original runs (bold, superscript, fields), inserted words take the
+  neighbouring run's formatting. `--revision-granularity block` keeps the whole-paragraph rewrite.
+- `academia docx compare` / `pdf` automate a private Word process (`DispatchEx`) and never quit the user's Word;
+  `compare` closes every document it opened and names a file Word cannot open.
+- The console scripts honour an explicit empty argument list instead of falling back to the process arguments.
+- `academia docx render` writes complete revisions: old text as `w:del` beside new text as `w:ins`; inserted and
+  deleted paragraphs and table rows are revisions; author from `--author` (default `git config user.name`, never a
+  fixed name); date = render time in UTC; ids unique per document. `render.render` takes a `Revision` (or None for
+  a clean copy) instead of `track_changes`.
+- `academia slides`: `$...$` / `$$...$$` native equations (`latex2mathml` in the `slides` extra), `table_style` on a
+  pattern and `academia slides restyle`, `add_texts` / `add_images` / `add_tables`, Windows preview without
+  Ghostscript (ported from ai-agents `feat/cc-slides-equations-and-explanation-order`).
+- `academia doctor` reports the two extras. The standalone `scripts/*.py` entry points are gone; transcripts now
+  start `<!-- academia docx extract transcript of: ... -->` and `<!-- academia slides source: ... -->`.
+
+### Changed: author rulings 2026-12-03
+
+- `mech.compound-hyphen`: an adjective before an established noun compound (phrase vocabulary, when
+  `noun-compound`: power density, flux density, ...) stays unhyphenated ("high power density").
+- New dimension `connective.contrast` (preset mingyang-bao: meanwhile): the `connective.avoid` hit names it, and it
+  counts as a connective opener.
+- `sentence.max-words` says rewrite, never split off a stub; new rule `sentence.no-stub-after-long`
+  (lint `stub-after-long`, dimensions `sentence.stub-words` 12 and `sentence.stub-after` 30) and criterion
+  `review.no-stub-after-long`.
+- `sentence.relative-clause = nonrestrictive-only` notes restrictive clauses at info (an identifying clause is
+  acceptable).
+
+### Added: Markdown manuscripts
+
+- `lint-prose`, `lint-table`, `check-data` and `word-count` read a `.md` manuscript through one format-agnostic
+  parser interface (`documents.source.parse`, chosen by extension): headings as sections, IEEE numeric citation
+  groups as citations, the References section excluded, image alt text as captions, `[^id]` footnotes, `$$`
+  displays, pipe tables. Checks the format cannot express are reported as skipped with their reason.
+- Project discovery starts from the first file named, so a draft in a subfolder finds `.academia/` above it.
+
 ### Changed (2.2.0): lessons from the lead organiser's final IEMDC 2027 tutorial proposal (2026-12-01)
 
 - New check module `check/schedule.py` (lint `schedule`, rule `tutorial-proposal.schedule-sums`): item minutes sum
@@ -27,7 +198,7 @@ build if they drift.
   `project`, so a paper overrides the default with a profile row and needs none otherwise.
 - New rules: `figure.placeholder-until-final` (reviewer), `document.compress-when-final` (lint `page-limit`: a
   moderate overrun is accepted while drafting) and `document.compile-read-pages` (new lint `pdf-fresh`:
-  `academia-write page-budget` exits 1 when a `.tex`, `.bib`, `.sty` or `.cls` beside the PDF is newer than it).
+  `academia write page-budget` exits 1 when a `.tex`, `.bib`, `.sty` or `.cls` beside the PDF is newer than it).
 - `terms.established-precise` adds the acronym rule (defined once in the abstract and once in the introduction);
   `figure.layout-frozen` names the one-line label after the panel letter as the way to fit a changed label.
 - `reference.specialty-concept-cited` also cites software tools at
@@ -44,14 +215,12 @@ build if they drift.
   `knowledge/MAPPING.tsv` (decision column "user review 2026-11-23 P2-G1 ... P2-G7, P4-budget"); no aliases.
 - Scope axis: `scope` tokens are a fixed vocabulary (`all`, the parts title/abstract/keywords/introduction/body/
   conclusion, caption, prose, table, figure kinds, review-comment, manuscript); unknown tokens are errors.
-- Progressive disclosure: `academia-write resolve --task write|review --scope <part>` prints one line per item an
-  agent judges; `academia-write explain <id>` expands one item; lint rules stay out of the index and every lint hit
+- Progressive disclosure: `academia write resolve --task write|review --scope <part>` prints one line per item an
+  agent judges; `academia write explain <id>` expands one item; lint rules stay out of the index and every lint hit
   names its rule id and remedy. Budget test: every write combination <= 25 items.
 - New lint checks: footnote, number-format, abstract-format, abbreviation, display-paragraph, relative-clause,
   semicolon-chain; `ieee.no-footnotes`, `ieee.numbers`, `ieee.abstract-format`, `ieee.abbreviations`,
   `terms.one-canonical`, `equation.paragraph-after-display` moved from reviewer to lint.
-- `editorial` is no longer an object type: `knowledge/<source>/policy/` (paths API `policy_file`,
-  `venue_policy_file`, `policy_venues`).
 - The author source is now the style preset (see below); `--author` is `--preset`.
 - Process rules left the knowledge base: the `write` and `review` skills carry them as hard constraints and
   steps; project dimension `process.author-led-parts` names the author-led parts.
@@ -67,40 +236,41 @@ build if they drift.
   skill; skill `author-profiling` is now `style-profiling`.
 - Merged the former cc-latex plugin. Manuscript writing is a workflow of this plugin: skills `write` (draft,
   revise, compress, figure, table, data), `self-review`, `field-reading`, `author-profiling`, `ruling-capture` and
-  `count-tex`, agent `writing-reviewer`, and the `ms-write` console script (`resolve`, `lint-prose`, `lint-table`,
+  `count-tex`, agent `writing-reviewer`, and the `academia write` commands (`resolve`, `lint-prose`, `lint-table`,
   `check-data`, `page-budget`, `word-count`, `check-figure`). The Node engine was ported to Python
-  (`academia.write`); no Node code remains. No alias or shim keeps the old plugin name.
+  (`academia write`); no Node code remains. No alias or shim keeps the old plugin name.
 - One knowledge base, `knowledge/`: the writing knowledge (sources x content types), a fifth form `criterion`
   (review questions shared by self-review and the `manuscript-reviewer-*` agents), venue parameters
-  (`knowledge/venues/<slug>/coi.toml`, formerly `configs/journals/<slug>.toml`; the user overlay
+  (under `policy/`, below; formerly `configs/journals/<slug>.toml`; the user overlay
   `$ACADEMIA_CONFIG_DIR/journals/<slug>.toml` is unchanged) and field lenses
   (`knowledge/fields/<field>/lens.toml`, formerly `configs/lenses/`).
 - The number macro is `\val{id}` (was `\num{id}`, which collided with siunitx).
 - `configs/templates/polish-checklist.md` removed: the English polisher reads the `review-comment` rules of the
-  knowledge base (`ms-write resolve --md --scope review-comment`).
+  knowledge base (`academia write resolve --md --scope review-comment`).
 
 - Layered architecture, enforced by `tests/test_layers.py`: L0 `core`; L1 `documents` (was `ingest`; PDF and TeX
   parsing, manuscript records, PDF acquisition), `sources`, `store`; L2 `knowledge`, `check`, `figure`; L3 the tasks
   `read` (was `litreview`), `write`, `review` (was `msreview`), `referee` (was `reviewer`); L4 `cli`. Seniority ranks,
   country codes and `title_hash` moved to `core`; acquisition moved to `documents.acquire`.
-- Console scripts `academia-read`, `academia-write`, `academia-review`, `academia-referee` (were `lit-review`,
+- Tasks `academia read`, `academia write`, `academia review`, `academia referee` (were the scripts `lit-review`,
   `ms-write`, `ms-review`, `rev-disc`).
 - Skills: `review` (targets `own` and `submission`, option `rerun`) replaces `manuscript-review`, `self-review` and
   `manuscript-rerun`; `referee-discovery` replaces `reviewer-discovery`. Agents: `review-novelty`,
   `review-methodology`, `review-experiments`, `review-significance`, `review-freestyle`, `review-writing`,
   `polisher`.
-- `editorial` is the eighth object type of the knowledge base: `knowledge/common/editorial/coi.toml` (was
-  `configs/coi.toml`) and `knowledge/venues/<slug>/editorial/coi.toml`. `configs/` is gone; procedure templates
+- How a venue handles a submission is the knowledge area `policy/` beside the objects:
+  `knowledge/common/policy/coi.toml` (was `configs/coi.toml`) and `knowledge/venues/<slug>/policy/coi.toml`
+  (paths API `policy_file`, `venue_policy_file`, `policy_venues`). `configs/` is gone; procedure templates
   live in the skills that use them. A LaTeX project's knowledge lives in `<paper>/.academia/` (was
   `<paper>/.claude/latex/`).
 
 ### Fixed
 
-- `academia-read read --lens <unknown>` no longer fails with an AttributeError on a missing lens.
+- `academia read read --lens <unknown>` no longer fails with an AttributeError on a missing lens.
 
 ### Added
 
-- Literature review: workspace output language (`[output] language`, `lit-review init
+- Literature review: workspace output language (`[output] language`, `academia read init
   --language`). Human-readable prose — briefs, screening explanations, paper cards,
   synthesis — follows it on both the agent/fabric and CLI/litellm paths; keys, enums
   and bibliographic metadata stay unchanged. Default remains English (#2).
@@ -110,7 +280,7 @@ build if they drift.
   `[reviewing] article_window_years`, invitation load from the store, the
   closest works — and a hint-only review-record check
   (`[reviewing.record_check]`). Journal configs state their `issns`.
-- `rev-disc import-scholarone`: an optional saved ScholarOne Assign Reviewers
+- `academia referee import-scholarone`: an optional saved ScholarOne Assign Reviewers
   page adds the Web of Science Reviewer Locator's candidates and numbers and
   this manuscript's invitation statuses. Anyone already invited reads
   *Already invited* and leaves the contact list. The workbook gains
@@ -144,7 +314,7 @@ build if they drift.
   - `InvitationRecord` is gone from the candidate record — no rule reads it.
 
   Who was invited is still recorded, still travels between machines, and is
-  still reported beside a candidate. `rev-disc invite` is bookkeeping for the
+  still reported beside a candidate. `academia referee invite` is bookkeeping for the
   editor now, not an input to the next run's ranking.
 
 - **`geo.bonus`.** Computed into every assessment and never read: the score uses
@@ -191,7 +361,7 @@ build if they drift.
 - **The eligibility rule layer, rebuilt from first principles.** No
   compatibility kept: `eligibility.assess` takes a `CandidateRecord` and the
   policy exposes `constraint(<rule name>)` instead of a property per rule.
-  - **One derivation per quantity** (`reviewer/record.py`). Career length was
+  - **One derivation per quantity** (`referee/record.py`). Career length was
     derived twice — `career_length` from the run's harvest, `unresponsive_veteran`
     from the person's publication profile — and on a live case the two
     disagreed for 158 of 197 candidates by as much as 28 years, in adjacent
@@ -218,18 +388,18 @@ build if they drift.
   - Config: `[seniority]` takes `mode`/`min_years`/`max_years`;
     `min_academic_age`, `max_academic_age` and `[seniority.career]` are removed.
 
-- **Reviewer discovery hands over one file.** `rev-disc report` now writes
+- **Reviewer discovery hands over one file.** `academia referee report` now writes
   `ongoing/<slug>/<slug>.xlsx` itself, beside the manuscript it is about, and
   that workbook is the whole deliverable. It is named after the case rather
   than after its contents because once it has been mailed on it has to say
   which submission it belongs to on its own. Everything in `5-shortlist/` —
   the two CSVs, the reading list, the dossiers — stays behind as working
   material for disputing a verdict.
-  - `scripts/audit_xlsx.py` becomes `academia.reviewer.workbook`, and
+  - `scripts/audit_xlsx.py` becomes `academia.referee.workbook`, and
     `openpyxl` moves from the optional `xlsx` extra into the dependencies: a
     run that cannot write a workbook has produced nothing to hand over. Rebuild
     one from a CSV already on disk with
-    `python -m academia.reviewer.workbook <...>/contact-list-audit.csv`.
+    `python -m academia.referee.workbook <...>/contact-list-audit.csv`.
   - Writing over a workbook that is open in Excel now reports which file to
     close instead of an errno.
 
@@ -300,7 +470,7 @@ build if they drift.
     endpoint answers with front matter whatever it is asked.
 
   `run_probe`'s artifacts had no test coverage at all, which is how the
-  mislabelling survived; `tests/litreview/test_probe_artifacts.py` and
+  mislabelling survived; `tests/read/test_probe_artifacts.py` and
   `test_query_kwargs.py` now pin the verdict, the reason, the HTTP status, the
   exit code and the abort.
 
@@ -411,7 +581,7 @@ build if they drift.
 - **`contact-list.csv`** — name, email, institution, nothing else, written by
   `report` beside the full shortlist. Blocked candidates are excluded from this
   export alone.
-- **Portable facts (`rev-disc facts`)** — the five things in the store nobody
+- **Portable facts (`academia referee facts`)** — the five things in the store nobody
   can re-derive (invitations, verified ranks, addresses, corrected affiliations,
   doctorate years) are exported as JSON Lines into a synced folder, one
   directory per device. Off unless `ACADEMIA_FACTS_SYNC=1`, and the location is
@@ -419,7 +589,7 @@ build if they drift.
   these records are real people's addresses and employment. The database keeps
   to local disk regardless: WAL mode and a file-level syncer corrupt each other
   silently.
-- **`rev-disc invite`** — record an invitation and its outcome. Invitation
+- **`academia referee invite`** — record an invitation and its outcome. Invitation
   history feeds the next manuscript's ranking and is the only evidence the two
   responsiveness rules have; until now nothing could write it.
 
@@ -498,5 +668,5 @@ build if they drift.
 
 ### CLI contract changes
 
-New surface. `lit-review` keeps its command names; every invocation now runs
+New surface. `academia read` keeps its command names; every invocation now runs
 through `uv run --project ${CLAUDE_PLUGIN_ROOT}`.

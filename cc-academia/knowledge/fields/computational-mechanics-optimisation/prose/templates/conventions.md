@@ -1,5 +1,3 @@
-<!-- Field source "computational-mechanics-optimisation". Migrated from skills/latex/reference/fields/computational-mechanics-optimisation.md; split by object type (user review 2026-11-23 D3). -->
-
 # Conventions: prose
 
 - Reporting verbs: propose, present, develop, introduce, derive, demonstrate, validate, compare; results "show / indicate / reveal" (related: wording.technical-verbs).

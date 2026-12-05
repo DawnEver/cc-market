@@ -1,16 +1,16 @@
-"""Abstract screening — packet creation, agent-screening import, and keyword filtering.
-
-Two-stage abstract screening: rule-based prefilter, then agent judgement.
-"""
+"""Abstract screening: packets for the screeners, validated import of their decisions, keyword filter."""
 
 from __future__ import annotations
 
 import csv
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
-from academia.read.models import Candidate, ScreeningDecision
+from academia.core.errors import UsageError
+from academia.core.jsonl import read_jsonl, write_jsonl
+from academia.read.models import ScreeningDecision
 
 _META = ("title", "publication_year", "publication_title", "doi", "html_url", "pdf_url")
 _LISTS = ("inclusion_reasons", "exclusion_reasons", "uncertainties")
@@ -19,32 +19,28 @@ _PRIORITIES = {"none", "low", "medium", "high"}
 _SKIP = {"local_pdf_path", "pdf_path", "pdf_sha256", "full_text", "pdf_text"}
 
 
-def _load(path: Path) -> list[dict[str, Any]]:
-    if path.suffix.lower() == ".jsonl":
-        return [json.loads(line) for line in path.read_text("utf-8").splitlines() if line.strip()]
-    if path.suffix.lower() == ".json":
-        data = json.loads(path.read_text("utf-8"))
-        return data.get("items", data) if isinstance(data, dict) else data
-    with path.open("r", encoding="utf-8-sig", newline="") as fh:
-        return list(csv.DictReader(fh))
-
-
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in path.read_text("utf-8").splitlines() if line.strip()]
+#: Candidates per screening packet: one screener's batch.
+DEFAULT_PACKET_SIZE = 100
 
 
 # ---------------------------------------------------------------------------
-# Screening packet
+# Screening packets
 # ---------------------------------------------------------------------------
 
 
-def write_screening_packet(candidates_path: Path, out_dir: Path) -> int:
-    """Create an abstract-only screening packet (JSONL + CSV)."""
-    rows = [{k: v for k, v in r.items() if k not in _SKIP} for r in _load(candidates_path)]
+def write_screening_packets(
+    candidates_path: Path, out_dir: Path, packet_size: int = DEFAULT_PACKET_SIZE
+) -> list[Path]:
+    """Write the abstract-only screening packet, whole (``screening_packet.jsonl`` and
+    ``.csv``) and split into ``packets/packet_NNN.jsonl`` of *packet_size* candidates, one
+    per screener; return the packet paths."""
+    if packet_size < 1:
+        raise UsageError(
+            f"--packet-size is {packet_size}, below 1", remedy="pass --packet-size 1 or more"
+        )
+    rows = [{k: v for k, v in r.items() if k not in _SKIP} for r in read_jsonl(candidates_path)]
     out_dir.mkdir(parents=True, exist_ok=True)
-    with (out_dir / "screening_packet.jsonl").open("w", encoding="utf-8") as fh:
-        for row in rows:
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    write_jsonl(out_dir / "screening_packet.jsonl", rows)
     fields = sorted({k for row in rows for k in row})
     with (out_dir / "screening_packet.csv").open("w", encoding="utf-8-sig", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=fields)
@@ -56,7 +52,16 @@ def write_screening_packet(candidates_path: Path, out_dir: Path) -> int:
                     for k, v in row.items()
                 }
             )
-    return len(rows)
+    packet_dir = out_dir / "packets"
+    if packet_dir.exists():
+        shutil.rmtree(packet_dir)
+    packet_dir.mkdir()
+    packets = []
+    for n, start in enumerate(range(0, len(rows), packet_size), start=1):
+        path = packet_dir / f"packet_{n:03d}.jsonl"
+        write_jsonl(path, rows[start : start + packet_size])
+        packets.append(path)
+    return packets
 
 
 # ---------------------------------------------------------------------------
@@ -65,14 +70,20 @@ def write_screening_packet(candidates_path: Path, out_dir: Path) -> int:
 
 
 def _index(path: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
-    rows = _read_jsonl(path)
+    rows = read_jsonl(path)
     order, idx = [], {}
     for r in rows:
         cid = str(r.get("candidate_id", "")).strip()
         if not cid:
-            raise ValueError("candidate_id is required")
+            raise UsageError(
+                f"{path}: a row has no candidate_id",
+                remedy="rerun `academia read search` to rebuild it",
+            )
         if cid in idx:
-            raise ValueError(f"duplicate candidate id: {cid}")
+            raise UsageError(
+                f"{path}: duplicate candidate id: {cid}",
+                remedy="rerun `academia read search --topic <slug>` to rebuild it",
+            )
         order.append(cid)
         idx[cid] = r
     return order, idx
@@ -82,24 +93,42 @@ def _validate(row: dict[str, Any], has_abstract: bool) -> dict[str, Any]:
     cid = str(row.get("candidate_id", "")).strip()
     d = str(row.get("decision", "")).strip().lower()
     if d not in _DECISIONS:
-        raise ValueError(f"{cid}: decision must be include, maybe, or exclude")
+        raise UsageError(
+            f"{cid}: decision {d!r} is not include, maybe or exclude",
+            remedy="fix the row in the batch and rerun `academia read import-screening`",
+        )
     cf = row.get("confidence")
     if not isinstance(cf, (int, float)) or isinstance(cf, bool) or not 0 <= cf <= 1:
-        raise ValueError(f"{cid}: confidence must be 0-1")
+        raise UsageError(
+            f"{cid}: confidence {cf!r} is not a number in 0-1",
+            remedy="fix the row in the batch and rerun `academia read import-screening`",
+        )
     p = str(row.get("download_priority", "")).strip().lower()
     if p not in _PRIORITIES:
-        raise ValueError(f"{cid}: download_priority must be none, low, medium, or high")
+        raise UsageError(
+            f"{cid}: download_priority {p!r} is not none, low, medium or high",
+            remedy="fix the row in the batch and rerun `academia read import-screening`",
+        )
     lists: dict[str, list[str]] = {}
     for f in _LISTS:
         vals = row.get(f)
         if not isinstance(vals, list) or any(not isinstance(v, str) or not v.strip() for v in vals):
-            raise ValueError(f"{cid}: {f} must be an array of non-empty strings")
+            raise UsageError(
+                f"{cid}: {f} is not an array of non-empty strings",
+                remedy="fix the row in the batch and rerun `academia read import-screening`",
+            )
         lists[f] = [v.strip() for v in vals]
     if not has_abstract:
         if d == "include":
-            raise ValueError(f"{cid}: missing abstract cannot be included")
+            raise UsageError(
+                f"{cid}: has no abstract but is marked include",
+                remedy="mark it maybe or exclude with an uncertainty, then rerun `academia read import-screening`",
+            )
         if not lists["uncertainties"]:
-            raise ValueError(f"{cid}: missing abstract requires at least one uncertainty")
+            raise UsageError(
+                f"{cid}: has no abstract and lists no uncertainty",
+                remedy="add an uncertainties entry to the row, then rerun `academia read import-screening`",
+            )
     decision = ScreeningDecision(
         candidate_id=cid,
         decision=d,
@@ -114,23 +143,38 @@ def _validate(row: dict[str, Any], has_abstract: bool) -> dict[str, Any]:
 def import_agent_screening(candidates_path: Path, batch_paths: list[Path], out_dir: Path) -> int:
     """Validate and merge agent-authored screening batches."""
     if not batch_paths:
-        raise ValueError("at least one batch is required")
+        raise UsageError(
+            "no screening batch given", remedy="pass --batch <file.jsonl> (repeatable)"
+        )
     order, candidates = _index(candidates_path)
     decisions: dict[str, dict[str, Any]] = {}
     for bp in batch_paths:
-        for row in _read_jsonl(bp):
+        for row in read_jsonl(bp):
             cid = str(row.get("candidate_id", "")).strip()
             if not cid:
-                raise ValueError(f"{bp}: candidate_id is required")
+                raise UsageError(
+                    f"{bp}: a row has no candidate_id",
+                    remedy="fix the batch and rerun import-screening",
+                )
             if cid in decisions:
-                raise ValueError(f"duplicate candidate id: {cid}")
+                raise UsageError(
+                    f"{bp}: duplicate candidate id: {cid}",
+                    remedy="fix the row in the batch and rerun `academia read import-screening`",
+                )
             decisions[cid] = row
     unknown = sorted(set(decisions) - set(candidates))
     if unknown:
-        raise ValueError(f"unknown candidate ids: {', '.join(unknown)}")
+        raise UsageError(
+            f"unknown candidate ids: {', '.join(unknown)}; batches may only decide candidates "
+            f"in {candidates_path.name}",
+            remedy="fix the batch and rerun import-screening",
+        )
     missing = sorted(set(candidates) - set(decisions))
     if missing:
-        raise ValueError(f"missing screening decisions: {', '.join(missing)}")
+        raise UsageError(
+            f"missing screening decisions: {', '.join(missing)}",
+            remedy="add them to a batch (another --batch) and rerun import-screening",
+        )
     merged: list[dict[str, Any]] = []
     for cid in order:
         c = candidates[cid]
@@ -145,39 +189,3 @@ def import_agent_screening(candidates_path: Path, batch_paths: list[Path], out_d
         for row in merged:
             fh.write(json.dumps(row, ensure_ascii=True) + "\n")
     return len(merged)
-
-
-# ---------------------------------------------------------------------------
-# Keyword filter (from AeroWdg pipeline_filter.py)
-# ---------------------------------------------------------------------------
-
-
-def filter_by_keywords(
-    candidates: list[Candidate],
-    keywords: list[str],
-    *,
-    mode: str = "any",
-    field: str = "abstract",
-) -> list[Candidate]:
-    """Filter candidates whose abstract/title contain given keywords.
-
-    Args:
-        candidates: Candidate objects to filter.
-        keywords: Case-insensitive keywords.
-        mode: 'any' (at least one) or 'all' (every keyword).
-        field: 'abstract', 'title', or 'both'.
-    """
-    if not keywords:
-        return list(candidates)
-    lowered = [kw.lower() for kw in keywords]
-
-    def _matches(c: Candidate) -> bool:
-        parts: list[str] = []
-        if field in ("abstract", "both"):
-            parts.append(c.abstract)
-        if field in ("title", "both"):
-            parts.append(c.title)
-        hs = " ".join(parts).lower()
-        return all(kw in hs for kw in lowered) if mode == "all" else any(kw in hs for kw in lowered)
-
-    return [c for c in candidates if _matches(c)]

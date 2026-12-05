@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from academia.core.models import Paper, Person
+from academia.core.text import as_text
 
 
 def accepted_search_kwargs(source: PaperSource) -> frozenset[str] | None:
@@ -44,6 +45,16 @@ def accepted_search_kwargs(source: PaperSource) -> frozenset[str] | None:
     if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values()):
         return None
     return frozenset(parameters)
+
+
+def id_tail(value: Any, separator: str) -> str:
+    """The bare identifier after the last *separator*.
+
+    ``https://openalex.org/W123`` with ``"/"`` -> ``W123``;
+    ``AUTHOR_ID:7001234567`` with ``":"`` -> ``7001234567``.
+    """
+    text = as_text(value)
+    return text.rsplit(separator, 1)[-1] if text else ""
 
 
 @dataclass(frozen=True)
@@ -91,10 +102,22 @@ class PaperSource(ABC):
     request_delay: float = 0.5
     #: Attempts per page; only transient failures consume one.
     max_retries: int = 3
+    #: Environment variable holding this source's API key, when it takes one;
+    #: without it the client shares the anonymous rate limit.
+    key_env: str = ""
 
     @property
     @abstractmethod
     def name(self) -> str: ...
+
+    def key_hint(self) -> str:
+        """How to give this source its key; ``""`` when it takes none or one is set."""
+        from academia.core import environment, paths
+
+        if not self.key_env or environment.text(self.key_env):
+            return ""
+        env_file = paths.env_file_candidates()[0]
+        return f"set {self.key_env} (e.g. in {env_file}) for a dedicated rate limit"
 
     @abstractmethod
     def search(
@@ -108,6 +131,15 @@ class PaperSource(ABC):
         year_to: int | None = None,
         timeout: int = 30,
     ) -> SearchPage: ...
+
+    def resolve_open_access_pdfs(self, dois: list[str], *, timeout: int = 60) -> dict[str, str]:
+        """``{doi: open-access PDF URL}`` for many DOIs at once.
+
+        Optional: a source without a batch DOI lookup returns ``{}``. The ones
+        that have one are listed in ``academia.sources.OPEN_ACCESS_SOURCES``.
+        """
+        del dois, timeout
+        return {}
 
     def adapt_expression(self, expression: str) -> str:
         """Translate a generic boolean expression into this source's syntax.

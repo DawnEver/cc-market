@@ -1,7 +1,8 @@
 id	value	evidence
 self-reference	either	user review 2026-11-23 C6 ("this paper" or the name of the format, e.g. "this digest"; supersedes the 2026-11-08 ruling "this paper" in every format); example (paraphrase; original withheld until publication): "This paper develops a thermal network of a wind generator ..." (abstract), "This paper has examined ..." (conclusion)
-sentence.relative-clause	nonrestrictive-only	user ruling 2026-11-22 (", which" clauses allowed; keep them short; no inverted relatives); example (paraphrase; original withheld until publication): "..., which amounts to 0.8\,N.m for the case examined."
+sentence.relative-clause	nonrestrictive-only	user ruling 2026-11-22 (", which" clauses allowed; keep them short; no inverted relatives); example (paraphrase; original withheld until publication): "..., which amounts to 0.8\,N.m for the case examined."; user ruling 2026-12-03 (a restrictive "that" clause identifying which noun is meant is acceptable, e.g. "traction motors that combine high power density with ...")
 connective.avoid	however,whereas	user rulings: no "However" (writing.md#4) and no "whereas" (writing.md#26, 2026-11-23 C3); user review 2026-11-23 P2-G1
+connective.contrast	meanwhile	user ruling 2026-12-03 (the avoided contrast connectives however and whereas are replaced by "meanwhile")
 claim.hedging	allow	user ruling 2026-11-22 (hedged assertions such as "might" allowed; strong assertions sparingly); example (paraphrase; original withheld until publication): "the common skewed rotor of small pump motors might lower the starting torque noticeably"
 sentence.max-words	35	user ruling 2026-11-22 ("Long sentences stay controlled (about 35 words at most)"); user review 2026-11-23 F1 (35 for this author; common default 38)
 sentence.min-words	7	user ruling 2026-11-22 (short sentences fine, a run of very short bare sentences reads machine-written); threshold kept from the old lint

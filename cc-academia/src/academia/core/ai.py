@@ -16,6 +16,7 @@ from typing import Any
 
 from academia.core import environment
 from academia.core.http import open_web
+from academia.core.paths import APP_DIRNAME
 
 
 @dataclass
@@ -34,18 +35,6 @@ class ModelSpec:
         if "/" in self.model_name:
             return self.model_name
         return f"{self.provider}/{self.model_name}"
-
-    def to_dict(self) -> dict:
-        """Return the dict format used by legacy ReviewAgent chat_response."""
-        result: dict[str, Any] = {
-            "provider": self.provider,
-            "model_name": self.model_name,
-            "options": {"temperature": self.temperature, **self.extra_options},
-            "context_length": self.context_length,
-        }
-        if self.think is not None:
-            result["think"] = self.think
-        return result
 
 
 # ---------------------------------------------------------------------------
@@ -102,7 +91,7 @@ MODELS: dict[str, ModelSpec] = {
     ),
 }
 
-_CACHE_PATH = Path.home() / ".cache" / "lit-review" / "models.json"
+_CACHE_PATH = Path.home() / ".cache" / APP_DIRNAME / "models.json"
 _CACHE_TTL_S = 24 * 3600
 
 

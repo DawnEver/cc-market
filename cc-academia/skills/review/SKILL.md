@@ -1,7 +1,7 @@
 ---
 name: review
-description: Review a manuscript against the shared review criteria of the knowledge base. Target `own` reviews your own LaTeX draft or edit and returns author-facing revision proposals (lint, review-writing agent, compile, page budget); target `submission` reviews someone else's paper PDF and returns the reviewer report (ingest, consensus, multi-angle fan-out, user draft, polished plain-text comments, archive). Option `rerun <step> <slug>` re-runs one step of a submission review. Use for "review my section", "check the writing", "run the lint", "review this paper", "write the reviewer comments", "re-polish", "re-archive" (including the same requests in Chinese).
-allowed-tools: "Read,Write,Bash,Glob,Grep,Agent,Skill,WebFetch,WebSearch,Workflow"
+description: Review a manuscript against the shared review criteria of the knowledge base. Target `own` reviews your own LaTeX or Markdown draft or edit (including the Markdown of a Word document or slide deck) and returns author-facing revision proposals (lint, review-writing agent, compile, page budget); target `submission` reviews someone else's paper PDF and returns the reviewer report (ingest, consensus, multi-angle fan-out, user draft, polished plain-text comments, archive). Option `rerun <step> <slug>` re-runs one step of a submission review. Use for "review my section", "check the writing", "run the lint", "review this paper", "write the reviewer comments", "re-polish", "re-archive" (including the same requests in Chinese).
+allowed-tools: "Read,Write,Bash,Glob,Grep,Agent,Skill,WebFetch,WebSearch"
 ---
 
 # review
@@ -9,8 +9,8 @@ allowed-tools: "Read,Write,Bash,Glob,Grep,Agent,Skill,WebFetch,WebSearch,Workflo
 One skill, two targets, one set of criteria. The questions a reviewer asks live once in the knowledge base
 (`knowledge/<source>/<content>/criteria.tsv`, form `criterion`); `applies` says whether a criterion serves the author
 (`self`), the referee of someone else's manuscript (`peer`) or both. The `review-*` agents read them through
-`academia-write resolve --task review --scope <part|manuscript> --applies self|peer --angle <angle>` (one line per
-criterion; `academia-write explain <id>` for its why); only the procedure differs per target.
+`academia write resolve --task review --scope <part|manuscript> --applies self|peer --angle <angle>` (one line per
+criterion; `academia write explain <id>` for its why); only the procedure differs per target.
 
 Running the CLI: `../_shared/running-the-cli.md`. Host differences: `../_shared/host-adapters.md`.
 

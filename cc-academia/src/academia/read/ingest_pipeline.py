@@ -5,75 +5,33 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shutil
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from academia.read.acquire_pipeline import sha256_file, validate_pdf
+from academia.core import text
+from academia.core.errors import UsageError
+from academia.documents.acquire.verify import sha256_file, validate_pdf
 from academia.read.schema import require_keys
 
 ARTIFACT_VERSION = 1
 
 
-def _safe_component(value: str, fallback: str) -> str:
-    component = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
-    return component[:80] or fallback
+def ingest_slug(candidate_id: str) -> str:
+    """Directory name of a candidate's decomposition: its ID, slugified."""
+    return text.slug(candidate_id, remedy="give the candidate an id with letters or digits")
 
 
 def ingest_output_dir(topic_dir: Path, candidate_id: str) -> Path:
     """Canonical decomposition output directory for a candidate.
 
-    Single source of truth for the slug so cache checks and readers agree
-    with what :func:`decompose_pdfs` actually writes (case-folded slug).
-
-    When the canonical CID-based directory does not exist but an older
-    title-slug directory contains a paper.md, that directory is returned
-    instead — this provides backward compatibility with ingestions from
-    before the CID-based naming convention was standardized.
+    Single source of truth for the name, so cache checks and readers agree
+    with what :func:`decompose_pdfs` writes. A directory under an older
+    title-based name is moved here by ``academia read repair``.
     """
-    canonical = topic_dir / "ingest" / _safe_component(str(candidate_id), "paper")
-    if canonical.exists():
-        return canonical
-
-    # Backward-compat: check the repair-built compat_map.json for old-style
-    # title-based directories, then fall back to content scanning.
-    ingest_root = topic_dir / "ingest"
-    if not ingest_root.exists():
-        return canonical
-
-    # 1. Check compat_map.json (written by academia-read repair)
-    mapping_path = ingest_root / "compat_map.json"
-    if mapping_path.exists():
-        try:
-            compat_map = json.loads(mapping_path.read_text(encoding="utf-8"))
-            old_name = compat_map.get(canonical.name)
-            if old_name:
-                compat_dir = ingest_root / old_name
-                if compat_dir.is_dir() and (compat_dir / "1-paper-text" / "paper.md").exists():
-                    return compat_dir
-        except (json.JSONDecodeError, OSError):
-            pass
-
-    # 2. Content-based fallback: word-boundary CID match in paper.md
-    cid_lower = str(candidate_id).lower()
-    cid_pattern = re.compile(rf"(?:^|[^a-z0-9]){re.escape(cid_lower)}(?:[^a-z0-9]|$)")
-    for d in ingest_root.iterdir():
-        if not d.is_dir() or d.name == canonical.name:
-            continue
-        paper_md = d / "1-paper-text" / "paper.md"
-        if not paper_md.exists():
-            continue
-        try:
-            content = paper_md.read_text(encoding="utf-8")[:8192]
-            if cid_pattern.search(content.lower()):
-                return d
-        except (OSError, UnicodeDecodeError):
-            continue
-
-    return canonical
+    return topic_dir / "ingest" / ingest_slug(candidate_id)
 
 
 def _validate_ingest_output(output_dir: Path) -> None:
@@ -170,7 +128,10 @@ def decompose_pdfs(
     When *candidate_ids* is given, only those papers are processed.
     """
     if not confirmed_by_user:
-        raise ValueError("PDF decomposition requires explicit user confirmation")
+        raise UsageError(
+            "PDF decomposition requires the user's confirmation (confirmed_by_user=True)",
+            remedy="run `academia read ingest --topic <slug>`, whose --dry-run lists what it will decompose",
+        )
 
     manifest_path = manifest_path.expanduser().resolve()
     manifest_bytes = manifest_path.read_bytes()
@@ -179,7 +140,10 @@ def decompose_pdfs(
     # Validate manifest has required shape
     manifest_errors = require_keys(manifest, "papers", "manifest_id")
     if manifest_errors:
-        raise ValueError(f"invalid manifest — missing: {manifest_errors}")
+        raise UsageError(
+            f"invalid manifest — missing: {manifest_errors}",
+            remedy="rebuild it with `academia read acquire --topic <slug>`",
+        )
 
     run_dir = run_dir.expanduser().resolve()
     ingest_root = run_dir / "ingest"
@@ -188,7 +152,11 @@ def decompose_pdfs(
     ingests: list[dict[str, Any]] = []
     all_ids = [str(p["candidate_id"]) for p in manifest["papers"]]
     if len(all_ids) != len(set(all_ids)):
-        raise ValueError("download manifest contains duplicate candidate_id values")
+        raise UsageError(
+            "download manifest contains duplicate candidate_id values",
+            remedy="rebuild it with `academia read acquire --topic <slug>` or "
+            "`academia read repair --topic <slug>`",
+        )
 
     papers = manifest["papers"]
     if candidate_ids is not None:
@@ -198,7 +166,7 @@ def decompose_pdfs(
     used: set[str] = set()
     for paper in papers:
         cid = str(paper["candidate_id"])
-        slug_name = _safe_component(cid, "paper")
+        slug_name = ingest_slug(cid)
         if slug_name in used:
             slug_name = f"{slug_name}-{hashlib.sha256(cid.encode()).hexdigest()[:8]}"
         used.add(slug_name)
@@ -223,9 +191,19 @@ def decompose_pdfs(
             temp_dir = Path(tempfile.mkdtemp(prefix=f".{output_dir.name}-", dir=ingest_root))
             staged = temp_dir / ".source.pdf"
             shutil.copy2(pdf_path, staged)
-            validate_pdf(staged)
+            try:
+                validate_pdf(staged)
+            except ValueError as exc:
+                raise UsageError(
+                    str(exc),
+                    remedy="replace that PDF with a valid one, then rerun "
+                    "`academia read acquire --topic <slug>` and `academia read ingest`",
+                ) from exc
             if sha256_file(staged) != str(paper["sha256"]):
-                raise ValueError(f"PDF SHA-256 changed: {pdf_path}")
+                raise UsageError(
+                    f"PDF SHA-256 changed since the manifest was written: {pdf_path}",
+                    remedy="rebuild the manifest with `academia read repair --topic <slug>`",
+                )
 
             _ingest_one(staged, temp_dir)
             staged.unlink()
@@ -249,9 +227,6 @@ def decompose_pdfs(
         "confirmed_by_user": True,
         "ingests": ingests,
     }
-    # Self-validate: manifest must have ingests list
-    if "ingests" not in artifact:
-        raise ValueError("invalid ingest manifest: missing 'ingests'")
     _write_manifest_atomic(ingest_root / "ingest_manifest.json", artifact)
 
     for item in ingests:

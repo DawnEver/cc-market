@@ -26,6 +26,8 @@ import inspect
 import sys
 from pathlib import Path
 
+from academia.core.errors import ExternalError, SourceError
+
 # pyzotero internals this patch depends on. Developed against pyzotero 1.7.x
 # (Zupload(basedir=...) exists since 1.6). If a pyzotero upgrade changes any
 # of these, apply() raises loudly at server start instead of rotting silently.
@@ -40,9 +42,10 @@ def _guard(Zotero, Zupload) -> None:
     if not hasattr(Zupload, "upload"):
         problems.append("Zupload.upload is gone")
     if problems:
-        raise RuntimeError(
+        raise ExternalError(
             "zotero_mcp_patch: pyzotero internals changed — the attachment_both "
-            "patch no longer applies: " + "; ".join(problems)
+            "patch no longer applies: " + "; ".join(problems),
+            remedy="pin pyzotero to the version cc-academia's lock file names (uv sync --extra zotero)",
         )
     print(
         "zotero_mcp_patch: pyzotero attachment_both patched "
@@ -76,7 +79,13 @@ def apply() -> None:
 
         if result["failure"]:
             names = [t.get("filename", "?") for t in result["failure"]]
-            raise RuntimeError(f"Zotero attachment upload failed for: {names}")
+            raise SourceError(
+                "attachment_upload_failed",
+                "zotero",
+                {"files": names},
+                remedy="check the files exist and Zotero storage has room, then rerun "
+                "`academia read zotero-sync --topic <slug> --force`",
+            )
         return result
 
     Zotero.attachment_both = attachment_both

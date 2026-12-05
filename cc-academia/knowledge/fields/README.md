@@ -19,7 +19,7 @@ All four fields keep the same section skeleton: context, specific problem, prior
 this paper, then findings. They differ in register and in where numbers go. Five habits appear
 in every field; each field's `habits.md` gives its counts and links the related dimension or rule id.
 
-1. Numbered contribution lists and "organized as follows" roadmaps (argument.no-enumerative-scaffolding, introduction.roadmap, structure.no-structure-preview).
+1. Numbered contribution lists and "organized as follows" roadmaps (introduction.contribution-list, introduction.roadmap, structure.no-structure-preview).
 2. Announced novelty: "novel", "to the best of our knowledge" (argument.no-announced-novelty).
 3. ", which" tails, "while"/"although" contrasts, and "However" as the gap marker (sentence.relative-clause, sentence.no-contrast-join).
 4. Personified subjects for papers, methods and models: "results reveal", "the model learns"
@@ -40,5 +40,5 @@ common rule id), and the dimension values that apply come from their owning sour
 | `<content>/templates/habits.md` | field habits, described neutrally with their frequency, each linked to a dimension or rule id |
 | `<content>/criteria.tsv` | review questions from the field's weak patterns (applies both) and, for a field with a reading lens, its review questions |
 | `prose/rules.tsv` | real field requirements only (e.g. emd.loss-from-physics, ped.operating-point-per-result-figure) |
-| `lens.toml` | optional reading-lens procedure for `academia-read read --lens` (research-fit coordinates, contribution types, evidence ladder, transfer questions); its review questions are the field's criteria |
+| `lens.toml` | optional reading-lens procedure for `academia read read --lens` (research-fit coordinates, contribution types, evidence ladder, transfer questions); its review questions are the field's criteria |
 | `<content>/vocabulary/*.tsv`, `<content>/values.tsv` | optional field terms and values of dimensions a field owns |

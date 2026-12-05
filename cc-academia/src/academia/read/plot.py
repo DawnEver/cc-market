@@ -1,7 +1,4 @@
-"""Visualization — year and venue distribution plots.
-
-Absorbed from AeroWdg plot.py.
-"""
+"""Year and venue distribution plots, styled by the figure library."""
 
 from __future__ import annotations
 
@@ -10,19 +7,8 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 
+from academia.figure import apply_style
 from academia.read.models import Candidate
-
-
-def _apply_style() -> None:
-    """Apply a clean global style for figures."""
-    plt.rcParams.update(
-        {
-            "font.family": "sans-serif",
-            "font.size": 10,
-            "axes.titlesize": 12,
-            "axes.labelsize": 10,
-        }
-    )
 
 
 def plot_year_distribution(candidates: list[Candidate], path: Path) -> None:
@@ -30,7 +16,7 @@ def plot_year_distribution(candidates: list[Candidate], path: Path) -> None:
 
     Candidates with a missing or zero publication_year are grouped under 'Unknown'.
     """
-    _apply_style()
+    apply_style()
 
     years: list[str] = []
     for c in candidates:
@@ -54,7 +40,7 @@ def plot_year_distribution(candidates: list[Candidate], path: Path) -> None:
     values = [v for _, v in ordered]
 
     fig, ax = plt.subplots(figsize=(10, 5))
-    bars = ax.bar(labels, values, color="tab:blue", alpha=0.75, edgecolor="white")
+    bars = ax.bar(labels, values, edgecolor="white")
     ax.set_title("Publication Year Distribution")
     ax.set_xlabel("Year")
     ax.set_ylabel("Number of Papers")
@@ -68,7 +54,6 @@ def plot_year_distribution(candidates: list[Candidate], path: Path) -> None:
             str(val),
             ha="center",
             va="bottom",
-            fontsize=8,
         )
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -82,7 +67,7 @@ def plot_venue_distribution(candidates: list[Candidate], path: Path) -> None:
 
     Limits to the top 15 venues for readability.
     """
-    _apply_style()
+    apply_style()
 
     venues = Counter(c.venue for c in candidates if c.venue)
     top = venues.most_common(15)
@@ -91,13 +76,13 @@ def plot_venue_distribution(candidates: list[Candidate], path: Path) -> None:
     values = [v for _, v in top]
 
     fig, ax = plt.subplots(figsize=(10, 6))
-    ax.barh(labels, values, color="tab:green", alpha=0.75, edgecolor="white")
+    ax.barh(labels, values, edgecolor="white")
     ax.set_title("Top Venues by Paper Count")
     ax.set_xlabel("Number of Papers")
     ax.invert_yaxis()  # highest count at top
 
     for i, val in enumerate(values):
-        ax.text(val + 0.3, i, str(val), va="center", fontsize=8)
+        ax.text(val + 0.3, i, str(val), va="center")
 
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()

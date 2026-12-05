@@ -12,6 +12,9 @@ import sys
 from typing import Any
 
 _VERBOSE = False
+#: Where :func:`emit` writes. The dispatcher pins it to the real stdout before it points stdout at
+#: stderr for a ``--json`` command, so progress printed anywhere cannot corrupt the payload.
+_RESULT: Any = None
 
 
 def set_verbose(enabled: bool) -> None:
@@ -36,7 +39,13 @@ def error(message: str) -> None:
     print(f"error: {message}", file=sys.stderr)
 
 
+def set_result_stream(stream: Any) -> None:
+    global _RESULT
+    _RESULT = stream
+
+
 def emit(payload: Any) -> None:
     """Write the machine-readable result to stdout."""
-    json.dump(payload, sys.stdout, ensure_ascii=False, indent=2, default=str)
-    sys.stdout.write("\n")
+    out = _RESULT or sys.stdout
+    json.dump(payload, out, ensure_ascii=False, indent=2, default=str)
+    out.write("\n")

@@ -11,21 +11,19 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from academia.core.errors import UsageError
 from academia.documents.acquire import oa_resolve, researchgate
-from academia.documents.acquire.options import (  # noqa: F401 - re-exported
-    COMPLETION_MODES,
+from academia.documents.acquire.options import (
     DEFAULT_BROWSER_CHANNEL,
     DEFAULT_NETWORK_MODE,
     IEEE_HOME,
-    SUPPORTED_BROWSER_CHANNELS,
-    SUPPORTED_NETWORK_MODES,
 )
 
 # ---------------------------------------------------------------------------
-# Playwright setup (inlined from deleted browser/login.py)
+# Playwright setup
 # ---------------------------------------------------------------------------
 
-PROFILE_MARKER = ".lit-review-profile"
+PROFILE_MARKER = ".academia-profile"
 
 
 def _start_playwright():
@@ -51,7 +49,12 @@ def _launch_options(channel: str = "chromium", network_mode: str = "direct"):
 def _validate_dedicated_profile(profile: Path) -> None:
     marker = profile / PROFILE_MARKER
     if not marker.is_file() and any(profile.iterdir()):
-        raise ValueError(f"profile exists but is not a recognized browser profile: {profile}")
+        raise UsageError(
+            f"not a recognized browser profile: {profile} is non-empty and lacks the "
+            f"{PROFILE_MARKER} marker",
+            remedy=f"point --profile at an empty directory, or, if it is a login profile made "
+            f"by `academia read login`, create an empty {PROFILE_MARKER} file in it",
+        )
 
 
 def open_login(
@@ -169,7 +172,10 @@ def playwright_page(
     if profile is not None:
         _validate_dedicated_profile(profile)
         if not (profile / PROFILE_MARKER).exists():
-            raise ValueError("run browser-login first to create the dedicated profile")
+            raise UsageError(
+                f"the dedicated browser profile does not exist yet: {profile}",
+                remedy="run `academia read login --profile <name>` first to create it",
+            )
         try:
             context = playwright.chromium.launch_persistent_context(
                 str(profile.resolve()),
@@ -217,7 +223,3 @@ def playwright_page(
             playwright.stop()
 
     return page, close
-
-
-# Public entry point lives in engine.py; re-exported so existing callers
-# (orchestrator, tests) keep importing it from here.

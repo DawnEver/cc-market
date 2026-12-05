@@ -3,29 +3,20 @@ quantities, units in value cells, unit bracket style (dimension table.unit-brack
 a number is a value cell; any other non-empty cell is a name cell (tables may hold several name-value pairs
 per row).
 
-CLI: ``academia-write lint-table [files] [--project DIR] [--json]``. Exit codes: 0 no hits, 1 hits, 2 usage or
-jurisdiction error.
+Command: ``academia write lint-table`` (cli/write.py).
 """
 
 from __future__ import annotations
 
-import json
 import re
-import sys
 from pathlib import Path
 
-from academia.documents.tex import default_tex_files, table_rows, words
-from academia.knowledge.resolve import (
-    Config,
-    compile_term,
-    defaults_note,
-    dim,
-    find_project,
-    resolve,
-)
+from academia.documents.source import parse
+from academia.documents.tex import words
+from academia.knowledge.load import compile_term
+from academia.knowledge.resolve import Config, dim
 
 CHECKS = ["table-abbreviation", "table-slash", "table-unit"]
-A = re.ASCII
 
 
 def lint_tables(src: str, file: str, cfg: Config, used: set[str] | None = None) -> list[dict]:
@@ -53,14 +44,16 @@ def lint_tables(src: str, file: str, cfg: Config, used: set[str] | None = None) 
     )
     slash_units = [u["latex"] for u in cfg.data["units"] if "/" in u["unit"]]
     brackets = dim(cfg, "table.unit-brackets", used)
-    wrong = re.compile(rf"\(({unit_alt})\)" if brackets == "brackets" else rf"\[({unit_alt})\]", A)
-    value_unit = re.compile(rf"^[-+]?\d[\d.,]*\s*(\\,|~|\s)?\s*({unit_alt})\s*$", A)
+    wrong = re.compile(
+        rf"\(({unit_alt})\)" if brackets == "brackets" else rf"\[({unit_alt})\]", re.A
+    )
+    value_unit = re.compile(rf"^[-+]?\d[\d.,]*\s*(\\,|~|\s)?\s*({unit_alt})\s*$", re.A)
     slash_re = re.compile("|".join(re.escape(u) for u in dict.fromkeys(slash_units)) or "$^")
 
     def is_value(c: str) -> bool:
-        return re.match(r"^[-+]?\d", c, A) is not None
+        return re.match(r"^[-+]?\d", c, re.A) is not None
 
-    for row in table_rows(src):
+    for row in parse(src, file).tables:
         line, cells = row["line"], row["cells"]
         for name in (c for c in cells if c and not is_value(c)):
             name_text = words(name)
@@ -100,23 +93,8 @@ def lint_tables(src: str, file: str, cfg: Config, used: set[str] | None = None) 
     return hits
 
 
-def run(args) -> int:
-    """``academia-write lint-table``."""
-    root = Path(args.project).resolve() if args.project else find_project()
-    cfg = resolve(root)
-    if cfg.errors:
-        for e in cfg.errors:
-            print(f"jurisdiction: {e}", file=sys.stderr)
-        return 2
-    files = [Path(f) for f in args.files] or default_tex_files(root or Path("."))
+def lint_table_files(cfg: Config, files: list[Path]) -> dict:
+    """Table checks over manuscript files: {defaults, hits}."""
     used: set[str] = set()
     hits = [h for f in files for h in lint_tables(f.read_text(encoding="utf-8"), f.name, cfg, used)]
-    if args.json:
-        print(json.dumps({"defaults": sorted(used), "hits": hits}, indent=2, ensure_ascii=False))
-    else:
-        if used:
-            print(defaults_note(used))
-        for h in hits:
-            print(f"{h['file']}:{h['line']}  [{h['severity']} {h['rule']}] {h['message']}")
-        print(f"{len(hits)} table hits")
-    return 1 if hits else 0
+    return {"defaults": sorted(used), "hits": hits}

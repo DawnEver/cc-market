@@ -5,11 +5,11 @@ re-run of the bibliometric pipeline that motivated the change.
 
 | Plan item | Result | Authoritative evidence |
 |---|---|---|
-| 1. `sources/scopus.py` client | complete | `tests/test_sources_scopus.py`; the live run below issued ~3300 requests through it |
+| 1. `sources/scopus.py` client | complete | `tests/sources/test_scopus.py`; the live run below issued ~3300 requests through it |
 | 2. The four API traps encoded | complete | `test_a_search_finding_nothing_is_not_read_as_one_result`, `test_a_single_result_arrives_as_an_object_and_is_normalised_to_a_list`, `test_coauthorship_query_pairs_an_id_with_a_name_and_never_two_names`; the `AUTHLAST` 400 was observed live |
-| 3. `core/text.py` name functions | complete | `tests/test_core_text.py` (32 tests), including the two-word-surname case that lost a live match |
-| 4. `scopus_id` as an identity | complete | `schema.sql` column + partial unique index; `repository._find_person_id`, `_resolution_for`; `db._ADDED_COLUMNS["persons"]` |
-| 5. `profiles`, sixth portable fact | complete | `tests/test_facts.py`; a matched id stays out of the export while a stated one travels |
+| 3. `core/text.py` name functions | complete | `tests/core/test_text.py` (32 tests), including the two-word-surname case that lost a live match |
+| 4. `scopus_id` as an identity | complete | `schema.sql` column + partial unique index; `person_store._find_person_id`, `_resolution_for`; `db._ADDED_COLUMNS["persons"]` |
+| 5. `profiles`, sixth portable fact | complete | `tests/store/test_facts.py`; a matched id stays out of the export while a stated one travels |
 | 6. Wiring | complete | `.env.template`, `cli/doctor.py`, `AGENTS.md` |
 | Project scripts rewired onto the plugin | complete | `scripts/bridge.py` and `scripts/scopus_api.py` deleted; the DSpace and EPrints fetchers verified live through `core.http` (333 items, 48 thesis links) |
 

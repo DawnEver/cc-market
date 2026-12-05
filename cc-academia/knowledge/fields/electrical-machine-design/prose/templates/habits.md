@@ -7,8 +7,8 @@
 - Abstract numbers: abstracts routinely carry percentages and best-case "up to" figures; some carry operating speeds
   and power ratings. Related: numbers.abstract-conclusion, position.detail-follows-position.
 - Contribution lists and previews: numbered contribution lists and multi-sentence roadmaps are common; previews
-  "First, ... Then, ..." appear inside sections. Related: introduction.roadmap, structure.no-structure-preview,
-  argument.no-enumerative-scaffolding.
+  "First, ... Then, ..." appear inside sections. Related: introduction.contribution-list, introduction.roadmap,
+  structure.no-structure-preview, argument.no-enumerative-scaffolding.
 - Relative clauses: ", which ..." tails and "that/which" relative clauses on nouns are pervasive. Related:
   sentence.relative-clause.
 - Contrast: "While/Although X, Y" contrasts and ", however," mid-sentence are the default gap device. Related:

@@ -1,7 +1,2 @@
 # Genre: proposal (base of every proposal genre; holds rules shared by all proposals).
-[roles]
-summary = []
-objectives = []
-plan = []
-bio = []
-impact = []
+# No [roles]: section headings differ per proposal type, so each child genre maps its own.

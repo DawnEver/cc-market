@@ -12,7 +12,7 @@ of paramount importance	forbidden			wording.plain: showy phrase	common	all
 /\battribution\b/i	caution		as a label of the paper's own work	argument.no-announced-novelty: ill-fitting abstract noun	common	all
 /\bto the best of (our|the authors'?) knowledge\b/i	forbidden			argument.no-announced-novelty: announced novelty	common	all
 /\bfor the first time\b/i	caution			argument.no-announced-novelty: announced novelty	common	all
-/\bmain contributions?\b/i	caution			argument.no-announced-novelty: announced contribution list	common	all
+/\bmain contributions?\b/i	caution			argument.no-announced-novelty: announced contribution list	common	all,introduction.contribution-list=none
 /\b(in which|so that)\b/i	caution			sentence.no-nested-clause: nested clause	common	all
 /^(How|What)\b/	caution		sentence-start	sentence.no-noun-clause-subject: noun-clause subject	common	all,!plan
 /^(There|This split|These studies)\b/	caution		sentence-start	wording.no-vague-reference: vague subject	common	all
@@ -23,7 +23,7 @@ of paramount importance	forbidden			wording.plain: showy phrase	common	all
 /\bSections? [IVX]+(\.?[A-Z])?(,? (and|to) [IVX]+)? (describes?|presents?|discuss(es)?|introduces?|gives?|reports?|shows?|details?|covers?|concludes?|analy[sz]es?|summari[sz]es?|deals?|provides?|is devoted)\b/	caution		section-by-section preview (a scope statement is fine)	structure.no-structure-preview: section preview	common	!introduction
 /\b(the )?(rest|remainder) of this (paper|section|article|digest) is (organi[sz]ed|structured|arranged)\b/i	caution		section-by-section preview (a scope statement is fine)	structure.no-structure-preview: section preview	common	!introduction
 /\bas (discussed|described|shown|detailed) (below|later|in the following)\b/i	caution		section-by-section preview (a scope statement is fine)	structure.no-structure-preview: section preview	common	!introduction
-/\b(while|although)\b|,\s*(but|yet)\b/i	caution		joining two contrasting facts	sentence.no-contrast-join: contrast in one sentence	common	all
+/\bwhile\b|(?<!^)\balthough\b|,\s*(but|yet)\b/i	caution		joining two contrasting facts	sentence.no-contrast-join: contrast in one sentence	common	all
 /\berrors?\b/i	caution	discrepancy	no reference truth (two models or methods compared)	data.discrepancy-not-error	common	all
 with regards to	forbidden	with regard to		mech.fixed-phrase	common	all
 in regards to	forbidden	regarding		mech.fixed-phrase	common	all
@@ -42,7 +42,7 @@ low voltage	hyphenate	low-voltage	before-noun	mech.compound-hyphen	common	all
 real time	hyphenate	real-time	before-noun	mech.compound-hyphen	common	all
 state of the art	hyphenate	state-of-the-art	before-noun	mech.compound-hyphen	common	all
 time consuming	hyphenate	time-consuming		mech.compound-hyphen	common	all
-/\b([A-Z][A-Za-z]*[A-Z]) (induced|based|driven|fed|controlled|related|dependent)\b/	hyphenate	$1-$2		mech.compound-hyphen: acronym plus participle	common	all
+/\b([A-Z][A-Za-z]*[A-Z]) (induced|based|driven|fed|controlled|related|dependent)\b/	hyphenate	\g<1>-\g<2>		mech.compound-hyphen: acronym plus participle	common	all
 First	phrase		opener	sentence.opener-variety: ordered findings or steps	common	all
 Second	phrase		opener	sentence.opener-variety: ordered findings or steps	common	all
 Third	phrase		opener	sentence.opener-variety: ordered findings or steps	common	all
@@ -60,3 +60,10 @@ outlines	phrase		verb for a background section (develops only when it derives ne
 reviews	phrase		verb for a background section (develops only when it derives new results)	recommended phrasing: a background section is described by what it does (user review 2026-11-23 P2-G4)	common	introduction
 summarises	phrase		verb for a background section (develops only when it derives new results)	recommended phrasing: a background section is described by what it does (user review 2026-11-23 P2-G4)	common	introduction
 /\b(is|are|was|were)\s+(\w+ly\s+)?(reviewed|discussed|presented|compared|introduced|described|examined|investigated|considered|addressed|outlined|surveyed|covered|shown)\s*(?=[.,;:]|$)/i	caution		an announcing verb with no content after it	sentence.no-empty-announcement: say what the review finds	common	all
+power density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+torque density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+current density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+flux density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+energy density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+power factor	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all
+loss density	phrase		noun-compound	mech.compound-hyphen: established noun compound; an adjective before it modifies the whole compound (user ruling 2026-12-03)	common	all

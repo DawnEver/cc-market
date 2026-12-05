@@ -4,26 +4,30 @@ and lines outside maths/code. No style knowledge lives here; checkers get their 
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
-A = re.ASCII
+from academia.documents.sentences import PROTECT
+from academia.documents.sentences import split as split_sentences
+
 SKIP_ENV = re.compile(
     r"\\(begin|end)\{(figure\*?|table\*?|tikzpicture|equation\*?|align\*?|gather\*?|multline\*?|tabular\*?|verbatim|lstlisting|minted|comment|thebibliography)\}",
-    A,
+    re.A,
 )
 NO_TEXT_ENV = re.compile(
     r"\\(begin|end)\{(equation|align|gather|multline|eqnarray|displaymath|math|verbatim|lstlisting|minted|comment|thebibliography|quote|quotation|tikzpicture)\*?\}",
-    A,
+    re.A,
 )
 # Commands whose arguments are all code: keys, labels, paths, colour names, options.
 CODE_ALL = re.compile(
     r"\\(cite\w*|ref|eqref|autoref|[cC]ref|pageref|label|begin|end|includegraphics|input|include|usepackage|RequirePackage|documentclass|definecolor|colorlet|bibliography|bibliographystyle|bibitem|url|hypersetup|tikzset|pgfplotsset|setlength|newcommand|renewcommand|providecommand|usetikzlibrary|newenvironment|pagestyle|thispagestyle|vspace|hspace)\*?(\s*\[[^\]]*\]|\s*\{[^{}]*\})*",
-    A,
+    re.A,
 )
 CODE_FIRST = re.compile(
-    r"\\(color|textcolor|colorbox|fcolorbox|pagecolor|href)\s*(\[[^\]]*\])?\s*\{[^{}]*\}", A
+    r"\\(color|textcolor|colorbox|fcolorbox|pagecolor|href)\s*(\[[^\]]*\])?\s*\{[^{}]*\}", re.A
 )
-REFS = re.compile(r"\\(cite\w*|ref|eqref|autoref|[cC]ref|pageref)\{[^}]*\}", A)
+_CITE_ONE = r"\\cite\w*\*?(?:\[[^\]]*\])*\{[^}]*\}"
+#: A citation group: one ``\cite{...}``, or adjacent ones joined by spaces, "~" or commas.
+CITE = re.compile(rf"{_CITE_ONE}(?:[\s~,]*{_CITE_ONE})*")
+REFS = re.compile(r"\\(cite\w*|ref|eqref|autoref|[cC]ref|pageref)\{[^}]*\}", re.A)
 _LINES = re.compile(r"\r?\n")
 
 
@@ -46,9 +50,9 @@ def prose_only(line: str) -> str:
     s = CODE_ALL.sub(" ", s)
     s = CODE_FIRST.sub(" ", s)
     s = re.sub(r"\[[^\]]*\]", " ", s)
-    s = re.sub(r"[\w./-]+\s*=\s*[\w!./-]+", " ", s, flags=A)
+    s = re.sub(r"[\w./-]+\s*=\s*[\w!./-]+", " ", s, flags=re.A)
     s = re.sub(r"\\[a-zA-Z@]+\*?", " ", s)
-    return re.sub(r"\w*_\w*", " ", s, flags=A)
+    return re.sub(r"\w*_\w*", " ", s, flags=re.A)
 
 
 def words(s: str) -> str:
@@ -73,7 +77,6 @@ def tokens(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-_SPLIT = re.compile("(?<=[.!?])\\s+(?=[A-Z\\\\\u0001])")
 _SECTION = re.compile(r"^\\section\*?\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}")
 _BREAK = re.compile(
     r"^\\(sub)*section|^\\label|^\\noindent\\textbf|^\\(begin|end)\{abstract\}|^\\vspace"
@@ -81,23 +84,24 @@ _BREAK = re.compile(
 
 
 def sentences(src: str) -> list[dict]:
-    """Sentences of the running prose: [{line, raw, text, plain, section}]; ``text`` is the words view
+    """Sentences of the running prose: [{line, raw, text, plain, section, para}]; ``text`` is the words view
     (vocabulary), ``plain`` the token view (grammar); floats, TikZ and display maths are skipped.
     ``section`` is the current \\section title, or "Abstract" after an abstract heading."""
     out: list[dict] = []
     buf: list[tuple[int, str]] = []
-    state = {"depth": 0, "section": ""}
+    state = {"depth": 0, "section": "", "para": 0}
 
     def flush() -> None:
         if not buf:
             return
+        state["para"] += 1
         joined, starts, maths = "", [], []
         for line, s in buf:
             starts.append((len(joined), line))
 
             def protect(m: re.Match) -> str:
                 maths.append(m.group(0))
-                return f"\u0001{len(maths) - 1}\u0002"
+                return f"{PROTECT}{len(maths) - 1}\u0002"
 
             joined += re.sub(r"\$[^$]*\$", protect, s) + " "
 
@@ -108,14 +112,9 @@ def sentences(src: str) -> list[dict]:
                     ln = start_line
             return ln
 
-        pieces, last = [], 0
-        for m in _SPLIT.finditer(joined):
-            pieces.append((last, joined[last : m.start()]))
-            last = m.end()
-        pieces.append((last, joined[last:]))
-        for off, piece in pieces:
+        for off, piece in split_sentences(joined):
             lead = len(piece) - len(piece.lstrip())
-            raw = re.sub("\u0001(\\d+)\u0002", lambda g: maths[int(g.group(1))], piece.strip())
+            raw = re.sub(PROTECT + "(\\d+)\u0002", lambda g: maths[int(g.group(1))], piece.strip())
             if not raw:
                 continue
             out.append(
@@ -125,6 +124,7 @@ def sentences(src: str) -> list[dict]:
                     "text": words(raw),
                     "plain": tokens(raw),
                     "section": state["section"],
+                    "para": state["para"],
                 }
             )
         buf.clear()
@@ -229,13 +229,6 @@ def table_rows(src: str) -> list[dict]:
                 continue
             out.append({"line": line, "cells": [c.strip() for c in re.split(r"(?<!\\)&", t)]})
     return out
-
-
-def default_tex_files(d: Path | str) -> list[Path]:
-    """Default .tex files of a project: Sections/*.tex under dir, else *.tex in dir."""
-    d = Path(d)
-    base = d / "Sections" if (d / "Sections").exists() else d
-    return sorted((p for p in base.iterdir() if p.name.endswith(".tex")), key=lambda p: p.name)
 
 
 def strip_code(line: str) -> str:

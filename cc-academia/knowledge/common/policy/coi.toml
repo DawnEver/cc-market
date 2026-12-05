@@ -3,13 +3,12 @@
 # There is a single policy, not one per journal. The shipped IEEE journals have
 # the same reviewer pool and the same editorial rules, so a per-journal copy of
 # these numbers was four places to change one decision, and a run could inherit
-# a window nobody meant to set. knowledge/venues/<slug>/editorial/coi.toml still exists and
-# still wins, but it is now the place to record a *deliberate* deviation and the
-# reason for it, not a second copy of the defaults.
+# a window nobody meant to set. A venue file is the place to record a *deliberate*
+# deviation and the reason for it, not a second copy of the defaults.
 #
 # The engine that reads this file is purely deterministic: no model decides
 # whether a conflict exists. A journal may override any key in its venue file
-# (knowledge/venues/<slug>/editorial/coi.toml), and a user may override it with
+# (knowledge/venues/<slug>/policy/coi.toml), and a user may override it with
 # $ACADEMIA_CONFIG_DIR/journals/<slug>.toml, and replace this file with
 # $ACADEMIA_CONFIG_DIR/coi.toml.
 #
@@ -228,6 +227,8 @@ search_window_years = 0
 candidate_pool = 300
 top_papers = 50
 max_papers_per_candidate = 10
+# Leading pages of a fetched PDF read for author addresses; the last page
+# (biographies) is always read too. 0 reads the whole paper.
 pdf_front_pages = 30
 page_request_delay = 1.0
 host_failure_budget = 2

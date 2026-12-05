@@ -38,16 +38,17 @@ fact, and so a human reading the diff can tell who it is about.
 
 from __future__ import annotations
 
-import json
+import contextlib
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Generator
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from academia.core import paths
-from academia.core.models import Institution
+from academia.core import log, paths
+from academia.core.jsonl import read_jsonl, write_jsonl
+from academia.core.models import Institution, utcnow
+from academia.store import db
 
 #: Sources that state a fact rather than infer it. Only these are portable: an
 #: OpenAlex affiliation is re-derivable and would just bloat the file.
@@ -68,10 +69,6 @@ class SyncReport:
 
     def total_out(self) -> int:
         return sum(self.exported.values())
-
-
-def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _identity(row: sqlite3.Row) -> dict[str, Any]:
@@ -206,29 +203,12 @@ def collect(conn: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
     }
 
 
-def _write_jsonl(path: Path, records: list[dict[str, Any]]) -> bool:
-    """Write records, returning whether the file actually changed.
-
-    Byte-identical output for unchanged data matters more than it looks: a
-    rewrite with a new mtime is a fresh upload for the syncer, and a folder that
-    churns every run is one a user turns off.
-    """
-    body = "".join(
-        json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n" for record in records
-    )
-    if path.exists() and path.read_text(encoding="utf-8") == body:
-        return False
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body, encoding="utf-8")
-    return True
-
-
 def export(conn: sqlite3.Connection, directory: Path | None = None) -> dict[str, int]:
     """Write this device's facts. Never touches another device's directory."""
     base = (directory or paths.facts_dir()) / paths.device_id()
     counts: dict[str, int] = {}
     for table, records in collect(conn).items():
-        _write_jsonl(base / f"{table}.jsonl", records)
+        write_jsonl(base / f"{table}.jsonl", records, sort_keys=True)
         counts[table] = len(records)
     (base / "README.txt").write_text(
         "cc-academia portable facts.\n\n"
@@ -236,23 +216,10 @@ def export(conn: sqlite3.Connection, directory: Path | None = None) -> dict[str,
         "every fact carrying the URL that stated it. Safe to sync, safe to diff,\n"
         "safe to merge by hand. The SQLite database is NOT synced and must not\n"
         "be: WAL mode makes a file-level syncer corrupt it silently.\n\n"
-        f"Last written {_now()} by device '{paths.device_id()}'.\n",
+        f"Last written {utcnow()} by device '{paths.device_id()}'.\n",
         encoding="utf-8",
     )
     return counts
-
-
-def _read_jsonl(path: Path) -> Iterable[dict[str, Any]]:
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            continue  # a half-synced line is skipped, never fatal
-        if isinstance(record, dict):
-            yield record
 
 
 def _resolve_person(conn: sqlite3.Connection, record: dict[str, Any]) -> str | None:
@@ -272,13 +239,13 @@ def _resolve_person(conn: sqlite3.Connection, record: dict[str, Any]) -> str | N
     cannot land the fact on a namesake, which is the only thing the gate exists
     to prevent.
     """
-    from academia.store import repository
+    from academia.store import profile_store
 
     orcid = (record.get("orcid") or "").strip()
     openalex_id = (record.get("openalex_id") or "").strip()
     person_id = (record.get("person_id") or "").strip()
     profile_id = str(record.get("profile_id") or "").strip()
-    column = repository.PROFILE_COLUMNS.get((record.get("system") or "").strip().lower())
+    column = profile_store.PROFILE_COLUMNS.get((record.get("system") or "").strip().lower())
 
     lookups = [("orcid", orcid), ("openalex_id", openalex_id)]
     if column and profile_id:
@@ -301,7 +268,7 @@ def _resolve_person(conn: sqlite3.Connection, record: dict[str, Any]) -> str | N
     if not identified or not person_id:
         return None
 
-    now = _now()
+    now = utcnow()
     conn.execute(
         """
         INSERT INTO persons (person_id, display_name, orcid, openalex_id, scopus_id,
@@ -379,7 +346,7 @@ def _apply(conn: sqlite3.Connection, table: str, record: dict[str, Any], person_
                 person_id,
                 record["rank"],
                 record.get("source_url") or None,
-                record.get("seen_at") or _now(),
+                record.get("seen_at") or utcnow(),
             ),
         )
     elif table == "emails":
@@ -398,20 +365,20 @@ def _apply(conn: sqlite3.Connection, table: str, record: dict[str, Any], person_
                 record.get("source") or "imported",
                 record.get("source_url") or None,
                 float(record.get("confidence") or 0.0),
-                record.get("verified_at") or _now(),
+                record.get("verified_at") or utcnow(),
             ),
         )
     elif table == "affiliations":
         from academia.core.models import Affiliation
-        from academia.store import repository
+        from academia.store import profile_store
 
         inst_id = _institution_id(
             conn, record.get("institution", ""), record.get("country_code", "")
         )
-        # Through the repository rather than a second copy of the SQL: an
+        # Through profile_store rather than a second copy of the SQL: an
         # undated affiliation cannot be upserted by ON CONFLICT, and one bug of
         # that shape is enough.
-        repository.record_affiliation(
+        profile_store.record_affiliation(
             conn,
             person_id,
             Affiliation(
@@ -426,11 +393,11 @@ def _apply(conn: sqlite3.Connection, table: str, record: dict[str, Any], person_
             ),
         )
     elif table == "profiles":
-        from academia.store import repository
+        from academia.store import profile_store
 
         system = (record.get("system") or "").strip().lower()
         profile_id = str(record.get("profile_id") or "").strip()
-        column = repository.PROFILE_COLUMNS.get(system)
+        column = profile_store.PROFILE_COLUMNS.get(system)
         if not column or not profile_id:
             # A KeyError here is the import's existing "skip and count" path,
             # which is right: a correction the store cannot apply must not be
@@ -452,13 +419,13 @@ def _apply(conn: sqlite3.Connection, table: str, record: dict[str, Any], person_
                 profile_id,
                 record.get("source") or "editor_attestation",
                 record.get("source_url") or None,
-                record.get("verified_at") or _now(),
+                record.get("verified_at") or utcnow(),
             ),
         )
         # The provenance row is what makes the fact portable; this is what makes
         # it take effect, because every identity lookup reads `persons`.
         conn.execute(
-            f"UPDATE persons SET {column} = ? WHERE person_id = ?",  # noqa: S608 -- column is a repository.PROFILE_COLUMNS value; the values are bound as ?
+            f"UPDATE persons SET {column} = ? WHERE person_id = ?",  # noqa: S608 -- column is a profile_store.PROFILE_COLUMNS value; the values are bound as ?
             (profile_id, person_id),
         )
     elif table == "education":
@@ -505,7 +472,7 @@ def import_(conn: sqlite3.Connection, directory: Path | None = None) -> tuple[di
             # A syncer that hits a real conflict leaves "ranks-DESKTOP-1.jsonl"
             # beside "ranks.jsonl". Reading both is how that stops being a loss.
             for path in sorted(device_dir.glob(f"{table}*.jsonl")):
-                for record in _read_jsonl(path):
+                for record in read_jsonl(path, tolerant=True):
                     person_id = _resolve_person(conn, record)
                     if person_id is None:
                         skipped += 1
@@ -530,3 +497,53 @@ def sync(conn: sqlite3.Connection, directory: Path | None = None) -> SyncReport:
     imported, skipped = import_(conn, base)
     exported = export(conn, base)
     return SyncReport(exported=exported, imported=imported, skipped=skipped, directory=str(base))
+
+
+def exchange(
+    conn: sqlite3.Connection,
+    directory: Path | None = None,
+    *,
+    publish: bool = True,
+    merge: bool = True,
+) -> SyncReport:
+    """Merge other devices' facts in (``merge``), publish this device's (``publish``), or both (:func:`sync`)."""
+    base = directory or paths.facts_dir()
+    if publish and merge:
+        return sync(conn, base)
+    imported, skipped = import_(conn, base) if merge else ({}, 0)
+    exported = export(conn, base) if publish else {}
+    return SyncReport(exported=exported, imported=imported, skipped=skipped, directory=str(base))
+
+
+@contextlib.contextmanager
+def synced_session(*, sync: bool = True, path: Path | None = None) -> Generator[sqlite3.Connection]:
+    """A database session that carries the portable facts in and out.
+
+    The store is a cache and stays on local disk; the handful of facts nobody
+    can re-derive live as text in a synced folder. A session therefore starts by
+    merging what other machines learned and ends by publishing what this one
+    learned, which is what makes "the second manuscript is cheaper" true across
+    devices rather than only across runs on one.
+
+    Sync failures are reported and swallowed: a syncing folder that is briefly
+    unavailable must not take the pipeline down with it.
+    """
+    directory = paths.export_facts_dir() if sync else None
+    if sync and (warning := paths.unpublished_facts_warning()):
+        log.warn(warning)
+    with db.session(path) as conn:
+        if directory is not None:
+            try:
+                imported, skipped = import_(conn, directory)
+                if total := sum(imported.values()):
+                    log.detail(f"facts: merged {total} from {directory}")
+                if skipped:
+                    log.detail(f"facts: skipped {skipped} unidentifiable record(s)")
+            except OSError as error:
+                log.warn(f"could not read shared facts: {error}")
+        yield conn
+        if directory is not None:
+            try:
+                export(conn, directory)
+            except OSError as error:
+                log.warn(f"could not publish facts: {error}")

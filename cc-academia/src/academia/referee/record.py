@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from academia.core.models import Person
-from academia.store import repository as repo
+from academia.store import paper_store
 
 #: Where a publication record came from. A profile is the person's own output as
 #: a bibliographic source reports it; a harvest is only what this run's queries
@@ -174,8 +174,8 @@ class CandidateRecord:
             person=person,
             now_year=now_year,
             publications=PublicationRecord.build(
-                person.works_by_year or repo.output_by_year(conn, person.person_id),
-                repo.publication_years(conn, person.person_id),
+                person.works_by_year or paper_store.output_by_year(conn, person.person_id),
+                paper_store.publication_years(conn, person.person_id),
                 now_year,
             ),
             relevant=RelevantRecord(tuple(relevant_papers or ())),

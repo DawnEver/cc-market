@@ -12,6 +12,7 @@ configuration and data locations remain explicit environment overrides.
 
 from __future__ import annotations
 
+import datetime
 import sys
 from pathlib import Path
 
@@ -32,6 +33,16 @@ ENV_FACTS_SYNC = "ACADEMIA_FACTS_SYNC"
 #: directory. Never chosen for the operator: see facts_sync_enabled.
 FACTS_DIRNAME = "cc-academia-facts"
 ENV_CONTACT = "ACADEMIA_CONTACT"
+
+
+def dated_output(
+    beside: Path | str, template: Path | str, today: datetime.date | None = None
+) -> Path:
+    """Where an Office command writes by default: ``out/<template stem>-<yymmdd><template suffix>`` in
+    the directory of ``beside`` (the transcript or spec the user edits), so outputs stay traceable."""
+    day = today or datetime.date.today()
+    template = Path(template)
+    return Path(beside).resolve().parent / "out" / f"{template.stem}-{day:%y%m%d}{template.suffix}"
 
 
 def plugin_root() -> Path:
@@ -130,10 +141,6 @@ DEFAULT_DATA_DIRNAME = "cc-academia-data"
 #: the name. Committed, so they survive a fresh clone where `ongoing/` does not.
 PROJECT_MARKERS = ("AGENTS.md", "README.md")
 
-#: Legacy name, kept only so the CLI can say what to rename rather than looking
-#: at an empty directory and reporting no work.
-LEGACY_DIRS = {"literature-review": "workspaces"}
-
 
 def find_data_root(start: Path | None = None) -> Path | None:
     """Walk up from ``start`` for a directory holding the workflow projects.
@@ -157,7 +164,7 @@ def find_data_root(start: Path | None = None) -> Path | None:
                 continue
             if any((base / marker).exists() for marker in PROJECT_MARKERS):
                 return candidate
-            if (base / ONGOING).is_dir() or (base / LEGACY_DIRS.get(workflow, ONGOING)).is_dir():
+            if (base / ONGOING).is_dir():
                 return candidate
     return None
 
@@ -185,19 +192,6 @@ def ongoing_root(workflow: str) -> Path:
 def archive_root(workflow: str) -> Path:
     """Where this workflow keeps finished work."""
     return data_root() / workflow / ARCHIVE_DIRS.get(workflow, DEFAULT_ARCHIVE_DIR)
-
-
-def legacy_workspaces_root(workflow: str) -> Path | None:
-    """A pre-unification directory that still holds data, if one exists.
-
-    Returned so a command can name the rename instead of silently reporting an
-    empty workspace, which looks identical to having done no work.
-    """
-    legacy = LEGACY_DIRS.get(workflow)
-    if legacy is None:
-        return None
-    path = data_root() / workflow / legacy
-    return path if path.is_dir() else None
 
 
 def local_state_dir() -> Path:
@@ -281,6 +275,16 @@ def export_facts_dir() -> Path | None:
         return None
     root = find_data_root()
     return root / FACTS_DIRNAME if root is not None else None
+
+
+def unpublished_facts_warning() -> str | None:
+    """The warning for export switched on with nowhere to publish (``export_facts_dir`` is None), else None."""
+    if facts_sync_enabled() and export_facts_dir() is None:
+        return (
+            f"{ENV_FACTS_SYNC} is on but no data root was found above the working directory, "
+            f"so facts stay in the local store. Name the folder with {ENV_FACTS_DIR}."
+        )
+    return None
 
 
 def device_id() -> str:

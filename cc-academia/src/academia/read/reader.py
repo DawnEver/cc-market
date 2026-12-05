@@ -1,7 +1,4 @@
-"""AI deep reading — produce structured PaperCard from full paper text.
-
-Absorbed from ReviewAgent review.py.
-"""
+"""AI deep reading — produce structured PaperCard from full paper text."""
 
 from __future__ import annotations
 

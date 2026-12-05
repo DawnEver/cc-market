@@ -17,14 +17,14 @@ Dependencies point downward only; `tests/test_layers.py` enforces it.
 | Layer | Packages (`src/academia/`) | Holds |
 |---|---|---|
 | L0 | `core` | paths, errors, HTTP, text, models, seniority ranks, country codes |
-| L1 | `documents`, `sources`, `store` | PDF and TeX parsing, manuscript records, PDF acquisition; scholarly APIs; the SQLite store |
+| L1 | `documents`, `sources`, `store` | PDF, TeX and Markdown parsing, manuscript records, PDF acquisition, Word and PowerPoint round trips (`documents.docx`, `documents.slides`); scholarly APIs; the SQLite store |
 | L2 | `knowledge`, `check`, `figure` | knowledge resolution; data-driven manuscript checks; the figure library (both read `knowledge`) |
 | L3 | `read`, `write`, `review`, `referee` | the four tasks; they never import each other, so what two of them share moves down a layer |
-| L4 | `cli` | console scripts `academia`, `academia-read`, `academia-write`, `academia-review`, `academia-referee` |
+| L4 | `cli` | the one console script `academia <task> <command>`: `dispatch` builds the parser from each task module's `register(sub)` and owns `--version`, `--json`/`-v` and the error contract (`error:`/`fix:`, exit 2 usage, 3 external); `academia-zotero-mcp` (the Zotero MCP launcher) stays separate |
 | L5 | `skills/`, `claude-agents/`, `hooks/` | playbooks, agent prompts, host hooks |
 
 `write` has no Python package yet: writing is orchestrated by its skill and the
-`academia-write` checks, which sit in L2.
+`academia write` checks, which sit in L2.
 
 ## Why one plugin
 
@@ -75,11 +75,14 @@ other.
 
 | Variable | Default | What it controls |
 |----------|---------|------------------|
-| `ACADEMIA_CONFIG_DIR` | unset | user overlay: `coi.toml` replaces `knowledge/common/editorial/coi.toml`; `journals/<slug>.toml` replaces `knowledge/venues/<slug>/editorial/coi.toml` |
+| `ACADEMIA_CONFIG_DIR` | unset | user overlay: `coi.toml` replaces `knowledge/common/policy/coi.toml`; `journals/<slug>.toml` replaces `knowledge/venues/<slug>/policy/coi.toml` |
 | `ACADEMIA_LENS_DIR` | `knowledge/fields/*/lens.toml` | domain appraisal lenses (`<id>.toml` here wins) |
 | `ACADEMIA_DATA_ROOT` | `~/cc-academia-data` | where workflow data live |
 | `ACADEMIA_DB` | the platform's local application-state directory (`%LOCALAPPDATA%\cc-academia` on Windows, `~/Library/Application Support/cc-academia` on macOS, `$XDG_DATA_HOME/cc-academia` on Linux) | the accumulating store. Never under `Documents` or any folder a person would sync: WAL-mode SQLite and a file-level syncer corrupt each other |
 | `ACADEMIA_CONTACT` | unset | polite-pool address for OpenAlex, Crossref, ORCID |
+| `ACADEMIA_FACTS_SYNC` | off | `1` exports the portable facts (§ The store is a cache) |
+| `ACADEMIA_FACTS_DIR` | `cc-academia-facts` under the data root when export is on, else under home | the portable-facts folder; named, never guessed |
+| `ACADEMIA_DEVICE` | the host name | this machine's facts subdirectory |
 
 A file present in the override directory wins; anything absent falls back here.
 
@@ -159,12 +162,12 @@ score, eligibility is a gate.
 
 Every eligibility rule — the activity window, the doctoral year-of-study floor,
 the seniority floor and related-journal evidence — is a key in
-`knowledge/common/editorial/coi.toml` with its own `off` / `prefer` / `require` mode. A `require`
+`knowledge/common/policy/coi.toml` with its own `off` / `prefer` / `require` mode. A `require`
 failure sets the score to negative infinity for the same reason a `BLOCK` does.
 A `prefer` failure only annotates and feeds one score component, so an editor
 can see it and disagree.
 
-IEEE journals share one shipped policy in `knowledge/common/editorial/coi.toml`; their journal
+IEEE journals share one shipped policy in `knowledge/common/policy/coi.toml`; their journal
 files identify the venue rather than duplicate thresholds. Personal exceptions
 belong in the user's configuration overlay, not in the shipped policy.
 Address coverage is measured separately for invitable and excluded candidates,
@@ -272,17 +275,15 @@ Never hand-edit a version.
 ## One knowledge base
 
 `knowledge/` is the single public source of writing rules, review criteria, venue
-parameters and field lenses. Two axes: sources (common, venue, field, author,
-project; parallel, none overrides another) and content types (prose, figure,
-table, data, equation, reference, caption). Five forms: rule, dimension,
-vocabulary, template, criterion. `academia-write resolve` merges the sources a project
+parameters and field lenses; its model (sources, objects, scope, forms, jurisdiction)
+is `knowledge/README.md`. `academia write resolve` merges the sources a project
 names and rejects an item written outside its jurisdiction, naming where it
 belongs.
 
 - Data, not code: a word list, threshold or choice lives once in `knowledge/`;
   `src/academia/check/` holds mechanisms only. A new check is a rule row naming
   `lint:<id>`, an implementation listed in its module's `CHECKS`, and positive and
-  negative tests; `tests/check/test_resolve.py` fails when either side is missing.
+  negative tests; `tests/knowledge/test_resolve.py` fails when either side is missing.
 - Shared criteria, distinct roles: the `review-writing` agent (the author's
   review, target `own`) and the other `review-*` agents (target `submission`)
   read the same `criteria.tsv` files; only their procedures differ. The English
@@ -317,6 +318,12 @@ TDD, and no network. External APIs are exercised through recorded fixtures under
 Fixtures are scrubbed of subscriber identity before they are written, because
 this repository is public.
 
+`tests/` mirrors `src/academia/` (`tests/documents/docx/` tests `documents/docx/`); only the
+package-wide guards (`test_layers.py`, `test_manifests.py`) sit at the top. A test that needs an
+optional extra opens with `pytest.importorskip(**extra("<name>"))` (`tests/conftest.py`), so a bare
+`uv sync` skips it naming the extra and `uv sync --extra <name>`; the suite passes both with and
+without `--all-extras`.
+
 ## Details
 
 Progressive disclosure — read as needed:
@@ -324,6 +331,6 @@ Progressive disclosure — read as needed:
 - Workflow steps → `skills/<workflow>/`
 - Running the CLI → `skills/_shared/running-the-cli.md`
 - Host differences → `skills/_shared/host-adapters.md`
-- Editorial policy and journal parameters → `knowledge/common/editorial/coi.toml`, `knowledge/venues/<slug>/editorial/coi.toml`
-- Knowledge base (sources, content types, five forms, jurisdiction) → `knowledge/README.md`
+- Editorial policy and journal parameters → `knowledge/common/policy/coi.toml`, `knowledge/venues/<slug>/policy/coi.toml`
+- Knowledge base (sources, objects, forms, jurisdiction) → `knowledge/README.md`
 - Writing checks → `src/academia/check/`, skills `write`, `review`

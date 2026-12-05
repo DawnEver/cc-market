@@ -26,6 +26,7 @@ from academia.referee import eligibility as eligibility_module
 from academia.referee import record as record_module
 from academia.referee.geo import GeoAssessment
 from academia.referee.policy import Policy
+from academia.store import paper_store
 
 BLOCKED_SCORE = -math.inf
 
@@ -64,6 +65,22 @@ class Evidence:
             "venue": self.venue,
             "venue_type": self.venue_type,
         }
+
+    @classmethod
+    def from_dict(cls, payload: dict) -> Evidence:
+        """An evidence row as written to the candidates file."""
+        return cls(
+            paper_id=payload["paper_id"],
+            title=payload["title"],
+            year=payload["year"],
+            position=payload["position"],
+            position_weight=payload["position_weight"],
+            similarity=payload["similarity"],
+            url=payload.get("url", ""),
+            doi=payload.get("doi", ""),
+            venue=payload.get("venue", ""),
+            venue_type=payload.get("venue_type", ""),
+        )
 
 
 @dataclass
@@ -110,12 +127,7 @@ def _candidate_vocabulary(conn: sqlite3.Connection, candidate: Candidate) -> lis
     """
     terms = list(candidate.person.topics)
     for evidence in candidate.evidence[:VOCABULARY_EVIDENCE_DEPTH]:
-        terms.extend(
-            row["term"]
-            for row in conn.execute(
-                "SELECT term FROM paper_terms WHERE paper_id = ?", (evidence.paper_id,)
-            )
-        )
+        terms.extend(paper_store.paper_terms(conn, evidence.paper_id))
     return terms
 
 
@@ -259,7 +271,7 @@ def take(ordered: list[Candidate], top: int) -> list[Candidate]:
     they never saw. ``top`` bounds the invitable list, not the audit trail.
     """
     if top < 0:
-        raise UsageError(f"--top must not be negative (got {top})")
+        raise UsageError(f"--top is negative ({top})", remedy="pass --top 0 or more (0 = all)")
     if not top:
         return ordered
     invitable = [c for c in ordered if not c.blocked]

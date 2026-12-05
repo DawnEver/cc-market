@@ -55,10 +55,20 @@ def _guard(data: dict[str, Any], raw: str) -> None:
         return
     lowered = raw.lower()
     if any(marker in lowered for marker in _BOT_MARKERS):
-        raise SourceError("captcha_or_bot_check", SOURCE)
+        raise SourceError(
+            "captcha_or_bot_check",
+            SOURCE,
+            remedy="IEEE Xplore is bot-checking: wait and rerun, or search another provider (--provider openalex)",
+        )
     if any(marker in lowered for marker in _LOGIN_MARKERS):
-        raise SourceError("login_required", SOURCE)
-    raise SourceError("unexpected_payload", SOURCE)
+        raise SourceError(
+            "login_required",
+            SOURCE,
+            remedy="IEEE Xplore wants a login: run from an institutional network, or search another provider",
+        )
+    raise SourceError(
+        "unexpected_payload", SOURCE, remedy="IEEE Xplore changed or failed its answer: rerun later"
+    )
 
 
 def _authors_from(record: dict[str, Any]) -> list[Author]:

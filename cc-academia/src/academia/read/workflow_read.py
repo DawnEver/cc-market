@@ -4,47 +4,18 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from academia.core.errors import UsageError
+from academia.core.paths import ensure_dir
 from academia.read.cards import load_cards
-
-if TYPE_CHECKING:
-    pass
 
 
 def output_language(topic_dir: Path) -> str:
-    """The workspace's ``[output] language`` (BCP 47 tag); ``"en"`` when unset."""
-    from academia.read.schema import load_data
+    """The workspace's ``[output] language`` (BCP 47 tag)."""
+    from academia.read.workspace import load_workspace
 
-    ws_path = topic_dir / "workspace.toml"
-    ws = load_data(ws_path) if ws_path.exists() else {}
-    return str((ws.get("output") or {}).get("language") or "en")
-
-
-# ---------------------------------------------------------------------------
-# Path helpers
-# ---------------------------------------------------------------------------
-
-
-def _ensure(path: Path) -> Path:
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
-    return [
-        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
-    ]
-
-
-def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> Path:
-    _ensure(path.parent)
-    with path.open("w", encoding="utf-8") as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=True) + "\n")
-    return path
+    return load_workspace(topic_dir).output.language
 
 
 def lens_context(lens_path: Path, lens_data: dict[str, Any]) -> str:
@@ -84,10 +55,7 @@ def lens_context(lens_path: Path, lens_data: dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 1. Search pipeline
-# ---------------------------------------------------------------------------
-
-# 4. Deep read (wires orphaned review_paper)
+# Deep read
 # ---------------------------------------------------------------------------
 
 
@@ -110,15 +78,19 @@ def run_read(
         PaperCard as dict
     """
     # Load the decomposed paper text (canonical slugged dir)
+    from academia.read.brief import BRIEF_FILE
     from academia.read.ingest_pipeline import ingest_output_dir
     from academia.read.models import ResearchBrief
     from academia.read.reader import review_paper
-    from academia.read.schema import load_data
+    from academia.read.schema import load_data, load_model
 
     ingest_dir = ingest_output_dir(topic_dir, candidate_id)
     paper_md = ingest_dir / "1-paper-text" / "paper.md"
     if not paper_md.exists():
-        raise FileNotFoundError(f"Paper not decomposed: {paper_md}. Run ingest step first.")
+        raise UsageError(
+            f"paper not decomposed: {paper_md}",
+            remedy="run `academia read ingest --topic <slug> --paper <id>` first",
+        )
 
     paper_text = paper_md.read_text(encoding="utf-8")
     # Also collect per-section markdown
@@ -129,11 +101,8 @@ def run_read(
             paper_text += "\n\n" + sec.read_text(encoding="utf-8")
 
     # Load brief for criteria context
-    brief_path = topic_dir / "research_brief.toml"
-    brief_data = load_data(brief_path) if brief_path.exists() else {}
-    brief = ResearchBrief.from_dict(
-        {"brief_id": "", "original_request": "", "research_objective": "", **brief_data}
-    )
+    brief_path = topic_dir / BRIEF_FILE
+    brief = load_model(ResearchBrief, brief_path) if brief_path.exists() else ResearchBrief()
 
     # Lens context: the field's review criteria plus any checklist an override lens carries.
     if lens:
@@ -154,7 +123,7 @@ def run_read(
     )
 
     # Write output
-    reading_dir = _ensure(topic_dir / "reading")
+    reading_dir = ensure_dir(topic_dir / "reading")
     card_dict: dict[str, Any] = card.to_dict()
     card_path = reading_dir / f"{candidate_id}_card.json"
     card_path.write_text(
@@ -171,7 +140,7 @@ def run_read(
 
 
 # ---------------------------------------------------------------------------
-# 5. Cross-paper synthesis (wires orphaned compare_papers)
+# Cross-paper synthesis
 # ---------------------------------------------------------------------------
 
 
@@ -195,17 +164,15 @@ def run_synthesize(
 
     cards = load_cards(topic_dir, paper_ids)
     if not cards:
-        raise ValueError("No paper cards found. Deep-read some papers first.")
+        raise UsageError(
+            "no paper cards found",
+            remedy="deep-read papers first with `academia read read --topic <slug> --paper <id>`",
+        )
 
     synthesis = compare_papers(cards, model_spec=model, language=output_language(topic_dir))
 
     # Write output
-    notes_dir = _ensure(topic_dir / "notes")
+    notes_dir = ensure_dir(topic_dir / "notes")
     (notes_dir / "synthesis.md").write_text(synthesis, encoding="utf-8")
 
     return synthesis
-
-
-# ---------------------------------------------------------------------------
-# 6. Export & stats (wires orphaned render + plot)
-# ---------------------------------------------------------------------------

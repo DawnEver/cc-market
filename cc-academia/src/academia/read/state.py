@@ -1,7 +1,6 @@
 """Run state tracking — single-file resume via run_state.json.
 
-Replaces the old pattern of checking 6+ artifact files for resume decisions.
-One file, one source of truth for pipeline progress.
+One file is the source of truth for pipeline progress and resume decisions.
 """
 
 from __future__ import annotations
@@ -20,7 +19,6 @@ def default_state(topic: str = "") -> dict[str, Any]:
         "created_at": now,
         "updated_at": now,
         "steps": {
-            "define": {"status": "pending"},
             "search": {"status": "pending"},
             "acquire": {"status": "pending"},
             "ingest": {"status": "pending"},
@@ -52,7 +50,7 @@ def save_state(topic_dir: Path, state: dict[str, Any]) -> Path:
 def mark_step(
     topic_dir: Path,
     step: str,
-    status: str,  # pending | in_progress | done | failed
+    status: str,  # pending | in_progress | probed | queued | done | failed
     **extra: Any,
 ) -> dict[str, Any]:
     """Update a single step's status and optional extra fields in run_state.json."""
@@ -62,25 +60,3 @@ def mark_step(
     step_entry.update(extra)
     save_state(topic_dir, state)
     return state
-
-
-def resume_hint(topic_dir: Path) -> str:
-    """Return the next suggested step based on run_state.json.
-
-    Returns one of: 'define', 'search', 'acquire', 'ingest', 'options', 'fresh'
-    """
-    state = load_state(topic_dir)
-    steps = state.get("steps", {})
-
-    order = ["define", "search", "acquire", "ingest"]
-    for step in order:
-        s = steps.get(step, {})
-        if s.get("status") != "done":
-            return step
-    return "options"  # all core steps done → options menu
-
-
-def is_step_done(topic_dir: Path, step: str) -> bool:
-    """Check if a specific pipeline step is complete."""
-    state = load_state(topic_dir)
-    return state.get("steps", {}).get(step, {}).get("status") == "done"

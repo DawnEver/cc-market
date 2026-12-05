@@ -3,48 +3,12 @@
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from academia.core.errors import UsageError
+from academia.core.paths import ensure_dir
 from academia.read.state import mark_step
-
-if TYPE_CHECKING:
-    pass
-
-
-# ---------------------------------------------------------------------------
-# Path helpers
-# ---------------------------------------------------------------------------
-
-
-def _ensure(path: Path) -> Path:
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
-    return [
-        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
-    ]
-
-
-def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> Path:
-    _ensure(path.parent)
-    with path.open("w", encoding="utf-8") as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=True) + "\n")
-    return path
-
-
-# ---------------------------------------------------------------------------
-# 1. Search pipeline
-# ---------------------------------------------------------------------------
-
-# 2. Acquire pipeline
-# ---------------------------------------------------------------------------
 
 
 def run_acquire(
@@ -54,7 +18,6 @@ def run_acquire(
     browser_channel: str = "chrome",
     queue_only: bool = False,
     candidate_ids: list[str] | None = None,
-    approved_by: str = "user",
     limit: int | None = None,
     resolve_oa: bool = True,
     http_only: bool = False,
@@ -67,13 +30,13 @@ def run_acquire(
         profile: Browser profile path for authenticated download
         queue_only: If True, only build the queue (for user review)
         candidate_ids: Specific candidate IDs to approve (if None, prompt)
-        approved_by: Identity for approval stamp
 
     Returns:
         Dict with keys: queue_path, downloaded, failed, manifest_path
     """
     from academia.read.acquire_pipeline import (
         approve_download_queue,
+        load_download_queue,
         manifest_rows,
         match_manual_drop,
         write_download_manifest,
@@ -83,11 +46,14 @@ def run_acquire(
     mark_step(topic_dir, "acquire", "in_progress")
 
     screening_path = topic_dir / "screening" / "screening_stage1.jsonl"
-    download_dir = _ensure(topic_dir / "download")
-    handoff_dir = _ensure(topic_dir / "handoff")
+    download_dir = ensure_dir(topic_dir / "download")
+    handoff_dir = ensure_dir(topic_dir / "handoff")
 
     if not screening_path.exists():
-        raise FileNotFoundError(f"{screening_path} not found. Run search & screen step first.")
+        raise UsageError(
+            f"{screening_path} not found",
+            remedy="run `academia read search` and `academia read import-screening` first",
+        )
 
     result: dict[str, Any] = {
         "queue_path": str(download_dir / "download_queue.json"),
@@ -101,7 +67,7 @@ def run_acquire(
     should_rebuild = rebuild_queue or not queue_path.exists()
 
     if not should_rebuild and queue_path.exists():
-        existing = json.loads(queue_path.read_text(encoding="utf-8"))
+        existing = load_download_queue(queue_path)
         screening_conf = existing.get("screening_confirmation", {})
         screening_sha = screening_conf.get("screening_sha256")
         if screening_sha:
@@ -118,7 +84,7 @@ def run_acquire(
         print("=== Build Download Queue ===")
         write_download_queue(screening_path, download_dir)
     else:
-        existing = json.loads(queue_path.read_text(encoding="utf-8"))
+        existing = load_download_queue(queue_path)
         print(
             f"Queue up to date ({len(existing.get('items', []))} items, use --rebuild-queue to force)."
         )
@@ -130,17 +96,17 @@ def run_acquire(
     # --- Approve ---
     queue_path = download_dir / "download_queue.json"
     if candidate_ids:
-        approve_download_queue(queue_path, candidate_ids, approved_by)
+        approve_download_queue(queue_path, candidate_ids)
     else:
         # Auto-approve all 'include' decisions
-        queue_data = json.loads(queue_path.read_text(encoding="utf-8"))
+        queue_data = load_download_queue(queue_path)
         include_ids = [
             str(item["candidate_id"])
             for item in queue_data.get("items", [])
             if item.get("decision") == "include"
         ]
         if include_ids:
-            approve_download_queue(queue_path, include_ids, approved_by)
+            approve_download_queue(queue_path, include_ids)
 
     # --- Download ---
     print("=== Download PDFs ===")
@@ -194,6 +160,27 @@ def run_acquire(
     return result
 
 
-# ---------------------------------------------------------------------------
-# 3. Ingest pipeline
-# ---------------------------------------------------------------------------
+def plan_acquire(
+    topic_dir: Path,
+    *,
+    limit: int | None = None,
+    resolve_oa: bool = True,
+    http_only: bool = False,
+    rebuild_queue: bool = False,
+) -> list[dict[str, Any]]:
+    """Each queued paper's source plan (``candidate_id``, ``title``, ``sources``); downloads nothing."""
+    from academia.documents.acquire.engine import HARD_LIMIT, plan_sources
+    from academia.read.acquire_pipeline import write_download_queue
+
+    queue_path = topic_dir / "download" / "download_queue.json"
+    if rebuild_queue or not queue_path.exists():
+        write_download_queue(
+            topic_dir / "screening" / "screening_stage1.jsonl", topic_dir / "download"
+        )
+    return plan_sources(
+        queue_path,
+        topic_dir,
+        limit=limit or HARD_LIMIT,
+        resolve_oa=resolve_oa,
+        http_only=http_only,
+    )

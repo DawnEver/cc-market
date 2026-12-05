@@ -10,9 +10,7 @@ rather than a same-region candidate being deleted. A journal that genuinely
 requires exclusion can switch ``geo.mode`` to ``hard_filter``.
 
 How *much* higher is not stated here. It is ``scoring.geographic``, the weight
-the component carries like every other component. This module used to compute a
-``bonus`` from a second config key that said the same thing — and nothing ever
-read it, so a journal that tuned ``geo.bonus`` changed nothing at all.
+the component carries like every other component.
 """
 
 from __future__ import annotations

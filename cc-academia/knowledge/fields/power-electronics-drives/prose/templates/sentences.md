@@ -1,5 +1,3 @@
-<!-- Field source "power-electronics-drives" (knowledge/fields/power-electronics-drives). Migrated from skills/latex/reference/fields/power-electronics-drives.md; old rule numbers replaced by rule ids. -->
-
 # Sentence templates
 
 Every template obeys the common rules; field wording looser than those rules is excluded (field-reading skill).

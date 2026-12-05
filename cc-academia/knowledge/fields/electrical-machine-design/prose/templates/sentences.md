@@ -1,5 +1,3 @@
-<!-- Field source "electrical-machine-design" (knowledge/fields/electrical-machine-design). Migrated from skills/latex/reference/fields/electrical-machine-design.md; old rule numbers replaced by rule ids. -->
-
 # Sentence templates
 
 Every template obeys the common rules; slots hold nouns or noun phrases only.

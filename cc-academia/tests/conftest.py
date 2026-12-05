@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from academia.core import extras
+
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
 
 
@@ -62,6 +64,18 @@ def scopus_author() -> dict:
     return load_fixture("scopus_author.json")
 
 
+def extra(name: str, *, module: str | None = None) -> dict[str, str]:
+    """``pytest.importorskip`` arguments that skip, naming the extra and its install command, when the
+    optional extra *name* is missing; *module* overrides the module core.extras says proves it installed.
+
+    Use ``pytest.importorskip(**extra("docx"))`` at module level before importing code that needs it.
+    """
+    return {
+        "modname": module or extras.MODULES[name],
+        "reason": f"needs the '{name}' extra: uv sync --extra {name}",
+    }
+
+
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     """Fail loudly if a test tries to open a socket."""
@@ -69,7 +83,7 @@ def no_network(monkeypatch):
     def blocked(*args, **kwargs):
         raise AssertionError("tests must not perform network I/O; use a recorded fixture")
 
-    monkeypatch.setattr("academia.core.http._request", blocked)
+    monkeypatch.setattr("academia.core.http.urlopen", blocked)
 
 
 @pytest.fixture(autouse=True)

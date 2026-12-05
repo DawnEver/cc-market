@@ -14,6 +14,7 @@ from academia.sources.base import AuthorSource, PaperSource, Probe, SearchPage
 
 __all__ = [
     "AUTHOR_SOURCE_FACTORIES",
+    "OPEN_ACCESS_SOURCES",
     "SOURCE_FACTORIES",
     "SOURCE_NAMES",
     "AuthorSource",
@@ -86,6 +87,12 @@ SOURCE_FACTORIES: dict[str, Callable[[], PaperSource]] = {
 #: abstracts nor index terms. A caller that wants it names it.
 SOURCE_NAMES = tuple(name for name in SOURCE_FACTORIES if name != "scopus")
 
+#: Sources with a batch DOI -> open-access PDF lookup, in merge order: OpenAlex
+#: lists every known location (a repository beats a publisher URL that answers
+#: automated requests with 403); Semantic Scholar fills what remains and may
+#: offer an independently indexed repository copy.
+OPEN_ACCESS_SOURCES = ("openalex", "semantic_scholar")
+
 #: Author-capable sources. Semantic Scholar is deliberately absent — its author
 #: endpoints answer an unauthenticated request with HTTP 429, so it cannot be a
 #: default. OpenAlex carries this workload.
@@ -119,7 +126,8 @@ def get_source(name: str) -> PaperSource:
     factory = SOURCE_FACTORIES.get(_canonical(name))
     if factory is None:
         raise UsageError(
-            f"unknown source '{name}'. Available: {', '.join(sorted(SOURCE_FACTORIES))}"
+            f"unknown source '{name}'",
+            remedy=f"pick one of: {', '.join(sorted(SOURCE_FACTORIES))}",
         )
     return factory()
 
@@ -128,7 +136,7 @@ def get_author_source(name: str) -> AuthorSource:
     factory = AUTHOR_SOURCE_FACTORIES.get(_canonical(name))
     if factory is None:
         raise UsageError(
-            f"unknown author source '{name}'. "
-            f"Available: {', '.join(sorted(AUTHOR_SOURCE_FACTORIES))}"
+            f"unknown author source '{name}'",
+            remedy=f"pick one of: {', '.join(sorted(AUTHOR_SOURCE_FACTORIES))}",
         )
     return factory()

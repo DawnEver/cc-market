@@ -18,7 +18,8 @@ templates fix the layer budget. The author leads the logic of these parts (dimen
 2. Specialty concepts named with their classic reference and the one property the argument needs
    (audience.general-practitioner).
 3. Prior work by what it covered (argument.prior-work-as-found), leading to the gap.
-4. Purpose statement naming the application (argument.purpose-names-application).
+4. Purpose statement naming the application (argument.purpose-names-application); contributions in the
+   form {introduction.contribution-list}.
 5. Roadmap: one sentence per section, its role only (introduction.roadmap). A short format ({format.short} = yes)
    may skip what the abstract already says (structure.intro-no-abstract-repeat).
 

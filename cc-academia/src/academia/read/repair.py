@@ -1,74 +1,55 @@
-"""Workspace repair — scan actual files on disk and rebuild state files.
+"""Workspace repair: migrate files written by earlier versions, then rebuild pipeline state.
 
-This is the single entry point for recovering from state drift. It never
-deletes data
-it only adds missing ledger entries and regenerates derived
-files (queue CSV, manifest) from the authoritative sources (screening
-JSONL, ledger JSONL, PDFs on disk).
+The single entry point for recovering from drift. Migration rewrites a file
+once (fields retired from the schema, the old screening-file layout); the
+state pass only adds missing ledger entries and regenerates derived files
+(queue CSV, manifest) from the authoritative sources (screening JSONL, ledger
+JSONL, PDFs on disk). It never deletes papers or decisions.
 """
 
 from __future__ import annotations
 
 import contextlib
 import json
-import re
-from datetime import UTC, datetime
+import shutil
 from pathlib import Path
 from typing import Any
 
+from academia.core.errors import UsageError
+from academia.core.models import utcnow
 from academia.documents.acquire.types import Attempt, DownloadRecord, Outcome
 from academia.documents.acquire.verify import safe_filename, sha256_file, validate_pdf
+from academia.read.ingest_pipeline import ingest_slug
+
+# ---------------------------------------------------------------------------
+# Layout migration: the pre-unification directory name
+# ---------------------------------------------------------------------------
+
+#: The directory literature review used before it adopted ongoing/ and archive/.
+_OLD_ONGOING = "workspaces"
 
 
-def _safe_component(value: str, fallback: str = "paper") -> str:
-    """Slugify a value for use as a directory name (same logic as ingest.py)."""
-    component = re.sub(r"[^a-z0-9]+", "-", str(value).lower()).strip("-")
-    return component[:80] or fallback
-
-
-def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+def migrate_layout(review_root: Path, dry_run: bool = False) -> list[str]:
+    """Rename ``<review_root>/workspaces`` to ``ongoing`` once. Returns one line per action."""
+    old, new = review_root / _OLD_ONGOING, review_root / "ongoing"
+    if not old.is_dir():
+        return []
+    if new.exists():
+        raise UsageError(
+            f"both {old} and {new} exist",
+            remedy=f"move the topics you keep from {old} into {new}, delete {old}, then rerun "
+            "`academia read repair`",
+        )
+    action = f"{review_root.name}: renamed {_OLD_ONGOING}/ to ongoing/"
+    if dry_run:
+        return [f"[dry-run] {action}"]
+    old.rename(new)
+    return [action]
 
 
 # ---------------------------------------------------------------------------
 # Ledger repair: scan PDFs on disk
 # ---------------------------------------------------------------------------
-
-
-def _ingest_slug_variants(candidate_id: str) -> list[str]:
-    """Generate possible directory-name slugs for a candidate_id."""
-    slug = re.sub(r"[^a-z0-9]+", "-", str(candidate_id).lower()).strip("-")[:80]
-    variants = [slug]
-    # Also try S2-style IDs with just the hash part
-    if candidate_id.startswith("S2-"):
-        variants.append(candidate_id.lower()[:80])
-    return variants
-
-
-def _find_ingest_dir_for_cid(ingest_root: Path, candidate_id: str) -> Path | None:
-    """Find an ingest directory matching *candidate_id*, regardless of naming convention."""
-    if not ingest_root.exists():
-        return None
-    variants = _ingest_slug_variants(candidate_id)
-    for d in ingest_root.iterdir():
-        if not d.is_dir():
-            continue
-        if d.name in variants:
-            return d
-    # Slow path: look for the candidate_id in each directory's paper.md
-    for d in sorted(ingest_root.iterdir()):
-        if not d.is_dir():
-            continue
-        paper_md = d / "1-paper-text" / "paper.md"
-        if not paper_md.exists():
-            continue
-        try:
-            content = paper_md.read_text(encoding="utf-8")[:8192].lower()
-            if candidate_id.lower() in content:
-                return d
-        except (OSError, UnicodeDecodeError):
-            continue
-    return None
 
 
 def _find_queue_item_for_pdf(
@@ -136,7 +117,7 @@ def repair_ledger(
             candidate_id=cid,
             title=title,
             outcome=Outcome.DOWNLOADED,
-            timestamp=_now(),
+            timestamp=utcnow(),
             pdf_path=str(pdf_path.resolve()),
             sha256=file_sha,
             source_url="recovered by repair",
@@ -147,6 +128,110 @@ def repair_ledger(
 
     ledger_mod.write_csv_mirror(ledger_path)
     return {"added": added, "already_known": len(existing), "invalid": invalid}
+
+
+# ---------------------------------------------------------------------------
+# File migration: retired schema fields, old layouts
+# ---------------------------------------------------------------------------
+
+
+def _drop(table: dict[str, Any], dotted: str) -> Any:
+    *parents, leaf = dotted.split(".")
+    for key in parents:
+        table = table.get(key, {})
+    return table.pop(leaf, None) if isinstance(table, dict) else None
+
+
+def _migrate_queue(queue_path: Path, dry_run: bool) -> list[str]:
+    """Drop the approval identity an earlier version stamped into the download queue;
+    an item's ``approval.approved_at`` becomes its ``approved_at``."""
+    import json
+
+    from academia.read.acquire_pipeline import queue_retired_fields
+
+    if not queue_path.is_file():
+        return []
+    artifact = json.loads(queue_path.read_text(encoding="utf-8"))
+    retired = queue_retired_fields(artifact)
+    if not retired:
+        return []
+    (artifact.get("screening_confirmation") or {}).pop("confirmed_by", None)
+    for item in artifact.get("items", []):
+        approval = item.pop("approval", None)
+        if isinstance(approval, dict) and approval.get("approved_at"):
+            item.setdefault("approved_at", approval["approved_at"])
+    if not dry_run:
+        queue_path.write_text(
+            json.dumps(artifact, indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
+        )
+    return [f"download_queue.json: removed retired field {f}" for f in retired]
+
+
+def migrate_files(topic_dir: Path, dry_run: bool = False) -> list[str]:
+    """Rewrite workspace.toml, research_brief.toml and queries.toml without their retired
+    fields (models.RETIRED_FIELDS), strip the approval identity from the download queue,
+    and hoist a screening_stage1.jsonl an old
+    import-screening left inside a directory of that name. Returns one line per action.
+
+    The year range and content types the retired tables held are not lost: they move
+    into the brief's ``[constraints]``, the one place they live now. ``queries.toml
+    [constraints]`` won over the brief before, so it wins here; ``workspace.toml
+    [defaults]`` only fills what neither stated.
+    """
+    from academia.read.models import RETIRED_FIELDS
+    from academia.read.schema import load_data
+    from academia.read.workspace import toml_text
+
+    actions: list[str] = []
+    files = {name: topic_dir / name for name in RETIRED_FIELDS}
+    data = {name: load_data(p) for name, p in files.items() if p.is_file()}
+    dropped: dict[str, Any] = {}
+    for name, table in data.items():
+        for dotted in RETIRED_FIELDS[name]:
+            value = _drop(table, dotted)
+            if value is not None:
+                dropped[dotted] = value
+                actions.append(f"{name}: removed retired field {dotted}")
+    brief = data.get("research_brief.toml")
+    if brief is not None:
+        constraints = brief.setdefault("constraints", {})
+        for source, wins in (("constraints", True), ("defaults", False)):
+            table = dropped.get(source)
+            if not isinstance(table, dict):
+                continue
+            for key in ("year_from", "year_to", "content_types", "preferred_venues"):
+                if (
+                    key in table
+                    and (wins or key not in constraints)
+                    and constraints.get(key) != table[key]
+                ):
+                    constraints[key] = table[key]
+                    actions.append(
+                        f"research_brief.toml: constraints.{key} = {table[key]!r} (moved)"
+                    )
+    if not dry_run:
+        for name, table in data.items():
+            if any(line.startswith(name) for line in actions):
+                files[name].write_text(toml_text(table), encoding="utf-8")
+
+    actions += _migrate_queue(topic_dir / "download" / "download_queue.json", dry_run)
+
+    stale = topic_dir / "screening" / "screening_stage1.jsonl"
+    if stale.is_dir():
+        nested = stale / "screening_stage1.jsonl"
+        if not nested.is_file():
+            raise UsageError(
+                f"{stale} is a directory with no screening_stage1.jsonl inside",
+                remedy=f"remove it, then rerun `academia read import-screening --topic {topic_dir.name}`",
+            )
+        actions.append("screening: hoisted screening_stage1.jsonl out of its stale directory")
+        if not dry_run:
+            # os.replace cannot move a file onto an existing directory on Windows.
+            staged = stale.with_name("screening_stage1.jsonl.migrating")
+            nested.replace(staged)
+            shutil.rmtree(stale)
+            staged.replace(stale)
+    return [f"[dry-run] {a}" for a in actions] if dry_run else actions
 
 
 # ---------------------------------------------------------------------------
@@ -177,7 +262,7 @@ def repair_workspace(topic_dir: Path, dry_run: bool = False) -> dict[str, Any]:
         "ingest_dirs_found": 0,
         "queue_items": 0,
         "manifest_papers": 0,
-        "actions": [],
+        "actions": migrate_files(topic_dir, dry_run),
     }
 
     # --- Load screening ---
@@ -231,7 +316,8 @@ def repair_workspace(topic_dir: Path, dry_run: bool = False) -> dict[str, Any]:
     verified = ledger_mod.verified_downloads(ledger_path)
     result["ledger_entries"] = len(verified)
 
-    # --- Scan ingest directories (and link old-style dirs) ---
+    # --- Move old title-based ingest dirs to their canonical CID name ---
+    renamed: dict[str, str] = {}
     if ingest_root.exists():
         ingest_dirs = [
             d
@@ -239,54 +325,39 @@ def repair_workspace(topic_dir: Path, dry_run: bool = False) -> dict[str, Any]:
             if d.is_dir() and (d / "1-paper-text" / "paper.md").exists()
         ]
         result["ingest_dirs_found"] = len(ingest_dirs)
-
-        # Try to link old title-based dirs to candidate IDs by scanning
-        # paper.md content for known IDs. Records the mapping in a sidecar
-        # file — never creates incomplete canonical directories that would
-        # block future ingestion.
-        mapping_path = ingest_root / "compat_map.json"
-        compat_map: dict[str, str] = {}
-        if mapping_path.exists():
-            try:
-                compat_map = json.loads(mapping_path.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                compat_map = {}
-
-        linked = 0
+        cids = [str(r.get("candidate_id") or "") for r in screening_rows + queue_items]
+        canonical_names = {ingest_slug(c) for c in cids if c}
         for d in sorted(ingest_dirs):
-            # Skip dirs that already use CID-based naming
-            if d.name.startswith(("s2-", "ieee-", "arxiv-", "dblp-")):
+            if d.name in canonical_names:
                 continue
-            # Skip already-mapped dirs
-            if any(v == d.name for v in compat_map.values()):
-                continue
-            paper_md = d / "1-paper-text" / "paper.md"
             try:
-                content = paper_md.read_text(encoding="utf-8")[:16384]
+                content = (d / "1-paper-text" / "paper.md").read_text(encoding="utf-8")[:16384]
             except (OSError, UnicodeDecodeError):
                 continue
-            for row in screening_rows:
-                cid = str(row.get("candidate_id") or "")
-                if not cid:
-                    continue
-                if cid.lower() in content.lower():
-                    # Record the mapping without creating directories
-                    compat_map[_safe_component(cid, "paper")] = d.name
-                    linked += 1
+            content = content.lower()
+            for cid in cids:
+                target = ingest_slug(cid) if cid else ""
+                if (
+                    target
+                    and cid.lower() in content
+                    and target not in renamed.values()
+                    and not (ingest_root / target).exists()
+                ):
+                    renamed[d.name] = target
                     break
-
-        if linked:
-            if not dry_run:
-                mapping_path.write_text(
-                    json.dumps(compat_map, indent=2, ensure_ascii=True) + "\n",
-                    encoding="utf-8",
-                )
-            prefix = "[dry-run] would save" if dry_run else "saved to"
+        if not dry_run:
+            for old, new in renamed.items():
+                (ingest_root / old).rename(ingest_root / new)
+            ingest_dirs = [
+                d
+                for d in ingest_root.iterdir()
+                if d.is_dir() and (d / "1-paper-text" / "paper.md").exists()
+            ]
+        if renamed:
+            prefix = "[dry-run] would rename" if dry_run else "renamed"
             result["actions"].append(
-                f"Ingest: mapped {linked} old-style directories → candidate IDs "
-                f"({prefix} ingest/compat_map.json)"
+                f"Ingest: {prefix} {len(renamed)} old-style directories to their candidate IDs"
             )
-        result["compat_map"] = compat_map
 
         result["ingest_dirs"] = [
             {"name": d.name, "has_card": (d / "paper_card.md").exists()}
@@ -324,9 +395,9 @@ def repair_workspace(topic_dir: Path, dry_run: bool = False) -> dict[str, Any]:
         if not cid:
             continue
         has_pdf = "Y" if cid in verified else "."
-        ingest_dir = _find_ingest_dir_for_cid(ingest_root, cid)
-        has_ingest = "Y" if ingest_dir else "."
-        has_card = "Y" if (ingest_dir and (ingest_dir / "paper_card.md").exists()) else "."
+        ingest_dir = ingest_root / ingest_slug(cid)
+        has_ingest = "Y" if ingest_dir.is_dir() else "."
+        has_card = "Y" if (ingest_dir / "paper_card.md").exists() else "."
         decision = str(row.get("decision", "?"))[:10]
         status_lines.append(
             f"{cid[:48]:<50s} {has_pdf:<5s} {has_ingest:<7s} {has_card:<5s} {decision:<10s}"
@@ -338,34 +409,15 @@ def repair_workspace(topic_dir: Path, dry_run: bool = False) -> dict[str, Any]:
         if not cid or any(str(r.get("candidate_id", "")) == cid for r in screening_rows):
             continue
         has_pdf = "Y" if cid in verified else "."
-        ingest_dir = _find_ingest_dir_for_cid(ingest_root, cid)
-        has_ingest = "Y" if ingest_dir else "."
-        has_card = "Y" if (ingest_dir and (ingest_dir / "paper_card.md").exists()) else "."
+        ingest_dir = ingest_root / ingest_slug(cid)
+        has_ingest = "Y" if ingest_dir.is_dir() else "."
+        has_card = "Y" if (ingest_dir / "paper_card.md").exists() else "."
         decision = str(item.get("decision", "?"))[:10]
         status_lines.append(
             f"{cid[:48]:<50s} {has_pdf:<5s} {has_ingest:<7s} {has_card:<5s} {decision:<10s}"
         )
 
+    result["renamed"] = renamed
     result["status_table"] = "\n".join(status_lines)
 
     return result
-
-
-# ---------------------------------------------------------------------------
-# Ingest directory discovery (for Mechanism 4: backward compatibility)
-# ---------------------------------------------------------------------------
-
-
-def find_ingest_output(topic_dir: Path, candidate_id: str) -> Path | None:
-    """Find ingest output for *candidate_id* under any naming convention.
-
-    Tries the canonical CID-based slug first (fast path), then falls back
-    to scanning all ingest directories for a paper.md that references the
-    candidate. Used by ingest_output_dir backward-compat shim.
-    """
-    from academia.read.ingest_pipeline import ingest_output_dir
-
-    canonical = ingest_output_dir(topic_dir, candidate_id)
-    if canonical.exists():
-        return canonical
-    return _find_ingest_dir_for_cid(topic_dir / "ingest", candidate_id)

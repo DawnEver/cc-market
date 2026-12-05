@@ -1,5 +1,3 @@
-<!-- Field source "electrical-machine-design". Migrated from skills/latex/reference/fields/electrical-machine-design.md; split by object type (user review 2026-11-23 D3). -->
-
 # Conventions: prose
 
 - Reporting verbs: present tense for this paper's content ("this paper proposes", "Fig. 5 shows");

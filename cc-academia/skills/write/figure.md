@@ -2,7 +2,7 @@
 
 1. Agree the design with the author before drawing (sketch: panels, axes, legend, letters).
 2. Templates: `knowledge/common/figure/templates/{data-figure,schematic,multi-panel-row}.md`; values from
-   `academia-write resolve --task write --scope data-plot` (or `schematic`, `multi-panel`): rules and figure dimensions.
+   `academia write resolve --task write --scope data-plot` (or `schematic`, `multi-panel`): rules and figure dimensions.
 3. Script it in the project's analysis folder and list it in `.academia/figures.tsv` (label, panel, file, script,
    function, data); snapshot the input data (data.reproducible).
 4. Figure library (`uv sync --extra plot` once; run the script with the plugin's environment):
@@ -18,7 +18,7 @@
        fig, font_size=dims["figure.font-size-pt"], baseline="fig_x.layout.json"
    )
    ```
-   Or from outside the script: `academia-write check-figure <script.py> <function> [--baseline fig_x.layout.json]`.
+   Or from outside the script: `academia write check-figure <script.py> <function> [--baseline fig_x.layout.json]`.
    Iterate until no issue remains (overlaps, font size, letter baselines, layout diff). After approval freeze the
    layout with `figure.save_baseline(fig, "fig_x.layout.json")`; a later text change must not move it
    (figure.layout-frozen).
