@@ -50,8 +50,7 @@ def run_search(
     from academia.core.errors import EXIT_SOURCE, SourceError, UsageError
     from academia.read.schema import load_data
     from academia.read.screen import write_screening_packet
-    from academia.read.search import failure_reasons, run_dedupe_rank, run_probe
-    from academia.read.search import search_provider
+    from academia.read.search import failure_reasons, run_dedupe_rank, run_probe, search_provider
     from academia.sources import SOURCE_FACTORIES, get_source
     from academia.sources.base import PaperSource
 
