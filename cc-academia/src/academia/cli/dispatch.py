@@ -81,10 +81,10 @@ def build_academia_parser() -> argparse.ArgumentParser:
 
 
 def _dispatch(
-    parser: argparse.ArgumentParser, handlers: dict[str, Handler], argv: list[str]
+    parser: argparse.ArgumentParser, handlers: dict[str, Handler], argv: list[str] | None
 ) -> int:
     _load_environment()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if not getattr(args, "command", None):
         parser.print_help()
         return EXIT_USAGE
@@ -335,47 +335,47 @@ def _referee_handlers() -> dict[str, Handler]:
 
 def main(argv: list[str] | None = None) -> int:
     _configure_standard_streams()
-    return _dispatch(build_academia_parser(), _academia_handlers(), argv or sys.argv[1:])
+    return _dispatch(build_academia_parser(), _academia_handlers(), argv)
 
 
 def read_main(argv: list[str] | None = None) -> int:
     _configure_standard_streams()
     from academia.cli import read as read_cli
 
-    return _dispatch(read_cli.build_parser(), read_cli.handlers(), argv or sys.argv[1:])
+    return _dispatch(read_cli.build_parser(), read_cli.handlers(), argv)
 
 
 def review_main(argv: list[str] | None = None) -> int:
     _configure_standard_streams()
     from academia.cli import review as review_cli
 
-    return _dispatch(review_cli.build_parser(), review_cli.handlers(), argv or sys.argv[1:])
+    return _dispatch(review_cli.build_parser(), review_cli.handlers(), argv)
 
 
 def write_main(argv: list[str] | None = None) -> int:
     _configure_standard_streams()
     from academia.cli import write as write_cli
 
-    return _dispatch(write_cli.build_parser(), write_cli.handlers(), argv or sys.argv[1:])
+    return _dispatch(write_cli.build_parser(), write_cli.handlers(), argv)
 
 
 def docx_main(argv: list[str] | None = None) -> int:
     _configure_standard_streams()
     from academia.cli import docx as docx_cli
 
-    return _dispatch(docx_cli.build_parser(), docx_cli.handlers(), argv or sys.argv[1:])
+    return _dispatch(docx_cli.build_parser(), docx_cli.handlers(), argv)
 
 
 def slides_main(argv: list[str] | None = None) -> int:
     _configure_standard_streams()
     from academia.cli import slides as slides_cli
 
-    return _dispatch(slides_cli.build_parser(), slides_cli.handlers(), argv or sys.argv[1:])
+    return _dispatch(slides_cli.build_parser(), slides_cli.handlers(), argv)
 
 
 def referee_main(argv: list[str] | None = None) -> int:
     _configure_standard_streams()
-    return _dispatch(build_referee_parser(), _referee_handlers(), argv or sys.argv[1:])
+    return _dispatch(build_referee_parser(), _referee_handlers(), argv)
 
 
 if __name__ == "__main__":
