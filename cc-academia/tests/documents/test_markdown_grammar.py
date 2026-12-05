@@ -15,7 +15,7 @@ from academia.documents import markdown as md
         ),
         ("see [docs](https://x.org/a b)", [("see ", ""), ("docs", ("link", "https://x.org/a b"))]),
         ("==**x**== and ==y z==", [("x", "hl+b"), (" and ", ""), ("y z", "hl")]),
-        ("cost \$5, a\*b, \_x\_", [("cost $5, a*b, _x_", "")]),
+        ("cost \\$5, a\\*b, \\_x\\_", [("cost $5, a*b, _x_", "")]),
         (
             "k $x^2$ and $$E=mc^2$$",
             [("k ", ""), ("x^2", "math"), (" and ", ""), ("E=mc^2", "display")],
@@ -32,7 +32,7 @@ def test_inline_spans(src, spans):
 @pytest.mark.parametrize(
     "spans",
     [
-        [("a*b | c\d == e $5 _x_ [l](u) `q`", "")],
+        [("a*b | c\\d == e $5 _x_ [l](u) `q`", "")],
         [("bold", "b"), (" then ", ""), ("it", "i"), (" ", ""), ("x = 1", "code")],
         [
             ("mark", "hl"),
@@ -49,5 +49,14 @@ def test_markup_then_parse_is_the_identity(spans):
 
 
 def test_table_cells_split_on_unescaped_pipes_only():
-    assert md.table_cells("| a \| b | c |") == ["a | b", "c"]
+    assert md.table_cells("| a \\| b | c |") == ["a | b", "c"]
     assert md.TABLE_RULE.match("|---|:---:|")
+
+
+def test_any_ascii_punctuation_escape_reads_literally():
+    assert md.inline_spans(r"\#1 and \_x\_ and **a\*b**") == [("#1 and _x_ and ", ""), ("a*b", "b")]
+
+
+def test_code_with_backtick_and_backslash_round_trips():
+    spans = [("a`b\\c", "code"), (" ", ""), ("h`l", "hl+code")]
+    assert md.inline_spans(md.inline_markup(spans)) == spans

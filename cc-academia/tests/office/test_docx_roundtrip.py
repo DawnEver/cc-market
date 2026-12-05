@@ -12,8 +12,10 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from academia.documents.docx import extract, render
+from academia.documents.docx import transcript as docx_transcript
+from academia.documents.docx.revisions import Revision
 
-REV = render.Revision.now("Test Author")
+REV = Revision.now("Test Author")
 
 
 class RoundTripSafetyTests(unittest.TestCase):
@@ -84,7 +86,9 @@ class RoundTripSafetyTests(unittest.TestCase):
         table.cell(0, 0).text = "A"
         table.cell(0, 1).text = "B"
 
-        self.assertEqual(extract._table_md(table), ["| A | B |", "|---|---|"])
+        self.assertEqual(
+            docx_transcript.table_lines(extract.table_rows(table)), ["| A | B |", "|---|---|"]
+        )
 
     def test_render_refuses_to_overwrite_template(self):
         with tempfile.TemporaryDirectory() as directory:

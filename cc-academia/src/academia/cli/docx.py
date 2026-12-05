@@ -130,7 +130,7 @@ def git_user_name() -> str:
 
 
 def run_render(args: argparse.Namespace) -> int:
-    from academia.documents.docx import render
+    from academia.documents.docx import render, revisions
 
     revision = None
     if not args.no_track_changes:
@@ -140,7 +140,9 @@ def run_render(args: argparse.Namespace) -> int:
                 "render: no revision author. Pass --author NAME, or set one with "
                 'git config --global user.name "NAME".'
             )
-        revision = render.Revision.now(author, args.revision_granularity, tuple(args.block_section))
+        revision = revisions.Revision.now(
+            author, args.revision_granularity, tuple(args.block_section)
+        )
     out = args.output or paths.dated_output(args.markdown, args.template)
     try:
         path = render.render(args.markdown, args.template, out, revision)

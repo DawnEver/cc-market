@@ -21,7 +21,7 @@ from academia.documents.tex import tokens, words
 #: role -> section-heading names; the genre loader (academia.knowledge) supplies it.
 RoleMap = dict[str, list[str]]
 
-HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 #: An image: group 1 the alt text, group 2 the path.
 IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]*)\)")
@@ -219,19 +219,20 @@ def md_display_ends(src: str) -> list[int]:
 # ------------------------------------------------------------------ inline grammar (shared with docx)
 
 _SPAN = re.compile(
-    r"\\(?P<esc>[\\`*_\[\]|=!$])"
+    r"\\(?P<esc>[!-/:-@\[-`{-~])"
     r"|!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]*)\)"
-    r"|\[(?P<label>[^\]]*)\]\((?P<url>[^)]*)\)"
-    r"|`(?P<code>[^`]+)`"
+    r"|\[(?P<label>(?:\\.|[^\]\\])*)\]\((?P<url>[^)]*)\)"
+    r"|`(?P<code>(?:\\.|[^`\\])+)`"
     r"|\$\$(?P<display>(?:\\.|[^$\\])+)\$\$"
     r"|\$(?P<math>(?:\\.|[^$\\])+)\$"
     r"|==(?P<hl>.+?)=="
-    r"|\*\*(?P<b>[^*]+)\*\*"
-    r"|(?<!\w)__(?P<b_>[^_]+)__(?!\w)"
-    r"|\*(?P<i>[^*]+)\*"
-    r"|(?<!\w)_(?P<i_>[^_\s](?:[^_]*[^_\s])?)_(?!\w)"
+    r"|\*\*(?P<b>(?:\\.|[^*\\])+)\*\*"
+    r"|(?<!\w)__(?P<b_>(?:\\.|[^_\\])+)__(?!\w)"
+    r"|\*(?P<i>(?:\\.|[^*\\])+)\*"
+    r"|(?<!\w)_(?P<i_>[^_\s\\](?:(?:\\.|[^_\\])*[^_\s\\])?)_(?!\w)"
 )
-_UNESCAPE = re.compile(r"\\([\\`*_\[\]|=!$])")
+#: A CommonMark backslash escape: a backslash before ASCII punctuation is that character.
+_UNESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 _ESCAPE = re.compile(r"[\\`*|$]|==|(?<!\w)_|_(?!\w)|!?\[(?=[^\]]*\]\()")
 #: Inline formats: "" text, "b", "i", "code", "hl", "hl+b", "hl+i", "hl+code", "math" ($..$), "display"
 #: ($$..$$), ("link", url), ("image", path). The markup of the wrapping ones:
@@ -241,7 +242,6 @@ _MARKUP = {
     "hl": "=={}==",
     "hl+b": "==**{}**==",
     "hl+i": "==*{}*==",
-    "hl+code": "==`{}`==",
 }
 
 
@@ -271,7 +271,7 @@ def inline_spans(text: str) -> list[tuple[str, object]]:
         elif g["url"] is not None:
             add(_UNESCAPE.sub(r"\1", g["label"]), ("link", g["url"]))
         elif g["code"] is not None:
-            add(g["code"], "code")
+            add(_UNESCAPE.sub(r"\1", g["code"]), "code")
         elif g["display"] is not None:
             add(g["display"].strip(), "display")
         elif g["math"] is not None:
@@ -301,8 +301,9 @@ def inline_markup(spans: list[tuple[str, object]]) -> str:
     for text, fmt in spans:
         if fmt == "":
             out.append(escape_inline(text))
-        elif fmt == "code":
-            out.append(f"`{text}`")
+        elif fmt in ("code", "hl+code"):
+            code = "`" + re.sub(r"([\\`])", r"\\\1", text) + "`"
+            out.append(f"=={code}==" if fmt == "hl+code" else code)
         elif fmt == "math":
             out.append(f"${text}$")
         elif fmt == "display":
@@ -312,8 +313,7 @@ def inline_markup(spans: list[tuple[str, object]]) -> str:
         elif isinstance(fmt, tuple) and fmt[0] == "image":
             out.append(f"![{text}]({fmt[1]})")
         else:
-            inner = text if fmt == "hl+code" else escape_inline(text)
-            out.append(_MARKUP[fmt].format(inner))
+            out.append(_MARKUP[fmt].format(escape_inline(text)))
     return "".join(out)
 
 

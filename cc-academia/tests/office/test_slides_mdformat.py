@@ -11,7 +11,7 @@ def test_render_then_parse_is_the_identity_on_text_tables_and_notes():
             [
                 (
                     (256, 2),
-                    "## Slide looks like a heading\n<!-- like an anchor\n\ leading backslash",
+                    "## Slide looks like a heading\n<!-- like an anchor\n\\ leading backslash",
                 ),
                 ((256, 3), [["a|b", "c"], ["two\nlines", ""]]),
                 ((256, "notes"), "speaker notes"),
@@ -23,7 +23,7 @@ def test_render_then_parse_is_the_identity_on_text_tables_and_notes():
     blocks, stray = mdformat.parse(md)
     assert stray == []
     assert blocks == [
-        (256, 2, "## Slide looks like a heading\n<!-- like an anchor\n\ leading backslash"),
+        (256, 2, "## Slide looks like a heading\n<!-- like an anchor\n\\ leading backslash"),
         (256, 3, mdformat.table_md([["a|b", "c"], ["two\nlines", ""]])),
         (256, "notes", "speaker notes"),
     ]

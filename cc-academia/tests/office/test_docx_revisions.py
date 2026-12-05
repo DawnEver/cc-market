@@ -18,7 +18,7 @@ from docx.oxml.ns import qn
 from academia.cli import docx as docx_cli
 from academia.cli import docx_main
 from academia.documents.docx import extract, render
-from academia.documents.docx.render import Revision
+from academia.documents.docx.revisions import Revision
 
 WHEN = datetime.datetime(2026, 12, 4, 9, 30, tzinfo=datetime.UTC)
 REV = Revision(author="Ada Author", when=WHEN)

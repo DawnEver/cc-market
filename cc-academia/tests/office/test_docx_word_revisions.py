@@ -19,7 +19,7 @@ from docx.oxml.ns import nsdecls, qn
 
 from academia.cli import docx_main
 from academia.documents.docx import extract, render
-from academia.documents.docx.render import Revision
+from academia.documents.docx.revisions import Revision
 
 WHEN = datetime.datetime(2026, 12, 4, 9, 30, tzinfo=datetime.UTC)
 
@@ -270,11 +270,11 @@ def test_escaped_characters_render_literally_when_the_paragraph_changes(tmp_path
     assert _text(_accept(new[0])) == r"Rated 5* new | 2\3."
 
 
-def test_escape_and_unescape_are_inverse():
-    from academia.documents.docx import escape
+def test_escaped_text_reads_back_as_itself():
+    from academia.documents.markdown import escape_inline, inline_spans
 
-    for s in ("plain", r"a\b*c|d`e_f", "**x**", "\\\\"):
-        assert escape.unescape(escape.escape(s)) == s
+    for s in ("plain", r"a\b*c|d`e_f", "**x**", "\\\\", "costs $5", "==hl== [l](u)"):
+        assert "".join(t for t, _ in inline_spans(escape_inline(s))) == s
 
 
 def test_whitespace_only_hunks_keep_the_original_runs(tmp_path):
