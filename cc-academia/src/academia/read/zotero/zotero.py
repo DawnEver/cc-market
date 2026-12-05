@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from academia.core.http import open_web
+from academia.core.jsonl import read_jsonl
 
 # ── Zotero schema constants ──────────────────────────────────────────
 ITEM_TYPE_JOURNAL = 22
@@ -988,9 +989,5 @@ def screening_to_sync(workspace_dir: Path) -> list[dict[str, Any]]:
     )
     if path is None:
         raise FileNotFoundError(f"no screening file under {screening_dir}")
-    rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line := line.strip():
-            with contextlib.suppress(json.JSONDecodeError):
-                rows.append(json.loads(line))
+    rows = read_jsonl(path, tolerant=True)
     return [r for r in rows if r.get("decision") in ("include", "maybe")]
