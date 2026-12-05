@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import re
 
-A = re.ASCII
 CHECKS = ["schedule"]
 
 _MIN = r"\((\d+)\s*min(?:utes)?\)"
@@ -22,12 +21,12 @@ def check(raw: list[str], add, sev, session: str = "none") -> None:
     stated = None
     for i, ln in enumerate(raw, 1):
         t = ln.strip()
-        if m := re.search(r"(\d+)\s+minutes of teaching", t, re.I | A):
-            b = re.search(r"\b(\w+)\s+(\d+)-min(?:ute)?\s+breaks?", t, re.I | A)
+        if m := re.search(r"(\d+)\s+minutes of teaching", t, re.I | re.A):
+            b = re.search(r"\b(\w+)\s+(\d+)-min(?:ute)?\s+breaks?", t, re.I | re.A)
             word = b.group(1).lower() if b else ""
             n = _WORDNUM.get(word) or (int(word) if word.isdigit() else None)
             stated = (i, int(m.group(1)), n, int(b.group(2)) if b else None, t)
-        elif m := re.search(r"\bPart\s*-?\s*(\d+)\b.*?" + _MIN, t, re.I | A):
+        elif m := re.search(r"\bPart\s*-?\s*(\d+)\b.*?" + _MIN, t, re.I | re.A):
             parts.append(
                 {
                     "line": i,
@@ -37,10 +36,10 @@ def check(raw: list[str], add, sev, session: str = "none") -> None:
                     "raw": t,
                 }
             )
-        elif m := re.match(r"[*_\s]*Break\b.*?" + _MIN, t, re.I | A):
+        elif m := re.match(r"[*_\s]*Break\b.*?" + _MIN, t, re.I | re.A):
             breaks.append((i, int(m.group(1))))
             parts.append(None)  # a break closes the current part
-        elif parts and parts[-1] and (m := re.match(r"[-*+•]\s+.*?" + _MIN + r"[^()]*$", t, A)):
+        elif parts and parts[-1] and (m := re.match(r"[-*+•]\s+.*?" + _MIN + r"[^()]*$", t, re.A)):
             parts[-1]["items"].append(int(m.group(1)))
     parts = [p for p in parts if p]
     for p in parts:

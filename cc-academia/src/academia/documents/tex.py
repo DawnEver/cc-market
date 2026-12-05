@@ -8,27 +8,26 @@ import re
 from academia.documents.sentences import PROTECT
 from academia.documents.sentences import split as split_sentences
 
-A = re.ASCII
 SKIP_ENV = re.compile(
     r"\\(begin|end)\{(figure\*?|table\*?|tikzpicture|equation\*?|align\*?|gather\*?|multline\*?|tabular\*?|verbatim|lstlisting|minted|comment|thebibliography)\}",
-    A,
+    re.A,
 )
 NO_TEXT_ENV = re.compile(
     r"\\(begin|end)\{(equation|align|gather|multline|eqnarray|displaymath|math|verbatim|lstlisting|minted|comment|thebibliography|quote|quotation|tikzpicture)\*?\}",
-    A,
+    re.A,
 )
 # Commands whose arguments are all code: keys, labels, paths, colour names, options.
 CODE_ALL = re.compile(
     r"\\(cite\w*|ref|eqref|autoref|[cC]ref|pageref|label|begin|end|includegraphics|input|include|usepackage|RequirePackage|documentclass|definecolor|colorlet|bibliography|bibliographystyle|bibitem|url|hypersetup|tikzset|pgfplotsset|setlength|newcommand|renewcommand|providecommand|usetikzlibrary|newenvironment|pagestyle|thispagestyle|vspace|hspace)\*?(\s*\[[^\]]*\]|\s*\{[^{}]*\})*",
-    A,
+    re.A,
 )
 CODE_FIRST = re.compile(
-    r"\\(color|textcolor|colorbox|fcolorbox|pagecolor|href)\s*(\[[^\]]*\])?\s*\{[^{}]*\}", A
+    r"\\(color|textcolor|colorbox|fcolorbox|pagecolor|href)\s*(\[[^\]]*\])?\s*\{[^{}]*\}", re.A
 )
 _CITE_ONE = r"\\cite\w*\*?(?:\[[^\]]*\])*\{[^}]*\}"
 #: A citation group: one ``\cite{...}``, or adjacent ones joined by spaces, "~" or commas.
 CITE = re.compile(rf"{_CITE_ONE}(?:[\s~,]*{_CITE_ONE})*")
-REFS = re.compile(r"\\(cite\w*|ref|eqref|autoref|[cC]ref|pageref)\{[^}]*\}", A)
+REFS = re.compile(r"\\(cite\w*|ref|eqref|autoref|[cC]ref|pageref)\{[^}]*\}", re.A)
 _LINES = re.compile(r"\r?\n")
 
 
@@ -51,9 +50,9 @@ def prose_only(line: str) -> str:
     s = CODE_ALL.sub(" ", s)
     s = CODE_FIRST.sub(" ", s)
     s = re.sub(r"\[[^\]]*\]", " ", s)
-    s = re.sub(r"[\w./-]+\s*=\s*[\w!./-]+", " ", s, flags=A)
+    s = re.sub(r"[\w./-]+\s*=\s*[\w!./-]+", " ", s, flags=re.A)
     s = re.sub(r"\\[a-zA-Z@]+\*?", " ", s)
-    return re.sub(r"\w*_\w*", " ", s, flags=A)
+    return re.sub(r"\w*_\w*", " ", s, flags=re.A)
 
 
 def words(s: str) -> str:

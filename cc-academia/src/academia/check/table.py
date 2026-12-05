@@ -20,7 +20,6 @@ from academia.knowledge.resolve import (
 )
 
 CHECKS = ["table-abbreviation", "table-slash", "table-unit"]
-A = re.ASCII
 
 
 def lint_tables(src: str, file: str, cfg: Config, used: set[str] | None = None) -> list[dict]:
@@ -48,12 +47,14 @@ def lint_tables(src: str, file: str, cfg: Config, used: set[str] | None = None) 
     )
     slash_units = [u["latex"] for u in cfg.data["units"] if "/" in u["unit"]]
     brackets = dim(cfg, "table.unit-brackets", used)
-    wrong = re.compile(rf"\(({unit_alt})\)" if brackets == "brackets" else rf"\[({unit_alt})\]", A)
-    value_unit = re.compile(rf"^[-+]?\d[\d.,]*\s*(\\,|~|\s)?\s*({unit_alt})\s*$", A)
+    wrong = re.compile(
+        rf"\(({unit_alt})\)" if brackets == "brackets" else rf"\[({unit_alt})\]", re.A
+    )
+    value_unit = re.compile(rf"^[-+]?\d[\d.,]*\s*(\\,|~|\s)?\s*({unit_alt})\s*$", re.A)
     slash_re = re.compile("|".join(re.escape(u) for u in dict.fromkeys(slash_units)) or "$^")
 
     def is_value(c: str) -> bool:
-        return re.match(r"^[-+]?\d", c, A) is not None
+        return re.match(r"^[-+]?\d", c, re.A) is not None
 
     for row in parse(src, file).tables:
         line, cells = row["line"], row["cells"]

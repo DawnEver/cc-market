@@ -30,7 +30,6 @@ from academia.knowledge.resolve import (
     sub_term,
 )
 
-A = re.ASCII
 CHECKS = [
     "vocabulary",
     "citation-groups",
@@ -184,8 +183,8 @@ COMPUTER_SENSE = re.compile(
     re.I | re.ASCII,
 )
 #: A restrictive relative clause on a noun; a comma-introduced "which" is the nonrestrictive tail.
-RESTRICTIVE = re.compile(r"\b(that|who|whose)\b|(?<!,)(?<!, )\bwhich\b", re.I | A)
-PRONOUNS = re.compile(r"^(Its|It|Their|They|This|These|Both)\b", A)
+RESTRICTIVE = re.compile(r"\b(that|who|whose)\b|(?<!,)(?<!, )\bwhich\b", re.I | re.A)
+PRONOUNS = re.compile(r"^(Its|It|Their|They|This|These|Both)\b", re.A)
 MACHINE_WHEN = {
     "sentence-start",
     "before-noun",
@@ -242,11 +241,11 @@ def _defines(text: str, end: int, replacement: str) -> bool:
     if "$" in replacement:
         return False
     tail = text[end : end + 60]
-    return bool(re.match(r"^[\w\s-]{0,30}\(\s*" + re.escape(replacement) + r"\s*\)", tail, A))
+    return bool(re.match(r"^[\w\s-]{0,30}\(\s*" + re.escape(replacement) + r"\s*\)", tail, re.A))
 
 
 def _strip_why(why: str) -> str:
-    return re.sub(r"^[\w.-]+:\s*", "", why, count=1, flags=A)
+    return re.sub(r"^[\w.-]+:\s*", "", why, count=1, flags=re.A)
 
 
 @dataclass
@@ -322,7 +321,7 @@ def foreign(word: str, variant: str, st: State) -> tuple[str, str] | None:
         if base in st.keep or any(base.endswith(k) for k in st.keep_end):
             continue
         body = v["term"][1 : v["term"].rindex("/")]
-        return sub_term(re.compile(body, A), v["replace"], w), v["why"]
+        return sub_term(re.compile(body, re.A), v["replace"], w), v["why"]
     return None
 
 
@@ -412,7 +411,7 @@ def lint_source(
     stub_w, stub_after = int(D("sentence.stub-words")), int(D("sentence.stub-after"))
     avoid_re = (
         re.compile(
-            r"\b(" + "|".join(re.escape(x.strip()) for x in avoid.split(",")) + r")\b", re.I | A
+            r"\b(" + "|".join(re.escape(x.strip()) for x in avoid.split(",")) + r")\b", re.I | re.A
         )
         if avoid != "none"
         else None
@@ -440,7 +439,7 @@ def lint_source(
                 if v["when"] == "sentence-start" and m.start() != 0:
                     break
                 if v["when"] == "before-noun":
-                    nxt = re.match(r"^\s+([A-Za-z][\w-]*)", u["text"][m.end() :], A)
+                    nxt = re.match(r"^\s+([A-Za-z][\w-]*)", u["text"][m.end() :], re.A)
                     after = nxt.group(1).lower() if nxt else ""
                     if (
                         not after
@@ -487,7 +486,7 @@ def lint_source(
             )
         prev_len = len(w)
         vocabulary(u)
-        if relative == "forbid" and re.search(r",\s*which\b", u["text"], re.I | A):
+        if relative == "forbid" and re.search(r",\s*which\b", u["text"], re.I | re.A):
             add(
                 u["line"],
                 "sentence.relative-clause",
@@ -576,7 +575,7 @@ def lint_source(
             )
         prev_pron = pron
         # Self-reference: another document name in subject position (sentence start).
-        sm = re.match(r"^This (paper|article|work|study|digest|letter)\b", u["plain"], A)
+        sm = re.match(r"^This (paper|article|work|study|digest|letter)\b", u["plain"], re.A)
         if sm and f"this {sm.group(1)}" not in allowed and f"this {sm.group(1)}" in self_names:
             want = " or ".join(f'"{re.sub("^t", "T", a, count=1)}"' for a in sorted(allowed))
             add(
@@ -588,7 +587,7 @@ def lint_source(
             )
         if re.match(r"^Conclusion", u["section"], re.I) and verbs:
             if tense == "present-perfect" and re.search(
-                rf"\bThis (paper|study|work|article|digest) ({verbs})\b", u["plain"], A
+                rf"\bThis (paper|study|work|article|digest) ({verbs})\b", u["plain"], re.A
             ):
                 add(
                     u["line"],
@@ -598,7 +597,7 @@ def lint_source(
                     u["raw"],
                 )
             if tense == "past" and re.search(
-                rf"\bThis (paper|study|work|article|digest) has ({verbs})\b", u["plain"], A
+                rf"\bThis (paper|study|work|article|digest) has ({verbs})\b", u["plain"], re.A
             ):
                 add(
                     u["line"],
@@ -612,12 +611,12 @@ def lint_source(
         sv = re.match(
             r"^([^,]+?\w\)?),\s+(is|are|was|were|has|have|had|can|will|would|might|may|should|must)\b",
             body,
-            A,
+            re.A,
         )
         if sv and not re.search(
             r"\b(which|who|whose|that|when|where|if|because|although|while)\b",
             sv.group(1),
-            re.I | A,
+            re.I | re.A,
         ):
             tail = " ".join(sv.group(1).split(" ")[-3:])
             add(
@@ -628,7 +627,7 @@ def lint_source(
                 u["raw"],
             )
         # Compound subject with a singular verb.
-        if not re.match(r"^(Both|Each|Every|Either|Neither)\b", body, A):
+        if not re.match(r"^(Both|Each|Every|Either|Neither)\b", body, re.A):
             toks = body.split(" ")
             for i in range(len(toks) - 1):
                 t = toks[i]
@@ -661,7 +660,7 @@ def lint_source(
                     break
         # Slash-joined word lists.
         for m in re.finditer(
-            r"(?<![\w/])([A-Za-z][\w-]*(?:/[A-Za-z][\w-]*)+)(?![\w/])", u["text"], A
+            r"(?<![\w/])([A-Za-z][\w-]*(?:/[A-Za-z][\w-]*)+)(?![\w/])", u["text"], re.A
         ):
             parts = m.group(1).split("/")
             if all(x in st.unit_symbols for x in parts):
@@ -709,7 +708,7 @@ def lint_source(
         for unit in cfg.data["units"]:
             lt = re.escape(unit["latex"])
             if unit["spacing"] == "none":
-                m = re.search(rf"(\d+(?:\.\d+)?)(\s+|\\,|~){lt}", s, A)
+                m = re.search(rf"(\d+(?:\.\d+)?)(\s+|\\,|~){lt}", s, re.A)
                 if m:
                     add(
                         line,
@@ -719,7 +718,9 @@ def lint_source(
                         s.strip(),
                     )
             elif "mech.unit-spacing" not in doc.skipped:
-                for m in re.finditer(rf"(?<![\w.])(\d+(?:\.\d+)?)( +|~|){lt}(?![A-Za-z0-9])", s, A):
+                for m in re.finditer(
+                    rf"(?<![\w.])(\d+(?:\.\d+)?)( +|~|){lt}(?![A-Za-z0-9])", s, re.A
+                ):
                     add(
                         line,
                         "mech.unit-spacing",
@@ -743,7 +744,7 @@ def lint_source(
 
 
 #: Coordinate markers: citation groups on genuinely parallel clauses drop to info for the reviewer.
-_PARALLEL = re.compile(r"\bboth\b.+\band\b|\brespectively\b", re.I | A)
+_PARALLEL = re.compile(r"\bboth\b.+\band\b|\brespectively\b", re.I | re.A)
 
 
 def _source_checks(src: str, doc: Source, cfg: Config, D, sev, add) -> None:
@@ -762,7 +763,7 @@ def _source_checks(src: str, doc: Source, cfg: Config, D, sev, add) -> None:
             )
     if "ieee.numbers" in cfg.rules:
         for u in units:
-            for m in re.finditer(r"(?<![\w.])\.\d", u["text"], A):
+            for m in re.finditer(r"(?<![\w.])\.\d", u["text"], re.A):
                 add(
                     u["line"],
                     "ieee.numbers",
@@ -770,7 +771,7 @@ def _source_checks(src: str, doc: Source, cfg: Config, D, sev, add) -> None:
                     f'"{m.group(0)}": write a leading zero ("0{m.group(0)}")',
                     u["raw"],
                 )
-            for m in re.finditer(r"\bfrom\s+\d[\d.,]*\s*(?:-|--|–)\s*\d", u["text"], A):
+            for m in re.finditer(r"\bfrom\s+\d[\d.,]*\s*(?:-|--|–)\s*\d", u["text"], re.A):
                 add(
                     u["line"],
                     "ieee.numbers",
@@ -810,10 +811,10 @@ def _source_checks(src: str, doc: Source, cfg: Config, D, sev, add) -> None:
         ]
         defined_at: dict[str, tuple[int, int]] = {}
         for k, u in enumerate(body):
-            for m in re.finditer(rf"\(({_ABBR})s?\)", u["text"], A):
+            for m in re.finditer(rf"\(({_ABBR})s?\)", u["text"], re.A):
                 defined_at.setdefault(m.group(1), (k, m.start()))
         for k, u in enumerate(body):
-            for m in re.finditer(rf"(?<![\w(-])({_ABBR}?)s?(?![\w-])", u["text"], A):
+            for m in re.finditer(rf"(?<![\w(-])({_ABBR}?)s?(?![\w-])", u["text"], re.A):
                 ab_ = m.group(1)
                 d = defined_at.get(ab_)
                 if ab_ in FREE_ABBREVIATIONS or not d or (k, m.start()) >= (d[0], d[1] - 1):
@@ -851,7 +852,7 @@ def _source_checks(src: str, doc: Source, cfg: Config, D, sev, add) -> None:
             j = i
             while j < len(code) and not code[j].strip():
                 j += 1
-            if j > i and j < len(code) and re.match(r"\s*(where|with)\b", code[j], A):
+            if j > i and j < len(code) and re.match(r"\s*(where|with)\b", code[j], re.A):
                 add(
                     j + 1,
                     "equation.paragraph-after-display",
