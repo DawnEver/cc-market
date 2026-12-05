@@ -185,13 +185,16 @@ _WORD_TOKEN = re.compile(r"[^\W\d]+|\d+|\s+|[^\w\s]")
 class _Unit:
     """Paragraph children diffed as one piece. `text` None: passed through untouched (w:pPr,
     bookmarks, earlier deletions, ...). `plain`: one run of w:rPr + w:t that may be split per
-    word. Otherwise atomic (other runs, a whole complex field, a hyperlink, an insertion): kept
-    whole, or deleted whole when any of its words changed."""
+    word. `shell`: the code part (begin .. separate) or end of a complex field whose result is
+    diffed as ordinary units, so a changed result is revised inside the kept field. Otherwise
+    atomic (other runs, a nested or result-less complex field, a simple field, a hyperlink, an
+    insertion): kept whole, or deleted whole when any of its words changed."""
 
     elms: list
     text: str | None
     plain: bool = False
     start: int = 0
+    shell: str | None = None
 
 
 def _field_delta(run):
@@ -204,6 +207,35 @@ def _field_delta(run):
 _SPLITTABLE = (qn("w:rPr"), qn("w:t"), qn("w:lastRenderedPageBreak"))
 
 
+def _fld_kinds(elms):
+    return [f.get(qn("w:fldCharType")) for e in elms for f in e.iter(qn("w:fldChar"))]
+
+
+def _field_units(field):
+    """A complex field's units: its code and end as shells around its result's own units when
+    it is one unnested field with a result; otherwise one atomic unit."""
+    if _fld_kinds(field) != ["begin", "separate", "end"]:
+        return [_Unit(field, "".join(plain_text(e) for e in field))]
+    sep = next(k for k, e in enumerate(field) if "separate" in _fld_kinds([e]))
+    if (
+        sep == len(field) - 1
+        or any(plain_text(e) for e in field[: sep + 1])
+        or "end" not in _fld_kinds(field[-1:])
+    ):
+        return [_Unit(field, "".join(plain_text(e) for e in field))]
+    result = []
+    for e in field[sep + 1 : -1]:
+        if e.tag == qn("w:r"):
+            result.append(_Unit([e], plain_text(e), all(c.tag in _SPLITTABLE for c in e)))
+        else:
+            result.append(_Unit([e], None))
+    return [
+        _Unit(field[: sep + 1], None, shell="code"),
+        *result,
+        _Unit(field[-1:], None, shell="end"),
+    ]
+
+
 def _paragraph_units(p_elm):
     units, field, depth = [], None, 0
     for child in p_elm:
@@ -211,7 +243,7 @@ def _paragraph_units(p_elm):
             field.append(child)
             depth += _field_delta(child) if child.tag == qn("w:r") else 0
             if depth <= 0:
-                units.append(_Unit(field, "".join(plain_text(e) for e in field)))
+                units += _field_units(field)
                 field = None
             continue
         if child.tag == qn("w:r") and _field_delta(child) > 0:
@@ -219,13 +251,37 @@ def _paragraph_units(p_elm):
         elif child.tag == qn("w:r"):
             plain = all(c.tag in _SPLITTABLE for c in child)
             units.append(_Unit([child], plain_text(child), plain))
-        elif child.tag in (qn("w:hyperlink"), qn("w:ins")):
+        elif child.tag in (qn("w:hyperlink"), qn("w:ins"), qn("w:fldSimple")):
             units.append(_Unit([child], plain_text(child)))
         else:
             units.append(_Unit([child], None))
     if field is not None:
         units.append(_Unit(field, "".join(plain_text(e) for e in field)))
     return units
+
+
+def _drop_emptied_fields(out, shells, rev):
+    """Delete the code and end runs of every split field whose result is now all deletions, so
+    accepting removes the field instead of leaving an empty one Word would refill."""
+    start = None
+    for k, elm in enumerate(out):
+        if shells.get(id(elm)) == "code" and start is None:
+            start = k
+        elif shells.get(id(elm)) == "end" and start is not None:
+            result = [e for e in out[start + 1 : k] if id(e) not in shells]
+            if not any(e.tag in (qn("w:r"), qn("w:ins")) for e in result):
+                out[start : k + 1] = [
+                    rev.delete(e) if id(e) in shells else e for e in out[start : k + 1]
+                ]
+            start = None
+
+
+def _shows_bold(unit):
+    """Is the unit's visible text bold? Only runs holding text count: a field's begin /
+    separate / end runs carry formatting nobody sees (Word often bolds them in captions)."""
+    return any(
+        has_bold(r) for e in unit.elms for r in e.iter(qn("w:r")) if r.find(qn("w:t")) is not None
+    )
 
 
 def _token_key(token, bold):
@@ -314,7 +370,7 @@ def diff_paragraph(p_elm, text, link_part, rev):
 
     otoks = [m.span() for m in _WORD_TOKEN.finditer(old)]
     ntoks = [m.span() for m in _WORD_TOKEN.finditer(new)]
-    bold = {id(u): any(has_bold(e) for e in u.elms) for u in units}
+    bold = {id(u): _shows_bold(u) for u in units}
     okeys = [_token_key(old[a:b], bold[id(owner[a])]) for a, b in otoks]
     nkeys = [_token_key(new[a:b], new_fmt[a] in ("b", "hl+b")) for a, b in ntoks]
 
@@ -338,7 +394,7 @@ def diff_paragraph(p_elm, text, link_part, rev):
             deleted[a:b] = [True] * (b - a)
         if j2 > j1:
             pos = otoks[i2 - 1][1] if i2 > i1 else (otoks[i1][0] if i1 < len(otoks) else len(old))
-            inserts.append((pos, ntoks[j1][0], ntoks[j2 - 1][1]))
+            inserts.append((pos, i2 == i1, ntoks[j1][0], ntoks[j2 - 1][1]))
 
     # An atomic unit with any changed word is deleted whole; its unchanged words are re-inserted.
     changed = True
@@ -350,7 +406,7 @@ def diff_paragraph(p_elm, text, link_part, rev):
             if any(id(owner[k]) in broken for k in range(a, b)):
                 kept.remove((i, j))
                 deleted[a:b] = [True] * (b - a)
-                inserts.append((b, *ntoks[j]))
+                inserts.append((b, False, *ntoks[j]))
                 changed = True
     inserts.sort()
 
@@ -362,9 +418,13 @@ def diff_paragraph(p_elm, text, link_part, rev):
 
     out = []
 
-    def flush(upto):
-        while inserts and inserts[0][0] <= upto:
-            pos, a, b = inserts.pop(0)
+    def flush(upto, into_field=False):
+        """Emit the insertions before `upto`; at a field's end also those replacing words that
+        end there (a revised result), not pure additions after the field."""
+        while inserts and (
+            inserts[0][0] < upto or (inserts[0][0] == upto and not (into_field and inserts[0][1]))
+        ):
+            pos, _, a, b = inserts.pop(0)
             ins = rev.mark(p_elm, "w:ins")
             for fmt, group in itertools.groupby(range(a, b), key=lambda k: new_fmt[k]):
                 chars = list(group)
@@ -381,10 +441,15 @@ def diff_paragraph(p_elm, text, link_part, rev):
 
     for child in list(p_elm):
         p_elm.remove(child)
+    shells, at = {}, 0
     for u in units:
         if u.text is None:
+            if u.shell == "end":
+                flush(at, into_field=True)
+            shells.update((id(e), u.shell) for e in u.elms if u.shell)
             out.extend(u.elms)
             continue
+        at = u.start + len(u.text)
         flush(u.start)
         end = u.start + len(u.text)
         if not u.plain:
@@ -393,7 +458,7 @@ def diff_paragraph(p_elm, text, link_part, rev):
             continue
         cuts = {u.start, end}
         cuts |= {k for k in range(u.start + 1, end) if deleted[k] != deleted[k - 1]}
-        cuts |= {pos for pos, _, _ in inserts if u.start < pos < end}
+        cuts |= {pos for pos, *_ in inserts if u.start < pos < end}
         cuts = sorted(cuts)
         for x, y in itertools.pairwise(cuts):
             piece = _run_piece(u.elms[0], old[x:y])
@@ -401,6 +466,7 @@ def diff_paragraph(p_elm, text, link_part, rev):
             if y < end:
                 flush(y)
     flush(len(old))
+    _drop_emptied_fields(out, shells, rev)
     p_elm.extend(out)
     _merge_revisions(p_elm)
 

@@ -28,12 +28,12 @@ _CODE_FACES = ("Courier", "Consolas", "Monaco")
 
 def _iter_runs_in_order(p_elm):
     """Yield w:r runs and w:hyperlink blocks in true document order.
-    w:ins (track-changes insertions) are transparent — their runs are
-    yielded in place so revisions read back as plain text."""
+    w:ins (track-changes insertions) and w:fldSimple (a simple field, read as its result text)
+    are transparent — their runs are yielded in place."""
     for child in p_elm.iterchildren():
         if child.tag in (qn("w:r"), qn("w:hyperlink")):
             yield child
-        elif child.tag == qn("w:ins"):
+        elif child.tag in (qn("w:ins"), qn("w:fldSimple")):
             for r in child.iterchildren():
                 if r.tag in (qn("w:r"), qn("w:hyperlink")):
                     yield r

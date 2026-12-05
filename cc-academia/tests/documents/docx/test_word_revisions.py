@@ -161,6 +161,95 @@ def test_field_is_kept_whole_when_its_text_is_unchanged(tmp_path):
     assert _text(_reject(p)) == "See [1] for details."
 
 
+_B = "<w:rPr><w:b/></w:rPr>"
+
+
+def _seq_caption(d):
+    """A caption as Word writes it: the SEQ field's fldChar runs are bold, its result is not."""
+    p = d.add_paragraph("Table ")
+    for xml in (
+        f'<w:r %s>{_B}<w:fldChar w:fldCharType="begin"/></w:r>',
+        r'<w:r %s><w:instrText xml:space="preserve"> SEQ Table \* ROMAN </w:instrText></w:r>',
+        f'<w:r %s>{_B}<w:fldChar w:fldCharType="separate"/></w:r>',
+        "<w:r %s><w:t>VI</w:t></w:r>",
+        f'<w:r %s>{_B}<w:fldChar w:fldCharType="end"/></w:r>',
+    ):
+        p._p.append(parse_xml(xml % nsdecls("w")))
+    p.add_run(" Performance of the HSN winding.")
+
+
+def _simple_field_caption(d):
+    p = d.add_paragraph("Fig. ")
+    field = rf'<w:fldSimple {nsdecls("w")} w:instr=" SEQ Figure \* ARABIC ">'
+    p._p.append(parse_xml(field + "<w:r><w:t>3</w:t></w:r></w:fldSimple>"))
+    p.add_run(" Layout of the HSN winding.")
+
+
+def _instr(p):
+    return [t.text for t in p.iter(qn("w:instrText"))] + [
+        f.get(qn("w:instr")) for f in p.iter(qn("w:fldSimple"))
+    ]
+
+
+@pytest.mark.parametrize("build", [_seq_caption, _simple_field_caption])
+def test_caption_field_survives_a_word_edit(tmp_path, build):
+    old, new = _round_trip(tmp_path, build, lambda t: t.replace("HSN", "HSPP"), _rev())
+    (p,) = new
+    assert _instr(_accept(p)) == _instr(old[0]) and "SEQ" in _instr(old[0])[0]
+    assert p.find(f".//{qn('w:delInstrText')}") is None
+    dels = "".join(t.text for t in p.iter(qn("w:delText")))
+    ins = "".join(t.text for i in p.iter(qn("w:ins")) for t in i.iter(qn("w:t")))
+    assert (dels, ins) == ("HSN", "HSPP")
+    assert _text(_accept(p)) == _text(old[0]).replace("HSN", "HSPP")
+
+
+@pytest.mark.parametrize("build", [_seq_caption, _simple_field_caption])
+def test_unchanged_field_paragraph_round_trips_without_revisions(tmp_path, build):
+    seen = []
+    old, new = _round_trip(tmp_path, build, lambda t: seen.append(t) or t, _rev())
+    assert _text(old[0]) in seen[0], "extract transcribes the field result"
+    (p,) = new
+    assert _revisions(p) == []
+    assert _instr(p) == _instr(old[0])
+    assert _text(p) == _text(old[0])
+
+
+def _ref_citation(d):
+    p = d.add_paragraph("Shown in ")
+    for xml in (
+        '<w:r %s><w:fldChar w:fldCharType="begin"/></w:r>',
+        r'<w:r %s><w:instrText xml:space="preserve"> REF _Ref1 \r \h </w:instrText></w:r>',
+        '<w:r %s><w:fldChar w:fldCharType="separate"/></w:r>',
+        "<w:r %s><w:t>[19]</w:t></w:r>",
+        '<w:r %s><w:fldChar w:fldCharType="end"/></w:r>',
+    ):
+        p._p.append(parse_xml(xml % nsdecls("w")))
+    p.add_run(" for details.")
+
+
+def test_changed_field_result_is_revised_inside_the_kept_field(tmp_path):
+    _, new = _round_trip(tmp_path, _ref_citation, lambda t: t.replace("[19]", "[32]"), _rev())
+    (p,) = new
+    accepted = _accept(p)
+    assert [t.text for t in accepted.iter(qn("w:instrText"))] == [r" REF _Ref1 \r \h "]
+    assert p.find(f".//{qn('w:delInstrText')}") is None
+    assert _text(accepted) == "Shown in [32] for details."
+    assert _text(_reject(p)) == "Shown in [19] for details."
+    end = next(f for f in p.iter(qn("w:fldChar")) if f.get(qn("w:fldCharType")) == "end")
+    ins = [i for i in p.iter(qn("w:ins")) if i.getparent().tag == qn("w:p")]
+    assert all(i.getparent().index(i) < p.index(end.getparent()) for i in ins), "inside"
+
+
+def test_removed_field_is_deleted_with_its_code(tmp_path):
+    _, new = _round_trip(tmp_path, _ref_citation, lambda t: t.replace(" [19]", ""), _rev())
+    (p,) = new
+    accepted = _accept(p)
+    assert accepted.find(f".//{qn('w:instrText')}") is None
+    assert accepted.find(f".//{qn('w:fldChar')}") is None
+    assert _text(accepted) == "Shown in for details."
+    assert _text(_reject(p)) == "Shown in [19] for details."
+
+
 def test_block_granularity_rewrites_the_whole_paragraph(tmp_path):
     _, new = _round_trip(
         tmp_path,
