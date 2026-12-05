@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from academia.core.errors import UsageError
 from academia.read.state import mark_step
 
 if TYPE_CHECKING:
@@ -70,7 +71,9 @@ def run_ingest(
     _ensure(topic_dir / "ingest")
 
     if not manifest_path.exists():
-        raise FileNotFoundError(f"{manifest_path} not found. Run acquire step first.")
+        raise UsageError(
+            f"{manifest_path} not found. Run `academia-read acquire --topic <slug>` first."
+        )
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     papers = manifest.get("papers", [])

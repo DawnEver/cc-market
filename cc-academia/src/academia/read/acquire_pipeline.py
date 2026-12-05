@@ -10,6 +10,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from academia.core.errors import UsageError
+from academia.documents.acquire.verify import sha256_file, validate_pdf
+
 ARTIFACT_VERSION = 1
 
 INCLUDED_DECISIONS = {"include", "maybe"}
@@ -33,26 +36,10 @@ CSV_FIELDS = [
 ]
 
 
-# ---------------------------------------------------------------------------
-# Shared PDF utilities
-# ---------------------------------------------------------------------------
-
-
-# Canonical definitions live in acquire.verify; re-exported here so the many
-# existing `from pipeline.acquire import validate_pdf` callers keep working.
-from academia.documents.acquire.verify import (  # noqa: E402
-    safe_filename,
-    sha256_file,
-    validate_pdf,
-)
-
 __all__ = [
     "approve_download_queue",
     "manifest_rows",
     "match_manual_drop",
-    "safe_filename",
-    "sha256_file",
-    "validate_pdf",
     "write_download_manifest",
     "write_download_queue",
 ]
@@ -75,7 +62,7 @@ def _read_screening(path: Path) -> list[dict[str, Any]]:
                 continue
             value = json.loads(line)
             if not isinstance(value, dict):
-                raise ValueError(f"{path}:{line_number} must contain a JSON object")
+                raise UsageError(f"{path}:{line_number} must contain a JSON object")
             rows.append(value)
         return rows
     # CSV
@@ -84,7 +71,7 @@ def _read_screening(path: Path) -> list[dict[str, Any]]:
         required = {"candidate_id", "decision"}
         missing = required - set(reader.fieldnames or [])
         if missing:
-            raise ValueError(f"{path} missing required columns: {', '.join(sorted(missing))}")
+            raise UsageError(f"{path} missing required columns: {', '.join(sorted(missing))}")
         return [{k: _normalize_cell(v) for k, v in row.items()} for row in reader]
 
 
@@ -199,14 +186,17 @@ def write_download_queue(
 def approve_download_queue(queue_path: Path, candidate_ids: list[str], approved_by: str) -> int:
     """Approve selected queue entries and record the approver identity."""
     if not approved_by.strip():
-        raise ValueError("approved_by is required")
+        raise UsageError("approved_by is required; pass --approved-by <name> to acquire")
 
     artifact = json.loads(queue_path.read_text(encoding="utf-8"))
     requested = set(candidate_ids)
     known = {str(item.get("candidate_id", "")) for item in artifact.get("items", [])}
     missing = requested - known
     if missing:
-        raise ValueError(f"unknown candidate ids: {', '.join(sorted(missing))}")
+        raise UsageError(
+            f"unknown candidate ids: {', '.join(sorted(missing))}; --candidate-id must name "
+            "a candidate in the download queue (rerun acquire with --rebuild-queue to refresh it)"
+        )
 
     timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
     artifact.setdefault("screening_confirmation", {}).update(
@@ -347,14 +337,6 @@ def match_manual_drop(queue_path: Path, run_dir: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def _load_matches(path: Path) -> list[dict[str, Any]]:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    rows = data.get("matches") if isinstance(data, dict) else data
-    if not isinstance(rows, list):
-        raise ValueError("matches input must be an array or an object with a matches array")
-    return rows
-
-
 def _build_papers(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     papers: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -363,9 +345,9 @@ def _build_papers(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         title = str(row.get("title") or "").strip()
         raw_path = str(row.get("pdf_path") or "").strip()
         if not cid or not title or not raw_path:
-            raise ValueError("each match requires candidate_id, title, and pdf_path")
+            raise UsageError("each match requires candidate_id, title, and pdf_path")
         if cid in seen:
-            raise ValueError(f"duplicate candidate_id: {cid}")
+            raise UsageError(f"duplicate candidate_id: {cid}")
         seen.add(cid)
 
         pdf_path = Path(raw_path).expanduser().resolve()
@@ -373,7 +355,7 @@ def _build_papers(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
         questions = row.get("reading_questions") or []
         if not isinstance(questions, list) or not all(isinstance(q, str) for q in questions):
-            raise ValueError(f"reading_questions must be a string array for {cid}")
+            raise UsageError(f"reading_questions must be a string array for {cid}")
 
         papers.append(
             {
@@ -391,17 +373,14 @@ def _build_papers(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def write_download_manifest(
-    source: Path | list[dict[str, Any]], out_dir: Path, write_md: bool = False
+    rows: list[dict[str, Any]], out_dir: Path, write_md: bool = False
 ) -> int:
-    """Create a validated pre-ingest PDF download manifest.
+    """Create a validated pre-ingest PDF download manifest from matched rows.
 
-    Accepts either already-built rows (the ledger path) or a legacy match
-    report on disk. By default only writes the JSON manifest
-    pass
-    *write_md=True* for the human-readable markdown handoff file.
+    Writes the JSON manifest; *write_md=True* also writes the human-readable
+    markdown handoff file.
     """
-    rows = _load_matches(source) if isinstance(source, Path) else list(source)
-    papers = _build_papers(rows)
+    papers = _build_papers(list(rows))
     generated_at = datetime.now(UTC).isoformat()
     # Stable, content-derived manifest id: the same set of papers always yields
     # the same id, which keeps re-acquisition idempotent.

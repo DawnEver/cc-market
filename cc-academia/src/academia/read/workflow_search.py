@@ -71,12 +71,12 @@ def run_search(
     Returns:
         Dict with keys: queries_path, probe_results, candidates_count, screening_packet_path
     """
-    from academia.core.errors import EXIT_SOURCE, SourceError
+    from academia.core.errors import EXIT_SOURCE, SourceError, UsageError
     from academia.read.schema import load_data
     from academia.read.screen import write_screening_packet
     from academia.read.search import failure_reasons, run_dedupe_rank, run_probe
     from academia.read.search import run_search as _run_search
-    from academia.sources import get_source
+    from academia.sources import SOURCE_FACTORIES, get_source
     from academia.sources.base import PaperSource
 
     mark_step(topic_dir, "search", "in_progress")
@@ -99,19 +99,22 @@ def run_search(
     for name in provider:
         try:
             prov_instances.append(get_source(name))
-        except ValueError:
+        except UsageError:
             print(f"  skip unknown provider: {name}")
 
     if not prov_instances:
-        raise ValueError(f"No valid providers found from: {provider}")
+        raise UsageError(
+            f"No valid providers found from: {provider}; pass --provider with one of: "
+            + ", ".join(sorted(SOURCE_FACTORIES))
+        )
 
     brief_path = topic_dir / "research_brief.toml"
     queries_path = topic_dir / "queries.toml"
     search_dir = _ensure(topic_dir / "search")
 
     if not brief_path.exists():
-        raise FileNotFoundError(
-            f"research_brief.toml not found in {topic_dir}. Run define step first."
+        raise UsageError(
+            f"research_brief.toml not found in {topic_dir}. Write it first (literature-review skill, define step)."
         )
 
     result: dict[str, Any] = {

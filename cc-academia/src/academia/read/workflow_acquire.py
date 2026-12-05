@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from academia.core.errors import UsageError
 from academia.read.state import mark_step
 
 if TYPE_CHECKING:
@@ -87,7 +88,9 @@ def run_acquire(
     handoff_dir = _ensure(topic_dir / "handoff")
 
     if not screening_path.exists():
-        raise FileNotFoundError(f"{screening_path} not found. Run search & screen step first.")
+        raise UsageError(
+            f"{screening_path} not found. Run `academia-read search` and `academia-read import-screening` first."
+        )
 
     result: dict[str, Any] = {
         "queue_path": str(download_dir / "download_queue.json"),

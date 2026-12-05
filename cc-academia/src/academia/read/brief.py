@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from academia.core.errors import UsageError
 from academia.read.schema import dump_data, load_data, require_keys
 
 SCOPE_FIELDS = (
@@ -20,10 +21,10 @@ SCOPE_FIELDS = (
 
 
 def load_brief(path: Path) -> dict[str, Any]:
-    """Load a research brief, rejecting non-object YAML documents."""
+    """Load a research brief, rejecting a document that is not a TOML table."""
     data = load_data(path)
     if not isinstance(data, dict):
-        raise ValueError(f"{path} must contain a YAML object")
+        raise UsageError(f"{path} must contain a TOML table")
     return data
 
 
@@ -38,14 +39,14 @@ def resolve_brief_path(queries_path: Path, plan: dict[str, Any]) -> Path | None:
     if not isinstance(brief_ref, dict):
         return None
     if queries_path is None:
-        raise ValueError("queries path is required to validate the approved research brief")
+        raise UsageError("queries path is required to validate the approved research brief")
 
     run_dir = queries_path.resolve().parent
     candidate = (run_dir / str(brief_ref.get("path") or "research_brief.toml")).resolve()
     try:
         candidate.relative_to(run_dir)
     except ValueError as error:
-        raise ValueError("research brief path must stay inside the run directory") from error
+        raise UsageError("research brief path must stay inside the run directory") from error
     return candidate
 
 
@@ -79,7 +80,7 @@ def scope_payload(brief: dict[str, Any]) -> dict[str, Any]:
 
 
 def scope_sha256(brief: dict[str, Any]) -> str:
-    """Hash research scope deterministically, independent of YAML formatting."""
+    """Hash research scope deterministically, independent of TOML formatting."""
     canonical = json.dumps(
         scope_payload(brief),
         ensure_ascii=False,
@@ -121,20 +122,20 @@ def assert_approved(brief: dict[str, Any]) -> None:
     """Raise when a brief lacks approval or changed after approval."""
     approval = brief.get("approval")
     if not isinstance(approval, dict) or approval.get("approved") is not True:
-        raise ValueError("research brief is not approved; run confirm-brief")
+        raise UsageError("research brief is not approved; run confirm-brief")
     if approval.get("research_scope_sha256") != scope_sha256(brief):
-        raise ValueError("research brief changed after approval; run confirm-brief again")
+        raise UsageError("research brief changed after approval; run confirm-brief again")
 
 
 def confirm_brief(path: Path, approved_by: str = "user") -> dict[str, Any]:
     """Validate, approve, and persist a research brief."""
     identity = approved_by.strip()
     if not identity:
-        raise ValueError("approved_by must not be empty")
+        raise UsageError("approved_by must not be empty")
     brief = load_brief(path)
     errors = validate_brief(brief)
     if errors:
-        raise ValueError("invalid research brief:\n" + "\n".join(errors))
+        raise UsageError("invalid research brief:\n" + "\n".join(errors))
 
     brief["approval"] = {
         "approved": True,
@@ -144,7 +145,7 @@ def confirm_brief(path: Path, approved_by: str = "user") -> dict[str, Any]:
     }
     errors = validate_brief(brief)
     if errors:
-        raise ValueError("invalid confirmed research brief:\n" + "\n".join(errors))
+        raise UsageError("invalid confirmed research brief:\n" + "\n".join(errors))
 
     dump_data(brief, path)
     return brief

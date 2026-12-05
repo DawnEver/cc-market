@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from academia.core.errors import EXIT_SOURCE
+from academia.core.errors import EXIT_SOURCE, UsageError
 from academia.core.http import ACCOUNT_STATUSES, error_status
 
 # Provider factory lives in the providers package; re-exported for callers.
@@ -27,7 +27,7 @@ from academia.sources.base import PaperSource
 def _query_expression(query: dict[str, Any]) -> str:
     expr = str(query.get("expression", "")).strip()
     if not expr:
-        raise ValueError(f"query {query.get('query_id', '?')} has no expression")
+        raise UsageError(f"query {query.get('query_id', '?')} has no expression")
     return expr
 
 
@@ -204,22 +204,22 @@ def run_probe(
 
     plan = load_data(queries_path)
     if not isinstance(plan, dict):
-        raise ValueError(f"{queries_path} must contain a YAML object")
+        raise UsageError(f"{queries_path} must contain a TOML table")
 
     if not allow_unapproved_plan:
         require_approved_plan(plan, queries_path=queries_path)
 
     query_list = plan.get("queries", [])
     if not isinstance(query_list, list) or not query_list:
-        raise ValueError("queries.toml does not contain any queries")
+        raise UsageError("queries.toml does not contain any queries")
 
     enabled = [q for q in query_list if isinstance(q, dict) and q.get("enabled") is True]
     if query_id:
         enabled = [q for q in enabled if q.get("query_id") == query_id]
         if not enabled:
-            raise ValueError(f"enabled query id not found: {query_id}")
+            raise UsageError(f"enabled query id not found: {query_id}")
     if not enabled:
-        raise ValueError("queries.toml does not contain any enabled queries")
+        raise UsageError("queries.toml does not contain any enabled queries")
 
     # Namespace per provider so multi-provider runs never overwrite each other.
     probe_dir = out_dir / "probe" / provider.name
@@ -425,17 +425,17 @@ def run_search(
 
     plan = load_data(queries_path)
     if not isinstance(plan, dict):
-        raise ValueError(f"{queries_path} must contain a YAML object")
+        raise UsageError(f"{queries_path} must contain a TOML table")
 
     if not allow_unapproved_plan:
         require_approved_plan(plan, queries_path=queries_path)
 
     if not (1 <= max_pages <= 100 and 1 <= rows_per_page <= 100 and delay_seconds >= 0):
-        raise ValueError("max_pages/rows_per_page must be 1..100; delay must be non-negative")
+        raise UsageError("max_pages/rows_per_page must be 1..100; delay must be non-negative")
 
     query_list = plan.get("queries", [])
     if not isinstance(query_list, list):
-        raise ValueError("queries.toml does not contain any queries")
+        raise UsageError("queries.toml does not contain any queries")
 
     enabled = [q for q in query_list if isinstance(q, dict) and q.get("enabled") is True]
     if query_id:
@@ -444,17 +444,20 @@ def run_search(
     # Validate evaluation eligibility
     if not allow_unapproved_plan:
         if evaluation_path is None or not evaluation_path.exists():
-            raise ValueError("query evaluation is required before full metadata search")
+            raise UsageError(
+                "query evaluation is required before full metadata search; run "
+                "`academia-read search` without --skip-probe"
+            )
         eval_artifact = load_data(evaluation_path)
         if not isinstance(eval_artifact, dict) or eval_artifact.get(
             "queries_sha256"
         ) != query_plan_sha256(plan):
-            raise ValueError(
-                "query evaluation belongs to a different query plan; run evaluate-queries again"
+            raise UsageError(
+                "query evaluation belongs to a different query plan; rerun `academia-read search` without --skip-probe"
             )
         suggestions = eval_artifact.get("suggestions")
         if not isinstance(suggestions, list):
-            raise ValueError("query evaluation must contain suggestions")
+            raise UsageError("query evaluation must contain suggestions")
         by_id = {
             str(item.get("query_id")): item
             for item in suggestions
@@ -465,9 +468,9 @@ def run_search(
             qid = str(q.get("query_id", ""))
             ev = by_id.get(qid)
             if ev is None:
-                raise ValueError(f"query evaluation is missing enabled query: {qid}")
+                raise UsageError(f"query evaluation is missing enabled query: {qid}")
             if ev.get("eligible_for_full_search") is not True:
-                raise ValueError(
+                raise UsageError(
                     f"query is not eligible for full search: {qid} ({ev.get('classification', 'unknown')})"
                 )
             eligible.append(q)

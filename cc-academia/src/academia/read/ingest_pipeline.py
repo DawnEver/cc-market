@@ -12,7 +12,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from academia.read.acquire_pipeline import sha256_file, validate_pdf
+from academia.core.errors import UsageError
+from academia.documents.acquire.verify import sha256_file, validate_pdf
 from academia.read.schema import require_keys
 
 ARTIFACT_VERSION = 1
@@ -128,7 +129,10 @@ def decompose_pdfs(
     When *candidate_ids* is given, only those papers are processed.
     """
     if not confirmed_by_user:
-        raise ValueError("PDF decomposition requires explicit user confirmation")
+        raise UsageError(
+            "PDF decomposition requires the user's confirmation (confirmed_by_user=True); "
+            "run `academia-read ingest --topic <slug>`, whose --dry-run lists what it will decompose"
+        )
 
     manifest_path = manifest_path.expanduser().resolve()
     manifest_bytes = manifest_path.read_bytes()
@@ -137,7 +141,7 @@ def decompose_pdfs(
     # Validate manifest has required shape
     manifest_errors = require_keys(manifest, "papers", "manifest_id")
     if manifest_errors:
-        raise ValueError(f"invalid manifest — missing: {manifest_errors}")
+        raise UsageError(f"invalid manifest — missing: {manifest_errors}")
 
     run_dir = run_dir.expanduser().resolve()
     ingest_root = run_dir / "ingest"
@@ -146,7 +150,10 @@ def decompose_pdfs(
     ingests: list[dict[str, Any]] = []
     all_ids = [str(p["candidate_id"]) for p in manifest["papers"]]
     if len(all_ids) != len(set(all_ids)):
-        raise ValueError("download manifest contains duplicate candidate_id values")
+        raise UsageError(
+            "download manifest contains duplicate candidate_id values; rebuild it with "
+            "`academia-read acquire --topic <slug>` or `academia-read repair --topic <slug>`"
+        )
 
     papers = manifest["papers"]
     if candidate_ids is not None:
@@ -183,7 +190,10 @@ def decompose_pdfs(
             shutil.copy2(pdf_path, staged)
             validate_pdf(staged)
             if sha256_file(staged) != str(paper["sha256"]):
-                raise ValueError(f"PDF SHA-256 changed: {pdf_path}")
+                raise UsageError(
+                    f"PDF SHA-256 changed since the manifest was written: {pdf_path}; "
+                    "rebuild the manifest with `academia-read repair --topic <slug>`"
+                )
 
             _ingest_one(staged, temp_dir)
             staged.unlink()

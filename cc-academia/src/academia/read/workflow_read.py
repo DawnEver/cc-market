@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from academia.core.errors import UsageError
 from academia.read.cards import load_cards
 
 if TYPE_CHECKING:
@@ -118,7 +119,9 @@ def run_read(
     ingest_dir = ingest_output_dir(topic_dir, candidate_id)
     paper_md = ingest_dir / "1-paper-text" / "paper.md"
     if not paper_md.exists():
-        raise FileNotFoundError(f"Paper not decomposed: {paper_md}. Run ingest step first.")
+        raise UsageError(
+            f"Paper not decomposed: {paper_md}. Run `academia-read ingest --topic <slug> --paper <id>` first."
+        )
 
     paper_text = paper_md.read_text(encoding="utf-8")
     # Also collect per-section markdown
@@ -195,7 +198,9 @@ def run_synthesize(
 
     cards = load_cards(topic_dir, paper_ids)
     if not cards:
-        raise ValueError("No paper cards found. Deep-read some papers first.")
+        raise UsageError(
+            "No paper cards found. Deep-read papers first with `academia-read read --topic <slug> --paper <id>`."
+        )
 
     synthesis = compare_papers(cards, model_spec=model, language=output_language(topic_dir))
 

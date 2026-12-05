@@ -10,14 +10,10 @@ import rtoml
 
 
 def load_data(path: Path) -> Any:
-    """Load TOML, YAML (legacy), or JSON data from path."""
+    """Load TOML (``.toml``) or JSON (any other suffix) data from path."""
     with path.open("r", encoding="utf-8") as f:
-        if path.suffix.lower() in {".toml"}:
+        if path.suffix.lower() == ".toml":
             return rtoml.load(f)
-        if path.suffix.lower() in {".yaml", ".yml"}:
-            import yaml
-
-            return yaml.safe_load(f)
         return json.load(f)
 
 

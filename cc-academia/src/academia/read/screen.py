@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from academia.core.errors import UsageError
 from academia.read.models import Candidate, ScreeningDecision
 
 _META = ("title", "publication_year", "publication_title", "doi", "html_url", "pdf_url")
@@ -70,9 +71,11 @@ def _index(path: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
     for r in rows:
         cid = str(r.get("candidate_id", "")).strip()
         if not cid:
-            raise ValueError("candidate_id is required")
+            raise UsageError(
+                f"{path}: a row has no candidate_id; rerun `academia-read search` to rebuild it"
+            )
         if cid in idx:
-            raise ValueError(f"duplicate candidate id: {cid}")
+            raise UsageError(f"duplicate candidate id: {cid}")
         order.append(cid)
         idx[cid] = r
     return order, idx
@@ -82,24 +85,24 @@ def _validate(row: dict[str, Any], has_abstract: bool) -> dict[str, Any]:
     cid = str(row.get("candidate_id", "")).strip()
     d = str(row.get("decision", "")).strip().lower()
     if d not in _DECISIONS:
-        raise ValueError(f"{cid}: decision must be include, maybe, or exclude")
+        raise UsageError(f"{cid}: decision must be include, maybe, or exclude")
     cf = row.get("confidence")
     if not isinstance(cf, (int, float)) or isinstance(cf, bool) or not 0 <= cf <= 1:
-        raise ValueError(f"{cid}: confidence must be 0-1")
+        raise UsageError(f"{cid}: confidence must be 0-1")
     p = str(row.get("download_priority", "")).strip().lower()
     if p not in _PRIORITIES:
-        raise ValueError(f"{cid}: download_priority must be none, low, medium, or high")
+        raise UsageError(f"{cid}: download_priority must be none, low, medium, or high")
     lists: dict[str, list[str]] = {}
     for f in _LISTS:
         vals = row.get(f)
         if not isinstance(vals, list) or any(not isinstance(v, str) or not v.strip() for v in vals):
-            raise ValueError(f"{cid}: {f} must be an array of non-empty strings")
+            raise UsageError(f"{cid}: {f} must be an array of non-empty strings")
         lists[f] = [v.strip() for v in vals]
     if not has_abstract:
         if d == "include":
-            raise ValueError(f"{cid}: missing abstract cannot be included")
+            raise UsageError(f"{cid}: missing abstract cannot be included")
         if not lists["uncertainties"]:
-            raise ValueError(f"{cid}: missing abstract requires at least one uncertainty")
+            raise UsageError(f"{cid}: missing abstract requires at least one uncertainty")
     decision = ScreeningDecision(
         candidate_id=cid,
         decision=d,
@@ -114,23 +117,31 @@ def _validate(row: dict[str, Any], has_abstract: bool) -> dict[str, Any]:
 def import_agent_screening(candidates_path: Path, batch_paths: list[Path], out_dir: Path) -> int:
     """Validate and merge agent-authored screening batches."""
     if not batch_paths:
-        raise ValueError("at least one batch is required")
+        raise UsageError("at least one batch is required")
     order, candidates = _index(candidates_path)
     decisions: dict[str, dict[str, Any]] = {}
     for bp in batch_paths:
         for row in _read_jsonl(bp):
             cid = str(row.get("candidate_id", "")).strip()
             if not cid:
-                raise ValueError(f"{bp}: candidate_id is required")
+                raise UsageError(
+                    f"{bp}: a row has no candidate_id; fix the batch and rerun import-screening"
+                )
             if cid in decisions:
-                raise ValueError(f"duplicate candidate id: {cid}")
+                raise UsageError(f"duplicate candidate id: {cid}")
             decisions[cid] = row
     unknown = sorted(set(decisions) - set(candidates))
     if unknown:
-        raise ValueError(f"unknown candidate ids: {', '.join(unknown)}")
+        raise UsageError(
+            f"unknown candidate ids: {', '.join(unknown)}; batches may only decide candidates "
+            f"in {candidates_path.name}. Fix the batch and rerun import-screening"
+        )
     missing = sorted(set(candidates) - set(decisions))
     if missing:
-        raise ValueError(f"missing screening decisions: {', '.join(missing)}")
+        raise UsageError(
+            f"missing screening decisions: {', '.join(missing)}; add them to a batch "
+            "(another --batch) and rerun import-screening"
+        )
     merged: list[dict[str, Any]] = []
     for cid in order:
         c = candidates[cid]

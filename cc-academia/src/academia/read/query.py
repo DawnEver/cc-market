@@ -12,6 +12,7 @@ from typing import Any
 
 import rtoml
 
+from academia.core.errors import UsageError
 from academia.read.brief import (
     assert_approved,
     load_brief,
@@ -48,26 +49,16 @@ def query_plan_sha256(plan: dict[str, Any]) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def _compat_queries_sha256(plan: dict[str, Any]) -> str:
-    """Legacy hash for plans confirmed before research briefs were introduced."""
-    canonical = json.dumps(
-        plan.get("queries"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-
-
 def require_approved_plan(plan: dict[str, Any], queries_path: Path | None = None) -> None:
     """Raise if the query plan is not approved or changed after approval."""
     approval = plan.get("approval")
     if not isinstance(approval, dict) or approval.get("approved") is not True:
-        raise ValueError("query plan is not approved; run confirm-queries")
+        raise UsageError("query plan is not approved; run confirm-queries")
 
     actual = approval.get("queries_sha256")
     current = query_plan_sha256(plan)
-    if actual != current and not (
-        not plan.get("brief_ref") and actual == _compat_queries_sha256(plan)
-    ):
-        raise ValueError("query plan changed after approval; run confirm-queries again")
+    if actual != current:
+        raise UsageError("query plan changed after approval; run confirm-queries again")
 
     # Cross-validate against the linked research brief when present.
     brief_path = resolve_brief_path(queries_path, plan)
@@ -82,7 +73,7 @@ def require_approved_plan(plan: dict[str, Any], queries_path: Path | None = None
         or brief_ok.get("research_scope_sha256") != current_scope
         or expected != current_scope
     ):
-        raise ValueError(
+        raise UsageError(
             "research brief changed after approval; run confirm-brief and confirm-queries again"
         )
 
@@ -91,17 +82,17 @@ def confirm_queries(run_dir: Path, approved_by: str = "user") -> int:
     """Validate and approve a queries.toml plan against its research brief."""
     queries_path = run_dir / "queries.toml"
     if not queries_path.exists():
-        raise FileNotFoundError(f"{queries_path} does not exist")
+        raise UsageError(f"{queries_path} does not exist")
 
     data = load_data(queries_path)
     if not isinstance(data, dict):
-        raise ValueError(f"{queries_path} must contain a YAML object")
+        raise UsageError(f"{queries_path} must contain a TOML table")
 
     errors = require_keys(data, "queries")
     if errors:
-        raise ValueError(f"invalid queries.toml — missing: {errors}")
+        raise UsageError(f"invalid queries.toml — missing: {errors}")
     if not isinstance(data.get("queries"), list):
-        raise ValueError("queries.toml: 'queries' must be a list")
+        raise UsageError("queries.toml: 'queries' must be a list")
 
     brief_ref = data.get("brief_ref")
     if isinstance(brief_ref, dict):
@@ -110,7 +101,7 @@ def confirm_queries(run_dir: Path, approved_by: str = "user") -> int:
         assert_approved(brief)
         current_scope = scope_sha256(brief)
         if brief_ref.get("research_scope_sha256") != current_scope:
-            raise ValueError("queries do not reference the current approved research brief")
+            raise UsageError("queries do not reference the current approved research brief")
 
         selected_ids = {
             str(c.get("concept_id"))
@@ -122,7 +113,7 @@ def confirm_queries(run_dir: Path, approved_by: str = "user") -> int:
                 continue
             unknown = set(query.get("concept_ids", [])) - selected_ids
             if unknown:
-                raise ValueError(
+                raise UsageError(
                     "query references unselected or unknown concepts: " + ", ".join(sorted(unknown))
                 )
 
@@ -160,7 +151,7 @@ def evaluate_queries(
     plan = load_data(queries_path)
     query_list = plan.get("queries", [])
     if not isinstance(query_list, list) or not query_list:
-        raise ValueError(f"{queries_path} does not contain any queries")
+        raise UsageError(f"{queries_path} does not contain any queries")
 
     queries = {
         str(q.get("query_id") or q.get("id") or "").strip(): q
@@ -168,7 +159,7 @@ def evaluate_queries(
         if isinstance(q, dict) and q.get("enabled") is not False
     }
     if not queries:
-        raise ValueError(f"{queries_path} does not contain any enabled queries")
+        raise UsageError(f"{queries_path} does not contain any enabled queries")
 
     probe_by_id: dict[str, dict[str, Any]] = {}
     with probe_results_path.open("r", encoding="utf-8") as handle:

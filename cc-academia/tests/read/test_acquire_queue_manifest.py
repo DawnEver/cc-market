@@ -13,12 +13,11 @@ import pytest
 
 from academia.documents.acquire import ledger
 from academia.documents.acquire.types import DownloadRecord, Outcome
-from academia.documents.acquire.verify import sha256_file
+from academia.documents.acquire.verify import sha256_file, validate_pdf
 from academia.read.acquire_pipeline import (
     approve_download_queue,
     manifest_rows,
     match_manual_drop,
-    validate_pdf,
     write_download_manifest,
     write_download_queue,
 )
