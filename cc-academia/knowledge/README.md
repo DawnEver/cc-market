@@ -16,7 +16,7 @@ academia write lint-prose | lint-table | check-data | check-figure | page-budget
 
 - The index has one line per item an agent must judge (`id — first sentence`) plus the effective dimension values.
   Items checked by lint never enter it: a lint hit names its rule id and a one-line remedy.
-- Every write combination stays within 25 items (`tests/check/test_disclosure.py`); a new item is paid for by a
+- Every write combination stays within 25 items (`tests/knowledge/test_disclosure.py`); a new item is paid for by a
   merge or by a move to lint.
 - A paper selects its sources in `<paper>/.academia/profile.tsv` (`genre`, `venue`, `field`, `preset`, project `dimension`
   values) beside `vocabulary.tsv`, `numbers.tsv`, `figures.tsv` and `decisions.md`.

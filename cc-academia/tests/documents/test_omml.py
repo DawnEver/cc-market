@@ -2,6 +2,10 @@
 
 import pytest
 
+from conftest import extra
+
+pytest.importorskip(**extra("docx"))
+
 from academia.documents import omml
 from academia.documents.ooxml import qn
 

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-pytest.importorskip("matplotlib")
+from conftest import extra
+
+pytest.importorskip(**extra("plot"))
 
 
 def test_year_plot_uses_the_figure_library_style(tmp_path):

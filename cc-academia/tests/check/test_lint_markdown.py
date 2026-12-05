@@ -152,7 +152,7 @@ def test_slash_of_known_units_is_not_a_list():
 
 
 def _tutorial_cfg():
-    from .helpers import cleanup, profile, tmp_tree
+    from knowledge_tree import cleanup, profile, tmp_tree
 
     d = tmp_tree({".academia/profile.tsv": profile([["genre", "tutorial-proposal"]])})
     try:

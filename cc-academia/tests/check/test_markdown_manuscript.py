@@ -9,8 +9,7 @@ import json
 from academia.check.prose import lint_source, prepare
 from academia.documents.source import parse
 from academia.knowledge.resolve import resolve
-
-from .helpers import cleanup, profile, run_cli, tmp_tree
+from knowledge_tree import cleanup, profile, run_cli, tmp_tree
 
 IEEE = resolve(None, extra={"venue": ["ieee"]})
 

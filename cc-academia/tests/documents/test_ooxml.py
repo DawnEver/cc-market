@@ -7,6 +7,7 @@ import pytest
 
 import academia
 from academia.documents import ooxml
+from conftest import extra
 
 SRC = Path(academia.__file__).parent
 
@@ -24,9 +25,9 @@ def test_qn_rejects_an_unknown_prefix_naming_the_table():
         ooxml.qn("zz:p")
 
 
-@pytest.mark.parametrize("library", ["docx", "pptx"])
-def test_table_agrees_with_the_office_libraries(library):
-    ns = pytest.importorskip(f"{library}.oxml.ns")
+@pytest.mark.parametrize(("name", "library"), [("docx", "docx"), ("slides", "pptx")])
+def test_table_agrees_with_the_office_libraries(name, library):
+    ns = pytest.importorskip(**extra(name, module=f"{library}.oxml.ns"))
     table = ns._nsmap if library == "pptx" else ns.nsmap  # pptx exposes nsmap() as a function
     for prefix, uri in table.items():
         if prefix in ooxml.NS:

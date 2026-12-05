@@ -10,8 +10,7 @@ import pytest
 from academia.check.prose import lint_source, prepare, spelling
 from academia.documents.tex import sentences
 from academia.knowledge.resolve import resolve
-
-from .helpers import PRESET_ID, cleanup, profile, run_cli, tmp_tree, tsv
+from knowledge_tree import PRESET_ID, cleanup, profile, run_cli, tmp_tree, tsv
 
 COMMON = resolve(None)
 _DIRS = []

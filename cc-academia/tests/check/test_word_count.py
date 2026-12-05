@@ -15,8 +15,8 @@ from academia.check.words import (
     thousands,
     tokenize,
 )
+from knowledge_tree import run_cli
 
-from .helpers import run_cli
 from .texcount_fixture import (
     CHAPTER_FIXTURE,
     EXPECTED_CHAPTER_SECTIONS,

@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from academia.core import extras
+
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
 
 
@@ -60,6 +62,18 @@ def scopus_authors() -> dict:
 def scopus_author() -> dict:
     """An author-retrieval response, which arrives wrapped in a one-item list."""
     return load_fixture("scopus_author.json")
+
+
+def extra(name: str, *, module: str | None = None) -> dict[str, str]:
+    """``pytest.importorskip`` arguments that skip, naming the extra and its install command, when the
+    optional extra *name* is missing; *module* overrides the module core.extras says proves it installed.
+
+    Use ``pytest.importorskip(**extra("docx"))`` at module level before importing code that needs it.
+    """
+    return {
+        "modname": module or extras.MODULES[name],
+        "reason": f"needs the '{name}' extra: uv sync --extra {name}",
+    }
 
 
 @pytest.fixture(autouse=True)

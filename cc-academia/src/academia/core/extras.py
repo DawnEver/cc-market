@@ -16,9 +16,11 @@ __all__ = ["MODULES", "installed", "require", "requiring"]
 #: extra name (pyproject optional-dependencies) -> the module it installs.
 MODULES = {
     "ai": "litellm",
+    "acquire": "requests",
     "browser": "playwright",
     "pdf": "paper_pdf_ingest",
     "plot": "matplotlib",
+    "zotero": "pyzotero",
     "embed": "numpy",
     "docx": "docx",
     "slides": "pptx",

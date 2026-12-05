@@ -12,8 +12,7 @@ from academia.check.numbers import check_registry, evaluate, hand_typed, numbers
 from academia.check.pages import count_pages, pages_from_log
 from academia.check.table import lint_tables
 from academia.knowledge.resolve import resolve
-
-from .helpers import cleanup, profile, run_cli, tmp_tree, tsv
+from knowledge_tree import cleanup, profile, run_cli, tmp_tree, tsv
 
 
 # ---- lint-table ----

@@ -80,6 +80,9 @@ other.
 | `ACADEMIA_DATA_ROOT` | `~/cc-academia-data` | where workflow data live |
 | `ACADEMIA_DB` | the platform's local application-state directory (`%LOCALAPPDATA%\cc-academia` on Windows, `~/Library/Application Support/cc-academia` on macOS, `$XDG_DATA_HOME/cc-academia` on Linux) | the accumulating store. Never under `Documents` or any folder a person would sync: WAL-mode SQLite and a file-level syncer corrupt each other |
 | `ACADEMIA_CONTACT` | unset | polite-pool address for OpenAlex, Crossref, ORCID |
+| `ACADEMIA_FACTS_SYNC` | off | `1` exports the portable facts (§ The store is a cache) |
+| `ACADEMIA_FACTS_DIR` | `cc-academia-facts` under the data root when export is on, else under home | the portable-facts folder; named, never guessed |
+| `ACADEMIA_DEVICE` | the host name | this machine's facts subdirectory |
 
 A file present in the override directory wins; anything absent falls back here.
 
@@ -280,7 +283,7 @@ belongs.
 - Data, not code: a word list, threshold or choice lives once in `knowledge/`;
   `src/academia/check/` holds mechanisms only. A new check is a rule row naming
   `lint:<id>`, an implementation listed in its module's `CHECKS`, and positive and
-  negative tests; `tests/check/test_resolve.py` fails when either side is missing.
+  negative tests; `tests/knowledge/test_resolve.py` fails when either side is missing.
 - Shared criteria, distinct roles: the `review-writing` agent (the author's
   review, target `own`) and the other `review-*` agents (target `submission`)
   read the same `criteria.tsv` files; only their procedures differ. The English
@@ -314,6 +317,12 @@ TDD, and no network. External APIs are exercised through recorded fixtures under
 `tests/fixtures/`; `tests/conftest.py` fails any test that opens a socket.
 Fixtures are scrubbed of subscriber identity before they are written, because
 this repository is public.
+
+`tests/` mirrors `src/academia/` (`tests/documents/docx/` tests `documents/docx/`); only the
+package-wide guards (`test_layers.py`, `test_manifests.py`) sit at the top. A test that needs an
+optional extra opens with `pytest.importorskip(**extra("<name>"))` (`tests/conftest.py`), so a bare
+`uv sync` skips it naming the extra and `uv sync --extra <name>`; the suite passes both with and
+without `--all-extras`.
 
 ## Details
 

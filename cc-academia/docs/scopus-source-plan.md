@@ -55,7 +55,7 @@ positions are `first`…`last` in list order; `author_position` returns `""` for
 someone not on the document and for a document listing no authors;
 `is_journal_article` separates an article from a conference paper.
 
-**Evidence**: `tests/test_sources_scopus.py`, fixture
+**Evidence**: `tests/sources/test_scopus.py`, fixture
 `tests/fixtures/scopus_documents.json`.
 
 ### 2. The four API traps, encoded
@@ -73,7 +73,7 @@ Each cost live debugging and each fails silently or misleadingly:
 normalises a single object to a one-item list; `coauthorship_query` builds
 `AU-ID(x) AND AUTH(y)` and never two `AUTH()` terms.
 
-**Evidence**: `tests/test_sources_scopus.py`; the `AUTH()` finding was observed
+**Evidence**: `tests/sources/test_scopus.py`; the `AUTH()` finding was observed
 directly against the live API.
 
 ### 3. `core/text.py` — person names
@@ -86,7 +86,7 @@ thing.
 survives; `person_name_key` does not re-split a surname a source already gave;
 `name_keys` returns two readings only when no comma settles the order.
 
-**Evidence**: `tests/test_core_text.py`. The multi-word surname is not
+**Evidence**: `tests/core/test_text.py`. The multi-word surname is not
 hypothetical — re-splitting `surname="Donoso Merlet"` is what lost a live match.
 
 ### 4. `scopus_id` as an identity
@@ -111,7 +111,7 @@ whose search failed, so it may hold no person row and no ORCID.
 stated one does; a correction imported into a fresh store attaches to the right
 person; a profile naming a system the store cannot apply is skipped, not stored.
 
-**Evidence**: `tests/test_facts.py`.
+**Evidence**: `tests/store/test_facts.py`.
 
 ### 6. Wiring
 

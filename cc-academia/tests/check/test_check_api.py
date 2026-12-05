@@ -9,8 +9,7 @@ import pytest
 
 from academia.check import numbers, pages, prose, table, words
 from academia.knowledge.resolve import resolve
-
-from .helpers import cleanup, profile, tmp_tree
+from knowledge_tree import cleanup, profile, tmp_tree
 
 
 def test_no_check_module_takes_an_argparse_namespace_or_prints():
