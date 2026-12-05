@@ -255,19 +255,6 @@ def write_all(
     csv_path = directory / "shortlist.csv"
     csv_path.write_text(render_csv(conn, rows), encoding="utf-8-sig")
 
-    # Older versions emitted six normalized detail CSVs. The comprehensive
-    # shortlist now embeds those one-to-many records as JSON cells, so delete
-    # stale files rather than leaving the output directory looking current.
-    for obsolete in (
-        "institutions.csv",
-        "education.csv",
-        "emails.csv",
-        "evidence.csv",
-        "coi-findings.csv",
-        "invitations.csv",
-    ):
-        (directory / obsolete).unlink(missing_ok=True)
-
     invitations = directory / "invitation-list.csv"
     invitations.write_text(render_invitation_list(rows, policy), encoding="utf-8-sig")
 

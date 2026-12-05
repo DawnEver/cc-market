@@ -6,6 +6,11 @@ build if they drift.
 
 ## [Unreleased]
 
+### Removed: dead PDF extractor and old-CSV cleanup
+
+- `academia.read.extract` (`extract_text_from_pdf`, `extract_sections`) is gone; nothing called it.
+- `referee` report writing no longer deletes the six detail CSVs only older versions wrote.
+
 ### Breaking: no approval identity in the download queue
 
 - `academia read acquire --approved-by` is gone, as are the `approved_by` parameter of
