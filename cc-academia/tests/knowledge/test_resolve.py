@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from academia import figure
-from academia.check import numbers, pages, prose, schedule, table
+from academia.check import numbers, pages, prose, prose_state, prose_vocabulary, schedule, table
 from academia.knowledge.load import (
     HEADERS,
     KINDS,
@@ -264,11 +264,14 @@ def test_field_weak_patterns_are_criteria_and_habits_replace_watch_lists():
 
 
 def test_lint_scope_maps_section_titles_to_parts():
-    assert prose.part_of("Abstract") == "abstract" and prose.part_of("Conclusion") == "conclusion"
-    assert prose.part_of("Loss Allocation Between Subspaces") == "body"
-    assert prose._in_scope("body", {"section": "Results"})
-    assert not prose._in_scope("body", {"section": "Introduction"})
-    assert prose._in_scope("prose,!introduction", {"section": "Abstract"})
+    assert (
+        prose_state.part_of("Abstract") == "abstract"
+        and prose_state.part_of("Conclusion") == "conclusion"
+    )
+    assert prose_state.part_of("Loss Allocation Between Subspaces") == "body"
+    assert prose_vocabulary._in_scope("body", {"section": "Results"})
+    assert not prose_vocabulary._in_scope("body", {"section": "Introduction"})
+    assert prose_vocabulary._in_scope("prose,!introduction", {"section": "Abstract"})
 
 
 def test_group1_merges_leave_no_orphan_rules_and_add_two_dimensions():

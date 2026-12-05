@@ -100,7 +100,8 @@ def test_every_lint_hit_names_a_rule_of_the_resolved_config():
     import re
     from pathlib import Path
 
-    from academia.check.prose import lint_source, prepare
+    from academia.check.prose import lint_source
+    from academia.check.prose_state import prepare
     from academia.check.table import lint_tables
 
     src = (

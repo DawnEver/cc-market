@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import json
 
-from academia.check.prose import lint_source, prepare
+from academia.check.prose import lint_source
+from academia.check.prose_state import prepare
 from academia.documents.source import parse
 from academia.knowledge.resolve import resolve
 from knowledge_tree import cleanup, profile, run_cli, tmp_tree

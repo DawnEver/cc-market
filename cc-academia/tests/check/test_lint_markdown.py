@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import copy
 
-from academia.check.prose import lint_source, prepare
+from academia.check.prose import lint_source
+from academia.check.prose_state import prepare
 from academia.documents.markdown import heading_role, md_units
 from academia.knowledge.resolve import resolve
 
@@ -100,7 +101,7 @@ def test_spelling_program_in_a_computer_sense_is_kept():
     cfg = copy.deepcopy(COMMON)
     cfg.dimensions["spelling.variant"] = {**cfg.dimensions["spelling.variant"]}
     st = prepare(cfg)
-    from academia.check.prose import spelling
+    from academia.check.prose_spelling import spelling
 
     def sp(s):
         return [h["word"] for h in spelling(s, "british", st)]
