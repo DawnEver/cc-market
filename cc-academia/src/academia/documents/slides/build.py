@@ -1,10 +1,10 @@
 """Build a deck from a template and a deck.toml spec.
 
 Usage:
-    academia-slides build <deck.toml> [output.pptx]
+    academia slides build <deck.toml> [output.pptx]
 
 A *pattern* is a slide of the template reused as a layout: its title, pictures, text boxes and
-tables become slots (numbered in reading order — see academia-slides inspect); every other shape is
+tables become slots (numbered in reading order — see academia slides inspect); every other shape is
 copied verbatim. Pattern slides are dropped from the output unless listed with `keep`.
 
 Spec (paths relative to the spec file):
@@ -42,6 +42,7 @@ from pptx import Presentation
 from pptx.util import Inches, Pt
 
 from academia.core import paths
+from academia.core.errors import UsageError
 from academia.documents.slides import lib
 
 FITS = ("contain", "cover", "stretch")
@@ -59,10 +60,10 @@ def _image_item(item, base):
         return None
     fit = item.get("fit", "contain")
     if fit not in FITS:
-        raise ValueError(f"unknown fit {fit!r}; use one of {FITS}")
+        raise UsageError(f"unknown fit {fit!r}; use one of {FITS}")
     path = _resolve(base, item["path"])
     if not path.is_file():
-        raise FileNotFoundError(f"image not found: {path}")
+        raise UsageError(f"image not found: {path}")
     return path, fit
 
 
@@ -102,7 +103,7 @@ def _render_slide(prs, pattern_slide, entry, static, base, slide_no, table_style
     counts = {k: sum(1 for v in labels.values() if v.startswith(k + "[")) for k in queues}
     for kind, items in queues.items():
         if len(items) > counts[kind]:
-            raise ValueError(
+            raise UsageError(
                 f"slide {slide_no}: {len(items)} {kind} item(s) given but pattern "
                 f"{entry['pattern']!r} has {counts[kind]} {kind} slot(s)"
             )
@@ -155,7 +156,7 @@ def _add_text_box(slide, item, slide_no):
     """One text box on a kept slide at its declared inches; same text syntax as a slot (equations, **bold**)."""
     missing = [k for k in ("text", *_BOX_KEYS) if k not in item]
     if missing:
-        raise ValueError(f"slide {slide_no}: add_texts entry lacks {', '.join(missing)} (inches)")
+        raise UsageError(f"slide {slide_no}: add_texts entry lacks {', '.join(missing)} (inches)")
     box = slide.shapes.add_textbox(*(Inches(float(item[k])) for k in _BOX_KEYS))
     box.text_frame.word_wrap = True
     run = box.text_frame.paragraphs[0].add_run()
@@ -169,7 +170,7 @@ def _add_table(slide, source_frame, source_part, item, slide_no):
     """A copy of a deck table (its own style) at the declared inches, re-gridded to the rows' column count."""
     missing = [k for k in ("rows", *_BOX_KEYS) if k not in item]
     if missing:
-        raise ValueError(f"slide {slide_no}: add_tables entry lacks {', '.join(missing)}")
+        raise UsageError(f"slide {slide_no}: add_tables entry lacks {', '.join(missing)}")
     rows = item["rows"]
     ncols = max(len(r) for r in rows)
     frame = lib.copy_shape(source_frame, source_part, slide)
@@ -200,7 +201,7 @@ def build(spec_path, output=None):
     root = spec_path.parent
     template = _resolve(root, spec["template"])
     if not template.is_file():
-        raise FileNotFoundError(f"template not found: {template}")
+        raise UsageError(f"template not found: {template}")
     base = _resolve(root, spec.get("base", "."))
     out = (
         Path(output)
@@ -212,14 +213,14 @@ def build(spec_path, output=None):
         )
     )
     if out.resolve() == template.resolve():
-        raise ValueError("refusing to overwrite the template; choose another output path")
+        raise UsageError("refusing to overwrite the template; choose another output path")
 
     prs = Presentation(template)
     original = list(prs.slides)
 
     def template_slide(n, what):
         if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(original):
-            raise ValueError(f"{what}: template slide {n!r} out of range 1..{len(original)}")
+            raise UsageError(f"{what}: template slide {n!r} out of range 1..{len(original)}")
         return original[n - 1]
 
     def style_source(name, p):
@@ -246,7 +247,7 @@ def build(spec_path, output=None):
         for item in entry.get("add_images", []):
             missing = [k for k in ("path", *_BOX_KEYS) if k not in item]
             if missing:
-                raise ValueError(f"slide {no}: add_images entry lacks {', '.join(missing)}")
+                raise UsageError(f"slide {no}: add_images entry lacks {', '.join(missing)}")
             path, fit = _image_item(item, base)
             box = _Box(*(Inches(float(item[k])) for k in _BOX_KEYS), name=Path(item["path"]).stem)
             _place_picture(slide, box, path, fit)
@@ -267,13 +268,13 @@ def build(spec_path, output=None):
             continue
         name = entry.get("pattern")
         if name not in patterns:
-            raise ValueError(f"slide {no}: unknown pattern {name!r}; defined: {sorted(patterns)}")
+            raise UsageError(f"slide {no}: unknown pattern {name!r}; defined: {sorted(patterns)}")
         pattern_slide, static, table_style = patterns[name]
         rendered = _render_slide(prs, pattern_slide, entry, static, base, no, table_style)
         add_extras(rendered, entry, no)
         order.append(rendered.slide_id)
     if not order:
-        raise ValueError("spec defines no slides")
+        raise UsageError("spec defines no slides")
 
     id_list = prs.slides._sldIdLst
     by_id = {int(s.get("id")): s for s in id_list}
@@ -283,7 +284,7 @@ def build(spec_path, output=None):
     for sid in order:
         el = by_id[sid]
         if sid in used:
-            raise ValueError(f"template slide id {sid} kept twice")
+            raise UsageError(f"template slide id {sid} kept twice")
         used.add(sid)
         id_list.append(el)
     for sid, el in by_id.items():

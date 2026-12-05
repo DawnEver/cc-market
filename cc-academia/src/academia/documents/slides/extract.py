@@ -1,9 +1,9 @@
 """Transcribe every text-bearing shape of a deck to anchored Markdown, for wording edits.
 
 Usage:
-    academia-slides extract <deck.pptx> [output.md]
+    academia slides extract <deck.pptx> [output.md]
 
-Each block starts with `<!-- s<slide_id>/<shape_id> -->` (the round-trip map; academia-slides reword
+Each block starts with `<!-- s<slide_id>/<shape_id> -->` (the round-trip map; academia slides reword
 patches text back by these ids). Text keeps indent levels (two spaces per level) and **bold**
 runs; tables become Markdown tables. The grammar is `mdformat`. Geometry is not part of this
 format — use deck.toml for layout. Never modifies the input deck.

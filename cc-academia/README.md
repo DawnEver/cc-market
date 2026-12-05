@@ -25,9 +25,9 @@ manifest refers to the other installation.
 | Manuscript writing | skill `write` (draft, revise, compress, figure, table, data) | invoke `write` |
 | Review of your own edit | skill `review` with target `own` (lint, `review-writing` agent, compile, page budget) | invoke `review` with `own` |
 | Writing knowledge | skills `field-reading`, `style-profiling`, `ruling-capture` | same names |
-| Word counts | skill `word-count` (`academia-write word-count`) | invoke `word-count` |
-| Word documents | skill `docx` (`academia-docx`: Markdown round trip, tracked-change render, compare, PDF; extra `docx`) | invoke `docx` |
-| Slide decks | skill `slides` (`academia-slides`: template patterns, lint, PowerPoint preview; extra `slides`) | invoke `slides` |
+| Word counts | skill `word-count` (`academia write word-count`) | invoke `word-count` |
+| Word documents | skill `docx` (`academia docx`: Markdown round trip, tracked-change render, compare, PDF; extra `docx`) | invoke `docx` |
+| Slide decks | skill `slides` (`academia slides`: template patterns, lint, PowerPoint preview; extra `slides`) | invoke `slides` |
 
 Literature review asks once for an output language (`workspace.toml` → `[output]
 language`, e.g. `"zh-CN"`, default `"en"`). Briefs, screening explanations, paper cards
@@ -43,18 +43,18 @@ on demand; everything a machine can check is left to lint, whose hits name the
 rule and its remedy:
 
 ```shell
-academia-write resolve --task write|review --scope <part>   # context index for an agent (one line per item)
-academia-write explain <id>                                  # one rule, criterion or dimension in full
-academia-write resolve [--md|--json|--criteria]              # full dump for humans; jurisdiction errors
-academia-write lint-prose [files] [--min error|warn|info]
-academia-write lint-table [files]
-academia-write check-data [--write]               # numbers.tsv -> numbers.tex (\val{id})
-academia-write page-budget [main.pdf]
-academia-write word-count [dir] [--target N]
-academia-write check-figure <script.py> <function> [--baseline layout.json]
+academia write resolve --task write|review --scope <part>   # context index for an agent (one line per item)
+academia write explain <id>                                  # one rule, criterion or dimension in full
+academia write resolve [--md|--json|--criteria]              # full dump for humans; jurisdiction errors
+academia write lint-prose [files] [--min error|warn|info]
+academia write lint-table [files]
+academia write check-data [--write]               # numbers.tsv -> numbers.tex (\val{id})
+academia write page-budget [main.pdf]
+academia write word-count [dir] [--target N]
+academia write check-figure <script.py> <function> [--baseline layout.json]
 ```
 
-Run each as `uv run --project "<plugin-root>" academia-write ...`. The figure library
+Run each as `uv run --project "<plugin-root>" academia write ...`. The figure library
 is `academia.figure` (extra `plot`). How the knowledge is organised (sources,
 objects, scope, presets, policy) and how to add to it: `knowledge/README.md`.
 
@@ -120,7 +120,7 @@ device, every record carrying the URL that stated it.
 This is off by default and never chooses a location on its own: the files hold
 real people's addresses and employment, so putting them in a shared or cloud
 folder has to be a deliberate act. Set `ACADEMIA_FACTS_SYNC=1` and
-`ACADEMIA_FACTS_DIR`; `academia-referee facts` runs it by hand and `academia doctor`
+`ACADEMIA_FACTS_DIR`; `academia referee facts` runs it by hand and `academia doctor`
 says where the folder is.
 
 ## Data sources

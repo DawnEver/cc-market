@@ -246,7 +246,7 @@ def test_cli_md_lists_rules_with_provenance_and_missing_profile_exits_2(
         ["resolve", "--project", str(knowledge_root())], tmp_path, capsys, monkeypatch
     )
     assert code == 2
-    assert "no .academia/profile.tsv; create one" in err
+    assert "no .academia/profile.tsv" in err and "fix: create one" in err
 
 
 def test_mapping_accounts_for_every_old_item_and_names_existing_rules(project_dir):

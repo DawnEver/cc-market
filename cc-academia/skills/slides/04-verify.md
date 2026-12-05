@@ -1,8 +1,8 @@
 # 04 — Verify (mandatory)
 
 ```bash
-academia-slides lint <deck.pptx>
-academia-slides preview <deck.pptx>     # → <deck dir>/preview/<stem>/contact.png
+academia slides lint <deck.pptx>
+academia slides preview <deck.pptx>     # → <deck dir>/preview/<stem>/contact.png
 ```
 
 1. Lint errors (`distorted-image`, `off-slide`) must be fixed before delivery.

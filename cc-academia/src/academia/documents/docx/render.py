@@ -1,11 +1,11 @@
 """markdown → docx patch-back renderer.
 
-Reads a `academia-docx extract` transcript (.md), walks the ORIGINAL template .docx
+Reads a `academia docx extract` transcript (.md), walks the ORIGINAL template .docx
 (which still carries the `ccxN` bookmarks), and patches each anchored block
 with the md's content. Original layout and styles survive; unanchored
 (new) blocks are inserted after the previous anchored block.
 
-Usage:  academia-docx render <input.md> <template.docx> [output.docx] [--author NAME]
+Usage:  academia docx render <input.md> <template.docx> [output.docx] [--author NAME]
             [--revision-granularity word|block] [--block-section TITLE]... [--no-track-changes]
 
 Review mode is the default: every change is a tracked change stamped with the
@@ -26,6 +26,7 @@ from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
+from academia.core.errors import UsageError
 from academia.documents.docx import anchors, transcript
 from academia.documents.docx.revisions import delete_block, enable_track_revisions, highest_id
 from academia.documents.docx.sync import insert_block, set_paragraph_md, sync_table
@@ -40,7 +41,7 @@ def render(md_path, docx_path, out_path, revision):
     if not same_file and os.path.exists(out_path):
         same_file = os.path.samefile(docx_path, out_path)
     if same_file:
-        raise ValueError("output path must not overwrite the template docx")
+        raise UsageError("output path must not overwrite the template docx")
 
     with open(md_path, encoding="utf-8") as f:
         md_text = f.read()
@@ -74,7 +75,7 @@ def render(md_path, docx_path, out_path, revision):
                 f"{anchor}: markdown expects {expected_kind}, template contains {actual_kind}"
             )
     if anchor_errors:
-        raise ValueError("invalid markdown anchors: " + "; ".join(anchor_errors))
+        raise UsageError("invalid markdown anchors: " + "; ".join(anchor_errors))
 
     kept = {block["anchor"] for block in blocks if block["anchor"]}
     for name, (kind, elm) in found.items():

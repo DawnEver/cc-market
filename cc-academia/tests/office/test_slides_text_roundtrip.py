@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from academia.core.errors import UsageError
+
 pytest.importorskip("pptx", reason="the slides extra is not installed")
 
 from pptx import Presentation
@@ -70,7 +72,7 @@ class TextRoundTripTests(unittest.TestCase):
     def test_unknown_anchor_is_an_error(self):
         md_path = self.dir / "deck.md"
         md_path.write_text("<!-- s9999/1 -->\nText\n", encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "s9999/1"):
+        with self.assertRaisesRegex(UsageError, "s9999/1"):
             reword.apply(md_path, self.src, self.dir / "out.pptx")
 
 

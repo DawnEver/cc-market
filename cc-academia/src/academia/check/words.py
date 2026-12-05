@@ -7,7 +7,7 @@ in .bib files, outside the \\input chain. Sums follow texcount's "Sum count": te
 math (inline and displayed). A ``.md`` file argument is counted without texcount: the running-text words of
 each section (``documents.source``; headings, captions, maths, tables and the References section excluded).
 
-Command: ``academia-write word-count`` (cli/write.py).
+Command: ``academia write word-count`` (cli/write.py).
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from academia.core.errors import ExternalError
 from academia.core.text import word_count
 from academia.documents.source import is_markdown, manuscript, parse
 
@@ -121,7 +122,7 @@ def target_line(total: int, target: float) -> str:
     return f"Target: {thousands(total)} / {thousands(int(target))} ({pct}%)"
 
 
-class TexcountError(RuntimeError):
+class TexcountError(ExternalError):
     """texcount is missing, failed, or printed output without a grand total."""
 
 
@@ -144,7 +145,8 @@ def count_words(root: Path | str, command: str) -> dict:
         r = run_texcount(str(found.root), found.main.name, command)
     except OSError as e:
         raise TexcountError(
-            f"texcount not found: {command} — install it (tlmgr install texcount)"
+            f"texcount not found: {command}",
+            "install it (tlmgr install texcount), or name it with --texcount or $TEXCOUNT",
         ) from e
     if r.returncode != 0:
         raise TexcountError(

@@ -104,7 +104,7 @@ class Lookups:
 
 
 def read_lookups(path) -> Lookups:
-    """Read the answers to a `academia-referee contacts` worklist.
+    """Read the answers to a `academia referee contacts` worklist.
 
     Three shapes per candidate, so the simple case stays simple::
 

@@ -3,7 +3,7 @@
 Covers:
 1. Multi-provider search isolation (raw files, probe files, candidates).
 2. Failure collection instead of silent swallowing.
-3. `academia-read ingest --paper` selection actually reaching decompose_pdfs.
+3. `academia read ingest --paper` selection actually reaching decompose_pdfs.
 4. BibTeX export with real metadata + escaping.
 5. Workspace root resolution (env var / walk-up).
 6. Provider registry aliases.

@@ -5,12 +5,12 @@ description: Count words in a LaTeX project (texcount) or a Markdown manuscript 
 
 # word-count
 
-Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` from the manuscript root (see
+Run `academia write` as `uv run --project "<plugin-root>" academia write ...` from the manuscript root (see
 `skills/_shared/running-the-cli.md`; `<plugin-root>` comes from this skill's path).
 
 ```bash
-academia-write word-count                          # current directory
-academia-write word-count chapter_2 --target 8000
+academia write word-count                          # current directory
+academia write word-count chapter_2 --target 8000
 ```
 
 It finds `main.tex` (project root, the single `*/main.tex` beneath it, or an explicit path), runs
@@ -19,7 +19,7 @@ references live in `.bib` files, so `texcount` never counts them. `--target N` a
 the machine-readable shape; `--texcount "cmd"` (or `$TEXCOUNT`) overrides the command. The output contract lives in
 `src/academia/check/words.py`.
 
-A Markdown manuscript is counted without texcount: `academia-write word-count <file>.md` (running text per
+A Markdown manuscript is counted without texcount: `academia write word-count <file>.md` (running text per
 `#` section; the References section excluded).
 
 ## Reporting

@@ -201,7 +201,7 @@ def open_workspace(slug: str, *, create: bool = False) -> Workspace:
         return workspace.ensure()
     if not workspace.root.exists():
         raise UsageError(
-            f"workspace not found: {workspace.root}\nRun: academia-referee init <pdf> --slug {clean}"
+            f"workspace not found: {workspace.root}\nRun: academia referee init <pdf> --slug {clean}"
         )
     return workspace
 

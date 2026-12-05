@@ -20,7 +20,7 @@ def load_queries(queries_path: Path, query_id: str | None = None) -> list[QueryI
     """The plan's enabled queries (only *query_id* when given); a UsageError when none is left."""
     if not queries_path.is_file():
         raise UsageError(
-            f"{queries_path} not found. Write it first (literature-review skill, step 02 search)."
+            f"{queries_path} not found", "write it first (literature-review skill, step 02 search)"
         )
     queries = [q for q in load_model(QueryPlan, queries_path).queries if q.enabled]
     if query_id:

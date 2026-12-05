@@ -24,7 +24,7 @@ _COMMENT = re.compile(r"^<!--.*-->$")
 def title(name):
     """The transcript's opening comment lines."""
     return [
-        f"<!-- academia-docx extract transcript of: {name} -->",
+        f"<!-- academia docx extract transcript of: {name} -->",
         f"<!-- anchors: {anchors.PREFIX}N | do not delete anchor comments -->",
     ]
 

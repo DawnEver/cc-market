@@ -266,10 +266,10 @@ def require_approved_queries(slug: str, state, profile: Profile) -> None:
         raise UsageError(
             f"the search queries have not been reviewed.\n"
             f"  Read {slug}'s 1-manuscript/paper_profile.json, edit if needed, then:\n"
-            f"  academia-referee profile --slug {slug} --approve"
+            f"  academia referee profile --slug {slug} --approve"
         )
     if state.approved_queries != current:
         raise UsageError(
             f"the queries have changed since they were approved.\n"
-            f"  Re-read them, then: academia-referee profile --slug {slug} --approve"
+            f"  Re-read them, then: academia referee profile --slug {slug} --approve"
         )

@@ -2,7 +2,7 @@
 
 For text that does not exist yet (or the author marked as a draft). Revising existing text: `revise.md`.
 
-1. `academia-write resolve --task write --scope <part>` from the LaTeX project root (`explain <id>` for detail). No `.academia/profile.tsv` yet: create it (kind id value
+1. `academia write resolve --task write --scope <part>` from the LaTeX project root (`explain <id>` for detail). No `.academia/profile.tsv` yet: create it (kind id value
    evidence: venue, field, preset, and project-owned dimensions such as `spelling.variant`). A field with no source:
    run the `field-reading` skill first and draft each section move by move from it; learn structure, never
    wording (no run of more than six words from one paper; stock formulae shared by many papers are conventions). Note every "default used" line in your report.

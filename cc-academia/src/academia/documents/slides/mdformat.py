@@ -9,8 +9,8 @@ block is a Markdown table; ``|`` in a cell is ``\\|`` and a line break ``<p>``.
 
 import re
 
-SOURCE = "<!-- academia-slides source: {name} -->"
-_SOURCE_PREFIX = "<!-- academia-slides source:"
+SOURCE = "<!-- academia slides source: {name} -->"
+_SOURCE_PREFIX = "<!-- academia slides source:"
 _ANCHOR = re.compile(r"^<!-- s(\d+)/(\d+|notes) -->$")
 _HEADING = re.compile(r"^## Slide \d+")
 _NEEDS_ESCAPE = re.compile(r"^(## Slide|<!--|\\)")

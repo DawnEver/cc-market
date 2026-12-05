@@ -53,7 +53,7 @@ Read `angles.md` and build the args:
 Map router → provider: `sonnet-vision` → `claude`, `takeover-codex` → `codex`, `takeover-deepseek` → `deepseek`.
 
 **Criteria.** The reviewers' checklists live in the knowledge base, shared with `review own`. For each
-angle, run `uv run --project "<plugin-root>" academia-write resolve --task review --scope manuscript --applies peer --angle <angle>` (the agent's
+angle, run `uv run --project "<plugin-root>" academia write resolve --task review --scope manuscript --applies peer --angle <angle>` (the agent's
 description names its angles; add `--field <field>` when the paper's field has a source under `knowledge/fields/`)
 and add the output to that angle as `criteria`. Every route, local or Fabric, receives it in the prompt.
 

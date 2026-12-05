@@ -2,7 +2,7 @@
 reference.inside-page-limit says whether references count), and whether the PDF is newer
 than every source beside it (rule document.compile-read-pages).
 
-Command: ``academia-write page-budget`` (cli/write.py).
+Command: ``academia write page-budget`` (cli/write.py).
 """
 
 from __future__ import annotations

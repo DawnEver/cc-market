@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from academia.core.errors import SourceError
 from academia.core.http import open_web
 
 ARXIV_RE = re.compile(r"(?<![\d.])(\d{4}\.\d{4,5})(?!\d)")
@@ -250,7 +251,7 @@ def iter_items(
         qs = urllib.parse.urlencode(params)
         status, raw = _request(f"{base}/items?{qs}", api_key)
         if status != 200:
-            raise RuntimeError(f"Zotero API {status}: {raw[:200]!r}")
+            raise SourceError(f"http_{status}", "zotero", {"status": status, "body": raw[:200]})
         batch = json.loads(raw)
         if not batch:
             return out

@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from academia.core.errors import UsageError
+
 pytest.importorskip("pptx", reason="the slides extra is not installed")
 
 from pptx import Presentation
@@ -28,8 +30,8 @@ class InspectTests(unittest.TestCase):
                 [
                     sys.executable,
                     "-c",
-                    "import sys; from academia.cli import slides_main; "
-                    "raise SystemExit(slides_main(sys.argv[1:]))",
+                    "import sys; from academia.cli import main; "
+                    "raise SystemExit(main(['slides', *sys.argv[1:]]))",
                     "inspect",
                     str(Path(d) / "u.pptx"),
                 ],
@@ -115,7 +117,7 @@ class TableTests(unittest.TestCase):
         prs = Presentation()
         slide = prs.slides.add_slide(prs.slide_layouts[6])
         frame = slide.shapes.add_table(2, 2, 0, 0, Emu(2000000), Emu(800000))
-        with self.assertRaisesRegex(ValueError, "row"):
+        with self.assertRaisesRegex(UsageError, "row"):
             lib.set_table(frame._element, [])
 
 

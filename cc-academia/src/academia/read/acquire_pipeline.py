@@ -186,7 +186,7 @@ def write_download_queue(
 def approve_download_queue(queue_path: Path, candidate_ids: list[str], approved_by: str) -> int:
     """Approve selected queue entries and record the approver identity."""
     if not approved_by.strip():
-        raise UsageError("approved_by is required; pass --approved-by <name> to acquire")
+        raise UsageError("approved_by is required", "pass --approved-by <name> to acquire")
 
     artifact = json.loads(queue_path.read_text(encoding="utf-8"))
     requested = set(candidate_ids)
@@ -195,7 +195,8 @@ def approve_download_queue(queue_path: Path, candidate_ids: list[str], approved_
     if missing:
         raise UsageError(
             f"unknown candidate ids: {', '.join(sorted(missing))}; --candidate-id must name "
-            "a candidate in the download queue (rerun acquire with --rebuild-queue to refresh it)"
+            "a candidate in the download queue",
+            "rerun acquire with --rebuild-queue to refresh the queue",
         )
 
     timestamp = datetime.now().astimezone().isoformat(timespec="seconds")

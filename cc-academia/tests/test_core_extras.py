@@ -15,10 +15,9 @@ def test_require_names_the_extra_and_the_real_plugin_root(monkeypatch):
     monkeypatch.setitem(extras.MODULES, "docx", "academia_no_such_module")
     with pytest.raises(UsageError) as err:
         extras.require("docx", "academia docx")
-    message = str(err.value)
-    assert "'docx' extra" in message
-    assert f'uv sync --project "{paths.plugin_root()}" --extra docx' in message
-    assert "<plugin-root>" not in message
+    assert "'docx' extra" in err.value.cause
+    assert err.value.remedy == f'uv sync --project "{paths.plugin_root()}" --extra docx'
+    assert "<plugin-root>" not in err.value.remedy
 
 
 def test_require_passes_when_the_module_is_importable(monkeypatch):

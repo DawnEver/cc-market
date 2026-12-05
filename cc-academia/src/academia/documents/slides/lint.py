@@ -1,7 +1,7 @@
 """Deterministic layout checks for a deck.
 
 Usage:
-    academia-slides lint <deck.pptx> [--strict]
+    academia slides lint <deck.pptx> [--strict]
 
 Errors (exit 1): distorted-image (aspect differs >1% from the source pixels), off-slide.
 Warnings (exit 1 with --strict): overlap, empty-placeholder, text-overflow (estimate).

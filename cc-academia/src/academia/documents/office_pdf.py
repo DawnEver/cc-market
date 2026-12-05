@@ -23,11 +23,13 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from academia.core.errors import ExternalError
+
 OPEN_TIMEOUT = 90
 SAVE_TIMEOUT = 180
 
 
-class OfficeError(RuntimeError):
+class OfficeError(ExternalError):
     """The Office renderer is missing or failed; the message names the remedy."""
 
 
@@ -75,12 +77,15 @@ def export_pdf(source, pdf=None):
     pdf = Path(pdf).resolve() if pdf else source.with_suffix(".pdf")
     pdf.parent.mkdir(parents=True, exist_ok=True)
     system = platform.system()
-    if system == "Darwin" and APPS[app].mac_path.exists():
-        _export_mac(source, pdf, APPS[app])
-    elif system == "Windows":
-        (_export_word_windows if app == "word" else _export_powerpoint_windows)(source, pdf)
-    else:
-        _export_soffice(source, pdf)
+    try:
+        if system == "Darwin" and APPS[app].mac_path.exists():
+            _export_mac(source, pdf, APPS[app])
+        elif system == "Windows":
+            (_export_word_windows if app == "word" else _export_powerpoint_windows)(source, pdf)
+        else:
+            _export_soffice(source, pdf)
+    except subprocess.SubprocessError as error:
+        raise OfficeError(f"{source.name}: PDF export failed: {error}") from error
     if not pdf.exists():
         raise OfficeError(f"export produced no file: {pdf}")
     return pdf

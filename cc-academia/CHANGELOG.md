@@ -6,6 +6,22 @@ build if they drift.
 
 ## [Unreleased]
 
+### Breaking: one CLI (refactor batch 4)
+
+- One console script, `academia <task> <command>`, invoked as
+  `uv run --project "<plugin-root>" academia <task> <command>`. The six hyphenated scripts are gone,
+  with no aliases: `academia-read X` is now `academia read X`, and likewise `academia-write`,
+  `academia-review`, `academia-referee`, `academia-docx`, `academia-slides`. `academia doctor` and
+  `academia db` are unchanged; `academia-zotero-mcp` stays a separate script.
+- Every command takes `--json` (payload alone on stdout, progress on stderr) and `-v/--verbose`;
+  `academia --version` is the one version flag. `academia read` commands gained `--json`.
+- Error contract: a refusal prints `error: <cause>` and `fix: <remedy>` on stderr and exits 2 (usage)
+  or 3 (external: a source API, Word, PowerPoint, Ghostscript, texcount). A missing texcount now
+  exits 3 (was 1); a failed Office export exits 3 (was 2). Domain code raises `UsageError` /
+  `ExternalError` / `SourceError` carrying the remedy; the catch-alls in `academia read` that turned
+  every exception into a bare message are gone.
+- `referee.discover.run_search` is `search_profile`.
+
 ### Changed: single source of truth (refactor batch 3)
 
 - One Markdown grammar, `documents.markdown` (block patterns, `inline_spans` / `inline_markup` /

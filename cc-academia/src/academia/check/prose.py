@@ -6,7 +6,7 @@ enforces and a severity:
 * warn  — principle rules; caution and canonical vocabulary
 * info  — process rules (e.g. semantic line breaks)
 
-Hits are candidates: the reviewer confirms or dismisses each (review own). Command: ``academia-write
+Hits are candidates: the reviewer confirms or dismisses each (review own). Command: ``academia write
 lint-prose`` (cli/write.py).
 """
 

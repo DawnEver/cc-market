@@ -31,5 +31,5 @@ def test_render_then_parse_is_the_identity_on_text_tables_and_notes():
 
 
 def test_text_outside_an_anchor_is_stray():
-    _, stray = mdformat.parse("<!-- academia-slides source: d.pptx -->\n\nloose words\n")
+    _, stray = mdformat.parse("<!-- academia slides source: d.pptx -->\n\nloose words\n")
     assert stray == ["loose words"]

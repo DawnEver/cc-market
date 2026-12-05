@@ -167,8 +167,8 @@ def migrate_files(topic_dir: Path, dry_run: bool = False) -> list[str]:
         nested = stale / "screening_stage1.jsonl"
         if not nested.is_file():
             raise UsageError(
-                f"{stale} is a directory with no screening_stage1.jsonl inside; remove it, then "
-                f"rerun academia-read import-screening --topic {topic_dir.name}"
+                f"{stale} is a directory with no screening_stage1.jsonl inside",
+                f"remove it, then rerun `academia read import-screening --topic {topic_dir.name}`",
             )
         actions.append("screening: hoisted screening_stage1.jsonl out of its stale directory")
         if not dry_run:

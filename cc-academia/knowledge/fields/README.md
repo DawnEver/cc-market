@@ -40,5 +40,5 @@ common rule id), and the dimension values that apply come from their owning sour
 | `<content>/templates/habits.md` | field habits, described neutrally with their frequency, each linked to a dimension or rule id |
 | `<content>/criteria.tsv` | review questions from the field's weak patterns (applies both) and, for a field with a reading lens, its review questions |
 | `prose/rules.tsv` | real field requirements only (e.g. emd.loss-from-physics, ped.operating-point-per-result-figure) |
-| `lens.toml` | optional reading-lens procedure for `academia-read read --lens` (research-fit coordinates, contribution types, evidence ladder, transfer questions); its review questions are the field's criteria |
+| `lens.toml` | optional reading-lens procedure for `academia read read --lens` (research-fit coordinates, contribution types, evidence ladder, transfer questions); its review questions are the field's criteria |
 | `<content>/vocabulary/*.tsv`, `<content>/values.tsv` | optional field terms and values of dimensions a field owns |

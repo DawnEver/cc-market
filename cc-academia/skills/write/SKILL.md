@@ -8,15 +8,15 @@ description: Manuscript writing in LaTeX or Markdown - drafting, revising and co
 Writing knowledge lives in `<plugin-root>/knowledge/`; its model (sources, objects, scope, forms, jurisdiction)
 is `<plugin-root>/knowledge/README.md` - read it only to add or change knowledge.
 
-A project names its sources in `<paper>/.academia/profile.tsv` (`kind id value evidence`). Run `academia-write` as `uv run --project "<plugin-root>" academia-write ...` from the project root or any folder below it
+A project names its sources in `<paper>/.academia/profile.tsv` (`kind id value evidence`). Run `academia write` as `uv run --project "<plugin-root>" academia write ...` from the project root or any folder below it
 (the nearest `.academia/` above the working directory, or above the first file named, is the project; see
 `skills/_shared/running-the-cli.md`; `<plugin-root>` comes from this skill's path).
 
 Load only what the part being edited needs (progressive disclosure):
 
 ```bash
-academia-write resolve --task write --scope <part>   # one line per rule to judge + dimension values
-academia-write explain <id>                          # full rule: why, good, bad, provenance, value
+academia write resolve --task write --scope <part>   # one line per rule to judge + dimension values
+academia write explain <id>                          # full rule: why, good, bad, provenance, value
 ```
 
 `<part>`: title, abstract, keywords, introduction, body, conclusion, caption, table, data-plot, schematic,
@@ -41,7 +41,7 @@ human reader, not for drafting.
    or sketch the author approves, the `review own` chain, then the author's sign-off.
 5. **Archive before deleting.** Before removing manuscript prose, equations, figures or tables, copy the deleted
    source to the project's archive with origin and date.
-6. **Page budget after every edit.** Recompile and report the page count (`academia-write page-budget`, rule
+6. **Page budget after every edit.** Recompile and report the page count (`academia write page-budget`, rule
    `document.page-limit`); past the limit, say so at once; cuts wait until the logic and data are final
    (`document.compress-when-final`). Choose the shortest wording
    that satisfies a terminology rule.
@@ -57,9 +57,9 @@ human reader, not for drafting.
 | Change existing text | `revise.md` (sentence by sentence) |
 | Check before reporting (lint, reviewer agent, compile, page budget) | `review own` |
 | Fit the page limit | `compress.md` |
-| Figures (`academia.figure`, `academia-write check-figure`) | `figure.md` |
-| Tables (`academia-write lint-table`) | `table.md` |
-| Result numbers (`\val{id}` registry, `academia-write check-data`) | `data.md` |
+| Figures (`academia.figure`, `academia write check-figure`) | `figure.md` |
+| Tables (`academia write lint-table`) | `table.md` |
+| Result numbers (`\val{id}` registry, `academia write check-data`) | `data.md` |
 | A Markdown manuscript (`.md` instead of LaTeX) | `markdown.md` |
 | New field | the `field-reading` skill |
 | New style preset | the `style-profiling` skill |

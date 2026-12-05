@@ -23,8 +23,8 @@ def known_keys(topic_dir: Path, refs: ExistingReferences) -> dict[str, str]:
         path = Path(name) if Path(name).is_absolute() else topic_dir / name
         if not path.is_file():
             raise UsageError(
-                f"existing_references.bibtex: {path} not found; fix the path in research_brief.toml "
-                "(relative to the workspace directory)"
+                f"existing_references.bibtex: {path} not found",
+                "fix the path in research_brief.toml (relative to the workspace directory)",
             )
         for entry in bibtex_entries(path.read_text(encoding="utf-8")):
             label = entry["key"]

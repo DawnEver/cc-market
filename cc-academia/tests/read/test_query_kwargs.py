@@ -107,8 +107,9 @@ def test_the_brief_is_the_one_source_of_the_year_range(tmp_path, monkeypatch):
     plan = tmp_path / "queries.toml"
     plan.write_text(plan.read_text("utf-8") + "\n[constraints]\nyear_from = 2019\n", "utf-8")
 
-    with pytest.raises(UsageError, match="academia-read repair"):
+    with pytest.raises(UsageError) as raised:
         probe_url(monkeypatch, tmp_path)
+    assert "academia read repair" in raised.value.remedy
 
 
 def test_no_constraints_anywhere_means_no_date_filter(tmp_path, monkeypatch):

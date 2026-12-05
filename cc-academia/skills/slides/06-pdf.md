@@ -1,7 +1,7 @@
 # 06 — PDF (on demand only)
 
 ```bash
-academia-slides pdf <deck.pptx> [output.pdf]
+academia slides pdf <deck.pptx> [output.pdf]
 ```
 
 Ask first whether the user needs a PDF; the default deliverable is the `.pptx`. The export goes

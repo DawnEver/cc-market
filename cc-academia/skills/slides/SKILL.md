@@ -7,8 +7,8 @@ argument-hint: <task or deck> [template.pptx] [figures dir]
 # slides — template-faithful decks
 
 The spec (`deck.toml`) is the **working copy**; the user's template `.pptx` is read-only input; the built
-`.pptx` is the **delivery**; the rendered preview is how you **see** it. Run `academia-slides` as
-`uv run --project "<plugin-root>" academia-slides ...` (see `skills/_shared/running-the-cli.md`;
+`.pptx` is the **delivery**; the rendered preview is how you **see** it. Run `academia slides` as
+`uv run --project "<plugin-root>" academia slides ...` (see `skills/_shared/running-the-cli.md`;
 `<plugin-root>` comes from this skill's path). It needs the `slides` extra:
 `uv sync --project "<plugin-root>" --extra slides`. Preview and PDF also need Microsoft PowerPoint and
 Ghostscript (on Windows, preview works without Ghostscript); equations need Office's
@@ -27,13 +27,13 @@ rebuild and append delivered files to `outputs`. Finished tasks move intact to
 
 | Phase | File | Command | What happens |
 |-------|------|---------|--------------|
-| Inspect | `01-inspect.md` | `academia-slides inspect <template> [--slides N]` | Find the pattern slide(s); read their slot labels |
+| Inspect | `01-inspect.md` | `academia slides inspect <template> [--slides N]` | Find the pattern slide(s); read their slot labels |
 | Spec | `02-spec.md` | write `deck.toml` | Map inputs -> patterns and slots; `keep` template slides |
-| Build | `03-build.md` | `academia-slides build <deck.toml>` | New dated deck in the task's `out/` |
-| Restyle | `reference/contract.md` | `academia-slides restyle <deck> --pattern-slide N --slides a,b -o <out>` | Existing deck's tables take the deck's own style |
-| Verify | `04-verify.md` | `academia-slides lint`, then `academia-slides preview`; read `contact.png` | Mandatory after every build |
-| Reword | `05-reword.md` | `academia-slides extract` -> edit -> `academia-slides reword` | Text-only edits of an existing deck |
-| PDF | `06-pdf.md` | `academia-slides pdf <deck>` | Only when a PDF is actually needed |
+| Build | `03-build.md` | `academia slides build <deck.toml>` | New dated deck in the task's `out/` |
+| Restyle | `reference/contract.md` | `academia slides restyle <deck> --pattern-slide <n> --slides a,b -o <out>` | Existing deck's tables take the deck's own style |
+| Verify | `04-verify.md` | `academia slides lint`, then `academia slides preview`; read `contact.png` | Mandatory after every build |
+| Reword | `05-reword.md` | `academia slides extract` -> edit -> `academia slides reword` | Text-only edits of an existing deck |
+| PDF | `06-pdf.md` | `academia slides pdf <deck>` | Only when a PDF is actually needed |
 
 Read the phase file for the step you are at and follow it.
 

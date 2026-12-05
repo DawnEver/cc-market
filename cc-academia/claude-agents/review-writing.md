@@ -13,12 +13,12 @@ You review edits cold: you did not write them. Inputs from the caller: the chang
 writer's change log.
 
 Knowledge: from the LaTeX project root, for each part the edit touches, run
-`uv run --project "<plugin-root>" academia-write resolve --task write --scope <part>` (`<plugin-root>` =
+`uv run --project "<plugin-root>" academia write resolve --task write --scope <part>` (`<plugin-root>` =
 `$CLAUDE_PLUGIN_ROOT`, else the cc-academia plugin directory the caller names). It lists one line per rule a reviewer
-judges and the dimension values; `academia-write explain <id>` gives a rule's why and examples when needed. Read the project's `.academia/decisions.md` (approved text, project
+judges and the dimension values; `academia write explain <id>` gives a rule's why and examples when needed. Read the project's `.academia/decisions.md` (approved text, project
 facts). Review only rules whose check is `reviewer` and the criteria with `applies` self or both
-(`academia-write resolve --task review --scope <part> --applies self`); lint rules are not in the index: they belong to the checks. If the writer
-did not run the lint, say so (FIX) and run `academia-write lint-prose <files>` once to report its count, not its hits.
+(`academia write resolve --task review --scope <part> --applies self`); lint rules are not in the index: they belong to the checks. If the writer
+did not run the lint, say so (FIX) and run `academia write lint-prose <files>` once to report its count, not its hits.
 
 The criteria are shared with the `review-*` agents, which apply the same files to other people's
 manuscripts; this agent keeps only the procedure of `review own`.

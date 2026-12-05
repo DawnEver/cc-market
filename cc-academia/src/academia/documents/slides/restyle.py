@@ -1,7 +1,7 @@
 """Give the tables of an existing deck the deck's own table style, copied from a pattern table.
 
 Usage:
-    academia-slides restyle <deck.pptx> --pattern-slide 40 --slides 23,24 -o <out.pptx>
+    academia slides restyle <deck.pptx> --pattern-slide 40 --slides 23,24 -o <out.pptx>
 
 The first table on --pattern-slide is the style source (lib.apply_table_style: tblPr +
 style id, and per cell role -- header row / first column / body -- tcPr, alignment, font size,
@@ -13,17 +13,18 @@ from pathlib import Path
 
 from pptx import Presentation
 
+from academia.core.errors import UsageError
 from academia.documents.slides import lib
 
 
 def restyle(deck, pattern_slide, slides, out):
     if Path(out).resolve() == Path(deck).resolve():
-        raise ValueError("refusing to write over the input deck; choose another output path")
+        raise UsageError("refusing to write over the input deck; choose another output path")
     prs = Presentation(deck)
     n = len(prs.slides)
     for k in [pattern_slide, *slides]:
         if not 1 <= k <= n:
-            raise ValueError(f"slide {k} out of range 1..{n}")
+            raise UsageError(f"slide {k} out of range 1..{n}")
     source = lib.first_table(prs.slides[pattern_slide - 1])
     count = 0
     for k in slides:
@@ -32,6 +33,6 @@ def restyle(deck, pattern_slide, slides, out):
                 lib.apply_table_style(shape._element, source)
                 count += 1
     if not count:
-        raise ValueError(f"no table on slides {slides}")
+        raise UsageError(f"no table on slides {slides}")
     prs.save(out)
     return count

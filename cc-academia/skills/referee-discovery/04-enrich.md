@@ -3,7 +3,7 @@
 Fill in where each candidate works, how they got there, and how to reach them.
 
 ```bash
-uv run --project "<plugin-root>" academia-referee enrich --slug <slug> --json
+uv run --project "<plugin-root>" academia referee enrich --slug <slug> --json
 ```
 
 `--limit` caps how many candidates are enriched. Leave it off: the eligibility
@@ -35,7 +35,7 @@ stops touching a host after two consecutive failures rather than retrying.
 When ORCID lists no URL but you can see a staff page, supply it:
 
 ```bash
-uv run --project "<plugin-root>" academia-referee enrich --slug <slug>   --homepage <person_id>=https://www.example.edu/staff/name
+uv run --project "<plugin-root>" academia referee enrich --slug <slug>   --homepage <person_id>=https://www.example.edu/staff/name
 ```
 
 `--no-email` skips contact discovery entirely; only the scholarly APIs are then
@@ -60,7 +60,7 @@ guessing at. **The orchestrating agent owns this step; do not hand the worklist
 to the user.** Run:
 
 ```bash
-uv run --project "<plugin-root>" academia-referee contacts --slug <slug> --json
+uv run --project "<plugin-root>" academia referee contacts --slug <slug> --json
 ```
 
 It returns every candidate with something still missing — `needs` is `email`,
@@ -130,7 +130,7 @@ rank stops the run rather than being silently dropped. Never reuse another
 workspace's homepage results during a clean run.
 
 ```bash
-uv run --project "<plugin-root>" academia-referee enrich --slug <slug>   --homepages homepages.json --json
+uv run --project "<plugin-root>" academia referee enrich --slug <slug>   --homepages homepages.json --json
 ```
 
 **Give it the URL, never the address.** Even if the search snippet shows the
@@ -234,7 +234,7 @@ When the editor saves the manuscript's ScholarOne *Assign Reviewers* page as
 HTML, import it — at any point after `init`, best before `coi`:
 
 ```bash
-uv run --project "<plugin-root>" academia-referee import-scholarone --slug <slug>   ongoing/<slug>/0-editorial/<saved-page>.html --json
+uv run --project "<plugin-root>" academia referee import-scholarone --slug <slug>   ongoing/<slug>/0-editorial/<saved-page>.html --json
 ```
 
 It stores two things against this manuscript:
@@ -253,7 +253,7 @@ It stores two things against this manuscript:
   obtained the relevance rules read *No evidence* and the candidate is at best
   *Check first*. Then run `enrich`, `coi` and `report` as usual.
 - The **Reviewer List**: every invitee's status and dates. Outcomes go into the
-  invitation record `academia-referee invite` writes, so they travel between machines;
+  invitation record `academia referee invite` writes, so they travel between machines;
   anyone on it reads *Already invited* and is not proposed again. That is
   bookkeeping, never an eligibility verdict.
 

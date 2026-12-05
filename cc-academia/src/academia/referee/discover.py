@@ -44,7 +44,7 @@ class SearchOutcome:
     failures: dict[str, str]
 
 
-def run_search(
+def search_profile(
     sources: list[PaperSource],
     profile: Profile,
     *,

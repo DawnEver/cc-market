@@ -8,9 +8,9 @@ allowed-tools: "Read,Write,Bash,Glob,Grep,Agent,Skill,WebFetch,WebSearch"
 
 You are the orchestrator. Given a topic name, guide the user through a flexible review workflow. The pipeline is suggestive, not rigid — the user can skip, reorder, or branch at any point.
 
-Running the CLI (`uv run --project "<plugin-root>" academia-read <command>`):
+Running the CLI (`uv run --project "<plugin-root>" academia read <command>`):
 `_shared/running-the-cli.md`. Host differences: `_shared/host-adapters.md`.
-Every command and flag is listed by `academia-read <command> --help`.
+Every command and flag is listed by `academia read <command> --help`.
 
 ## Pipeline
 
@@ -62,7 +62,7 @@ Re-invoking `/literature-review <topic>` checks `ongoing/<slug>/`:
 | `research_brief.toml` filled in, no search yet | Resume from search (step 02) |
 | No workspace | Start from step 01 |
 
-A command that stops on a "retired field" names `academia-read repair --topic <slug>`:
+A command that stops on a "retired field" names `academia read repair --topic <slug>`:
 run it once, then continue.
 
 ## Slug

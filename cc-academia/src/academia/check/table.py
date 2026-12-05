@@ -3,7 +3,7 @@ quantities, units in value cells, unit bracket style (dimension table.unit-brack
 a number is a value cell; any other non-empty cell is a name cell (tables may hold several name-value pairs
 per row).
 
-Command: ``academia-write lint-table`` (cli/write.py).
+Command: ``academia write lint-table`` (cli/write.py).
 """
 
 from __future__ import annotations

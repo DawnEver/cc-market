@@ -35,6 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from academia.core.errors import UsageError
 from academia.core.http import open_web
 from academia.core.jsonl import read_jsonl
 
@@ -964,17 +965,16 @@ def sync_papers(
         )
         return results
 
-    raise RuntimeError(
-        "No Zotero backend available.\n"
-        "  1. pip install zotero-mcp-server && zotero-mcp setup\n"
-        "  2. Close Zotero for SQLite sync\n"
-        "  3. Install Better BibTeX for CAYW import"
+    raise UsageError(
+        "no Zotero backend available",
+        "set ZOTERO_API_KEY and ZOTERO_LIBRARY_ID (web API); or close Zotero for SQLite sync; "
+        "or install Better BibTeX for CAYW import",
     )
 
 
 def screening_to_sync(workspace_dir: Path) -> list[dict[str, Any]]:
-    """Screening decisions to sync (include or maybe), from stage 1, else stage 2; FileNotFoundError when
-    the workspace has neither. Unparseable lines are skipped."""
+    """Screening decisions to sync (include or maybe), from stage 1, else stage 2; UsageError when the
+    workspace has neither. Unparseable lines are skipped."""
     screening_dir = workspace_dir / "screening"
     path = next(
         (
@@ -988,6 +988,10 @@ def screening_to_sync(workspace_dir: Path) -> list[dict[str, Any]]:
         None,
     )
     if path is None:
-        raise FileNotFoundError(f"no screening file under {screening_dir}")
+        raise UsageError(
+            f"no screening file under {screening_dir}",
+            f"run `academia read search --topic {workspace_dir.name}`, then "
+            "`academia read import-screening`",
+        )
     rows = read_jsonl(path, tolerant=True)
     return [r for r in rows if r.get("decision") in ("include", "maybe")]

@@ -1,7 +1,7 @@
 # Markdown manuscripts
 
 `lint-prose`, `lint-table`, `check-data` and `word-count` read a `.md` file as well as LaTeX: name it
-(`academia-write lint-prose scratch/introduction.md`, `academia-write word-count scratch/introduction.md`).
+(`academia write lint-prose scratch/introduction.md`, `academia write word-count scratch/introduction.md`).
 
 - `#` headings are the sections; `## Introduction`, `## Abstract` set the part.
 - IEEE numeric citations (`[3]`, `[5]–[9]`) read as citations; the `References`/`Bibliography` section is not prose.

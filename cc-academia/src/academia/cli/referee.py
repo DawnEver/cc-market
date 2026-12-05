@@ -1,4 +1,4 @@
-"""``academia-referee`` — reviewer discovery for an associate editor.
+"""``academia referee`` — reviewer discovery for an associate editor.
 
 Six stages, each resumable, each writing a numbered directory:
 
@@ -17,8 +17,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from academia import __version__
-from academia.cli.dispatch import add_common
+from academia.cli.common import add_command, add_task
 from academia.core import environment, log, paths
 from academia.core.errors import EXIT_OK, UsageError
 from academia.core.models import stable_id
@@ -53,20 +52,21 @@ def _add_facts_flag(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="academia-referee",
-        description="Reviewer discovery: manuscript in, evidenced shortlist out.",
+def register(sub) -> None:
+    commands = add_task(
+        sub,
+        "referee",
+        help="Reviewer discovery: manuscript in, evidenced shortlist out.",
         epilog=(
             "Pipeline: init -> profile -> search -> candidates -> enrich -> coi -> report\n"
-            "Every stage is resumable; `academia-referee status --slug <s>` says what is next."
+            "Every stage is resumable; `academia referee status --slug <s>` says what is next."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--version", action="version", version=f"cc-academia {__version__}")
-    sub = parser.add_subparsers(dest="command")
 
-    init = sub.add_parser("init", help="Create a workspace and write the sanitized record.")
+    init = add_command(
+        commands, "init", run_init, help="Create a workspace and write the sanitized record."
+    )
     init.add_argument("pdf", nargs="?", help="Manuscript PDF. Read only by this command.")
     init.add_argument("--slug", help="Workspace name; derived from the file or title otherwise.")
     init.add_argument("--title", help="Use instead of a PDF when metadata is supplied by hand.")
@@ -80,9 +80,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     init.add_argument("--journal", default="", help="Journal slug, e.g. tie, tii, tte.")
     init.add_argument("--year", type=int)
-    add_common(init)
 
-    profile = sub.add_parser("profile", help="Derive topics, methods and search queries.")
+    profile = add_command(
+        commands, "profile", run_profile, help="Derive topics, methods and search queries."
+    )
     profile.add_argument(
         "--approve",
         action="store_true",
@@ -90,9 +91,10 @@ def build_parser() -> argparse.ArgumentParser:
         "editing them afterwards re-arms the gate.",
     )
     profile.add_argument("--slug", required=True)
-    add_common(profile)
 
-    search = sub.add_parser("search", help="Run the queries across sources and store the papers.")
+    search = add_command(
+        commands, "search", run_search, help="Run the queries across sources and store the papers."
+    )
     search.add_argument("--slug", required=True)
     search.add_argument(
         "--source",
@@ -102,9 +104,10 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("--pages", type=int, default=2)
     search.add_argument("--per-page", type=int, default=25)
     search.add_argument("--year-from", type=int)
-    add_common(search)
 
-    candidates = sub.add_parser("candidates", help="Score papers, then take their authors.")
+    candidates = add_command(
+        commands, "candidates", run_candidates, help="Score papers, then take their authors."
+    )
     candidates.add_argument("--slug", required=True)
     candidates.add_argument(
         "--pool", type=int, default=None, help="Papers to score; overrides journal config."
@@ -117,9 +120,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     candidates.add_argument("--min-evidence", type=int, default=1)
     _add_facts_flag(candidates)
-    add_common(candidates)
 
-    enrich = sub.add_parser("enrich", help="Affiliation, career history and public email.")
+    enrich = add_command(
+        commands, "enrich", run_enrich, help="Affiliation, career history and public email."
+    )
     enrich.add_argument("--slug", required=True)
     enrich.add_argument(
         "--limit",
@@ -149,7 +153,7 @@ def build_parser() -> argparse.ArgumentParser:
     enrich.add_argument(
         "--homepages",
         metavar="FILE",
-        help="JSON answers to a `academia-referee contacts` worklist: person_id to a "
+        help="JSON answers to a `academia referee contacts` worklist: person_id to a "
         "URL, a list of URLs, or {urls, rank, rank_source}.",
     )
     enrich.add_argument(
@@ -169,15 +173,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Playwright browser channel (default: chromium).",
     )
     _add_facts_flag(enrich)
-    add_common(enrich)
 
-    coi = sub.add_parser("coi", help="Run the conflict rules. No model is involved.")
+    coi = add_command(
+        commands, "coi", run_coi, help="Run the conflict rules. No model is involved."
+    )
     coi.add_argument("--slug", required=True)
     coi.add_argument("--exclude", default="", help="Comma-separated names to block outright.")
     _add_facts_flag(coi)
-    add_common(coi)
 
-    report = sub.add_parser("report", help="Rank and render the shortlist.")
+    report = add_command(commands, "report", run_report, help="Rank and render the shortlist.")
     report.add_argument("--slug", required=True)
     report.add_argument(
         "--top",
@@ -187,27 +191,31 @@ def build_parser() -> argparse.ArgumentParser:
         "editor picks from a broad slate rather than being handed a few.",
     )
     _add_facts_flag(report)
-    add_common(report)
 
-    contacts = sub.add_parser(
-        "contacts", help="List candidates still needing an address looked up."
+    contacts = add_command(
+        commands,
+        "contacts",
+        run_contacts,
+        help="List candidates still needing an address looked up.",
     )
     contacts.add_argument("--slug", required=True)
     _add_facts_flag(contacts)
-    add_common(contacts)
 
-    imported = sub.add_parser(
+    imported = add_command(
+        commands,
         "import-scholarone",
+        run_import_scholarone,
         help="Store a saved ScholarOne Assign Reviewers page: Locator suggestions "
         "and this manuscript's invitation statuses. Optional.",
     )
     imported.add_argument("--slug", required=True)
     imported.add_argument("html", help="The page saved from the browser (HTML only).")
     _add_facts_flag(imported)
-    add_common(imported)
 
-    invite = sub.add_parser(
+    invite = add_command(
+        commands,
         "invite",
+        run_invite,
         help="Record that a candidate was invited, and how they answered.",
         description="Invitation history is what makes the next manuscript's "
         "ranking better than this one's, and it is the only evidence the "
@@ -226,10 +234,11 @@ def build_parser() -> argparse.ArgumentParser:
     invite.add_argument("--accepted", choices=("yes", "no"), default="")
     invite.add_argument("--note", default="", help="Review quality, free text.")
     _add_facts_flag(invite)
-    add_common(invite)
 
-    facts = sub.add_parser(
+    facts = add_command(
+        commands,
         "facts",
+        run_facts,
         help="Merge and publish the portable facts other devices can share.",
         description="Invitations, verified ranks, addresses, affiliations and "
         "doctorate years are the only things in the store nobody can re-derive. "
@@ -244,30 +253,9 @@ def build_parser() -> argparse.ArgumentParser:
     facts.add_argument(
         "--import-only", action="store_true", help="Merge other devices' facts without publishing."
     )
-    add_common(facts)
 
-    status = sub.add_parser("status", help="Show run state, or list workspaces.")
+    status = add_command(commands, "status", run_status, help="Show run state, or list workspaces.")
     status.add_argument("--slug")
-    add_common(status)
-
-    return parser
-
-
-def handlers() -> dict:
-    return {
-        "init": run_init,
-        "profile": run_profile,
-        "search": run_search,
-        "candidates": run_candidates,
-        "enrich": run_enrich,
-        "coi": run_coi,
-        "report": run_report,
-        "contacts": run_contacts,
-        "invite": run_invite,
-        "import-scholarone": run_import_scholarone,
-        "facts": run_facts,
-        "status": run_status,
-    }
 
 
 def _now_year() -> int:
@@ -333,9 +321,9 @@ def run_init(args: argparse.Namespace) -> int:
     # shortlists that can disagree, with nothing to say which is current.
     if existing := find_workspace_for(title_hash(sanitized.title), excluding=slug):
         raise UsageError(
-            f"this manuscript already has a workspace: {existing}\n"
-            f"  Continue it:  academia-referee status --slug {existing}\n"
-            "  Or remove that workspace first if you meant to start over."
+            f"this manuscript already has a workspace: {existing}",
+            f"continue it with `academia referee status --slug {existing}`, or remove that "
+            "workspace first if you meant to start over",
         )
 
     workspace = open_workspace(slug, create=True)
@@ -355,7 +343,7 @@ def run_init(args: argparse.Namespace) -> int:
         "workspace": str(workspace.root),
         "ms_id": state.ms_id,
         "sanitized": str(workspace.sanitized_path),
-        "next": "academia-referee profile --slug " + slug,
+        "next": "academia referee profile --slug " + slug,
     }
     if args.json:
         log.emit(payload)
@@ -383,7 +371,7 @@ def run_profile(args: argparse.Namespace) -> int:
         payload = {
             "approved": len(profile.queries),
             "fingerprint": state.approved_queries,
-            "next": f"academia-referee search --slug {args.slug}",
+            "next": f"academia referee search --slug {args.slug}",
         }
         if args.json:
             log.emit(payload)
@@ -439,7 +427,7 @@ def run_profile(args: argparse.Namespace) -> int:
             "Review these before searching. Bad queries mean the right reviewers "
             "never enter the pool, and nothing downstream can recover them.\n"
             f"  Edit {workspace.profile_path} if needed, then:\n"
-            f"  academia-referee profile --slug {args.slug} --approve"
+            f"  academia referee profile --slug {args.slug} --approve"
         )
     return EXIT_OK
 
@@ -462,7 +450,7 @@ def run_search(args: argparse.Namespace) -> int:
     # unbounded. An explicit --year-from always wins.
     window = load_policy(state.journal or profile.journal).retrieval_int("search_window_years", 0)
     year_from = args.year_from or (_now_year() - window + 1 if window > 0 else None)
-    outcome = discover.run_search(
+    outcome = discover.search_profile(
         _sources(args.source),
         profile,
         max_pages=args.pages,
@@ -609,7 +597,7 @@ def run_candidates(args: argparse.Namespace) -> int:
                 "no papers in this database to score — the workspace says search "
                 "ran, but its results are not here"
             )
-            log.warn(f"  run `academia-referee search --slug {args.slug}` on this machine first")
+            log.warn(f"  run `academia referee search --slug {args.slug}` on this machine first")
         low = [r for r in rows if r["confidence"] < 0.6]
         if low:
             log.warn(f"{len(low)} candidates resolved by name only — confirm before inviting")
@@ -837,10 +825,10 @@ def run_coi(args: argparse.Namespace) -> int:
         raise UsageError(
             "no submitting authors are declared, so every conflict rule that "
             "matters would pass vacuously — including the one that stops a "
-            "submitting author from reviewing their own paper.\n"
-            f"  Add them to {workspace.sanitized_path} under 'authors', then:\n"
-            f"  academia-referee profile --slug {args.slug} && "
-            f"academia-referee profile --slug {args.slug} --approve"
+            "submitting author from reviewing their own paper",
+            f"add them to {workspace.sanitized_path} under 'authors', then run "
+            f"`academia referee profile --slug {args.slug}` and "
+            f"`academia referee profile --slug {args.slug} --approve`",
         )
     policy = load_policy(
         state.journal or profile.journal,
@@ -1018,8 +1006,8 @@ def run_report(args: argparse.Namespace) -> int:
             # last step of the run: say which file and what to do about it,
             # rather than surfacing errno 13 against a path the user has open.
             raise UsageError(
-                f"cannot write {deliverable}: it is open in another program. "
-                "Close it and re-run `academia-referee report`."
+                f"cannot write {deliverable}: it is open in another program",
+                "close it and re-run `academia referee report`",
             ) from error
         # Earlier versions left the workbook beside its CSV, where it read as
         # another working file. Two copies of one deliverable is one too many.
@@ -1064,7 +1052,7 @@ def run_report(args: argparse.Namespace) -> int:
                 f"{len(unknown)} shortlisted candidate(s) have no institution recorded: "
                 + ", ".join(unknown[:5])
             )
-            log.warn("run `academia-referee enrich` without --limit, then re-run coi and report")
+            log.warn("run `academia referee enrich` without --limit, then re-run coi and report")
         if lookup_coverage["never_searched"]:
             log.warn(
                 f"contact coverage is not final: {lookup_coverage['never_searched']} "
@@ -1082,7 +1070,7 @@ def run_report(args: argparse.Namespace) -> int:
                 log.warn(
                     f"{line} — SHORT by "
                     f"{max(0, math.ceil(part['required'] * part['total']) - part['with_address'])} "
-                    "address(es). Run `academia-referee contacts`, look the names up, feed them "
+                    "address(es). Run `academia referee contacts`, look the names up, feed them "
                     "back with `enrich --homepages`, then re-run report."
                 )
     return EXIT_OK
@@ -1101,7 +1089,10 @@ def run_import_scholarone(args: argparse.Namespace) -> int:
     workspace = open_workspace(args.slug)
     state = workspace.load_state()
     if not state.ms_id:
-        raise UsageError(f"run `academia-referee init --slug {args.slug}` before importing a page")
+        raise UsageError(
+            f"no workspace {args.slug!r}",
+            f"run `academia referee init --slug {args.slug}` before importing a page",
+        )
     source = Path(args.html).expanduser()
     if not source.exists():
         raise UsageError(f"file not found: {source}")
@@ -1136,7 +1127,7 @@ def run_import_scholarone(args: argparse.Namespace) -> int:
         log.info(f"  matched: {result.locator}")
         log.info(f"reviewer list: {len(page.invitees)} invitee(s); matched: {result.invitees}")
         if not candidates_path.exists():
-            log.info("  `academia-referee candidates` will add the Locator people to the pool")
+            log.info("  `academia referee candidates` will add the Locator people to the pool")
     return EXIT_OK
 
 
@@ -1201,8 +1192,9 @@ def run_facts(args: argparse.Namespace) -> int:
     directory = Path(args.dir).expanduser() if args.dir else paths.export_facts_dir()
     if directory is None:
         raise UsageError(
-            "no facts folder: set ACADEMIA_FACTS_DIR, or run this from inside "
-            "the data root with ACADEMIA_FACTS_SYNC=1, or pass --dir"
+            "no facts folder",
+            "set ACADEMIA_FACTS_DIR, or run this from inside the data root with "
+            "ACADEMIA_FACTS_SYNC=1, or pass --dir",
         )
     with db.session() as conn:
         result = facts.exchange(
@@ -1264,7 +1256,7 @@ def run_status(args: argparse.Namespace) -> int:
         if next_stage == "complete":
             log.info("pipeline complete")
         else:
-            log.info(f"next: academia-referee {next_stage} --slug {state.slug}")
+            log.info(f"next: academia referee {next_stage} --slug {state.slug}")
     return EXIT_OK
 
 
@@ -1310,6 +1302,6 @@ def run_contacts(args: argparse.Namespace) -> int:
         for item in items:
             log.info(f"  {item['person_id']}  {item['name']} — {item['institution'] or 'unknown'}")
         log.info(
-            f"Look these up, then: academia-referee enrich --slug {args.slug} --homepages <file.json>"
+            f"Look these up, then: academia referee enrich --slug {args.slug} --homepages <file.json>"
         )
     return EXIT_OK

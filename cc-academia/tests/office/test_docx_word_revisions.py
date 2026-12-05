@@ -17,7 +17,7 @@ from docx import Document
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls, qn
 
-from academia.cli import docx_main
+from academia.cli import main
 from academia.documents.docx import extract, render
 from academia.documents.docx.revisions import Revision
 
@@ -182,7 +182,7 @@ def test_cli_granularity_option(tmp_path):
     for granularity, deleted in (("word", "beta"), ("block", "Alpha beta gamma.")):
         out = tmp_path / f"{granularity}.docx"
         args = ["render", str(md), str(path), str(out), "--author", "A"]
-        assert docx_main([*args, "--revision-granularity", granularity]) == 0
+        assert main(["docx", *args, "--revision-granularity", granularity]) == 0
         body = Document(out).element.body
         assert "".join(t.text for t in body.iter(qn("w:delText"))) == deleted
 
@@ -339,7 +339,7 @@ def test_cli_block_section_option(tmp_path):
     md.write_text(_refs_edit(extract.anchor_and_transcribe(str(path))), encoding="utf-8")
     out = tmp_path / "o.docx"
     args = ["render", str(md), str(path), str(out), "--author", "A"]
-    assert docx_main([*args, "--block-section", "REFERENCES"]) == 0
+    assert main(["docx", *args, "--block-section", "REFERENCES"]) == 0
     dels = [t.text for t in Document(out).element.body.iter(qn("w:delText"))]
     assert "[1] A. Author, Old title, 2020." in "".join(dels)
 

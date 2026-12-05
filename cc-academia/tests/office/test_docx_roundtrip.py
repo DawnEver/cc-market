@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from academia.core.errors import UsageError
+
 pytest.importorskip("docx", reason="the docx extra is not installed")
 
 from docx import Document
@@ -100,7 +102,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             extract.anchor_and_transcribe(str(template))
             transcript.write_text("<!-- ccx1 --> Changed\n", encoding="utf-8")
 
-            with self.assertRaisesRegex(ValueError, "template"):
+            with self.assertRaisesRegex(UsageError, "template"):
                 render.render(str(transcript), str(template), str(template), REV)
 
     def test_render_rejects_unknown_anchor(self):
@@ -114,7 +116,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             extract.anchor_and_transcribe(str(template))
             transcript.write_text("<!-- ccx999 --> Changed\n", encoding="utf-8")
 
-            with self.assertRaisesRegex(ValueError, "ccx999"):
+            with self.assertRaisesRegex(UsageError, "ccx999"):
                 render.render(str(transcript), str(template), str(output), REV)
             self.assertFalse(output.exists())
 
@@ -129,7 +131,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             extract.anchor_and_transcribe(str(template))
             transcript.write_text("<!-- ccx1 -->\n| A |\n|---|\n| B |\n", encoding="utf-8")
 
-            with self.assertRaisesRegex(ValueError, "ccx1"):
+            with self.assertRaisesRegex(UsageError, "ccx1"):
                 render.render(str(transcript), str(template), str(output), REV)
             self.assertFalse(output.exists())
 

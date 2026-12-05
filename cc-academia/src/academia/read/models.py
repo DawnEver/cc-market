@@ -209,7 +209,7 @@ class QueryPlan(Serde):
 
 
 #: Fields these files no longer have (dotted for nested tables). Loading a file
-#: that still carries one stops with the repair command; `academia-read repair`
+#: that still carries one stops with the repair command; `academia read repair`
 #: rewrites it once (read/repair.py, migrate_files).
 RETIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "workspace.toml": (

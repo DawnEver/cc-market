@@ -1,7 +1,7 @@
 # Phase 4 — PDF: on demand only
 
 ```bash
-academia-docx pdf <input.docx> [output.pdf]
+academia docx pdf <input.docx> [output.pdf]
 ```
 
 Default output: `<input-stem>.pdf` next to the input.

@@ -19,16 +19,18 @@ AI generates queries → the CLI runs the search → AI screens the abstracts in
 
 4. **Probe** (optional but recommended):
    ```bash
-   uv run --project "<plugin-root>" academia-read search --topic <slug> --probe-only
+   uv run --project "<plugin-root>" academia read search --topic <slug> --probe-only
    ```
    Shows hit counts per query and provider. Adjust queries if needed, then re-run.
 
-5. **Full search** — probe → search → dedupe → existing references set aside → screening packets:
+5. **Full search** — probe → search → dedupe → existing references set aside → screening packets
+   (to debug one stage alone: `academia read probe --queries <file> --out <dir> [--provider <name>]`,
+   `academia read dedupe-rank --input <jsonl> --out <dir>`):
    ```bash
-   uv run --project "<plugin-root>" academia-read search --topic <slug> [--packet-size 100]
+   uv run --project "<plugin-root>" academia read search --topic <slug> [--packet-size 100]
    ```
    - It prints one path per packet (`screening/packets/packet_NNN.jsonl`). Change the size
-     without searching again: `academia-read packets --topic <slug> --size <n>`.
+     without searching again: `academia read packets --topic <slug> --size <n>`.
    - A provider that refuses the account (HTTP 429 rate limit, rejected key, spent quota)
      is reported with a `fix:` line — the key variable to set (e.g. `S2_API_KEY`), a retry
      with a longer `--delay`, or `--provider` to leave it out. Relay it to the user; never
@@ -44,7 +46,7 @@ AI generates queries → the CLI runs the search → AI screens the abstracts in
 
 7. **Import screening results**:
    ```bash
-   uv run --project "<plugin-root>" academia-read import-screening --topic <slug> --batch <batch_001.jsonl> --batch <batch_002.jsonl> ...
+   uv run --project "<plugin-root>" academia read import-screening --topic <slug> --batch <batch_001.jsonl> --batch <batch_002.jsonl> ...
    ```
 
 8. **Report stats**: total, included, maybe, excluded, already cited. Show top candidates. Proceed to step 03.

@@ -1,7 +1,7 @@
 # 06 — Report
 
 ```bash
-uv run --project "<plugin-root>" academia-referee report --slug <slug> --top 25 --json
+uv run --project "<plugin-root>" academia referee report --slug <slug> --top 25 --json
 ```
 
 The shortlist distinguishes current institution from verified institutional
@@ -146,7 +146,7 @@ and the veteran gate carried its *own* ten-year career threshold beside
 
 Who was invited is still recorded, still travels between machines, and is still
 reported beside a candidate in `shortlist.csv` and the dossier. It is simply not
-something any rule or score judges. `academia-referee invite` is now bookkeeping for the
+something any rule or score judges. `academia referee invite` is now bookkeeping for the
 editor rather than an input to the next run's ranking.
 
 `[seniority]` therefore holds the only career threshold in the policy — a floor
@@ -334,11 +334,11 @@ What the shortlist means:
 Once invitations go out, record them — one command per candidate:
 
 ```bash
-uv run --project "<plugin-root>" academia-referee invite --slug <slug> --person <person_id> --invited-at 2026-03-01 --responded yes --accepted no --note "thorough, on time"
+uv run --project "<plugin-root>" academia referee invite --slug <slug> --person <person_id> --invited-at 2026-03-01 --responded yes --accepted no --note "thorough, on time"
 ```
 
 When the editor can save the manuscript's ScholarOne *Assign Reviewers* page,
-`academia-referee import-scholarone` records every invitation on it at once, with its
+`academia referee import-scholarone` records every invitation on it at once, with its
 status — see `04-enrich.md`.
 
 Leave `--responded` unset while the outcome is still open. Run the command again

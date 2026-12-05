@@ -41,7 +41,7 @@ def load_brief(topic_dir: Path) -> ResearchBrief:
     path = topic_dir / BRIEF_FILE
     if not path.is_file():
         raise UsageError(
-            f"{path} not found. Write it first (literature-review skill, step 01 define)."
+            f"{path} not found", "write it first (literature-review skill, step 01 define)"
         )
     brief = load_model(ResearchBrief, path)
     errors = validate_brief(brief)

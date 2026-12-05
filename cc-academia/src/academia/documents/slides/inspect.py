@@ -1,9 +1,9 @@
 """Describe a deck: slide size, layouts, and every shape with its geometry and slot label.
 
 Usage:
-    academia-slides inspect <deck.pptx> [--slides 3,19] [--json]
+    academia slides inspect <deck.pptx> [--slides 3,19] [--json]
 
-Slot labels (title, image[0], text[1], table[0] …) are exactly the order academia-slides build fills a
+Slot labels (title, image[0], text[1], table[0] …) are exactly the order academia slides build fills a
 pattern in: reading order — rows top→bottom, then left→right. `static` shapes are copied verbatim.
 """
 

@@ -16,7 +16,7 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from academia.cli import docx as docx_cli
-from academia.cli import docx_main
+from academia.cli import main
 from academia.documents.docx import extract, render
 from academia.documents.docx.revisions import Revision
 
@@ -137,15 +137,15 @@ def test_cli_author_option_and_git_default(tmp_path, monkeypatch):
     path, md = _template(tmp_path, lambda d: d.add_paragraph("Old."))
     md.write_text(md.read_text(encoding="utf-8").replace("Old", "New"), encoding="utf-8")
     out = tmp_path / "a.docx"
-    assert docx_main(["render", str(md), str(path), str(out), "--author", "Given Name"]) == 0
+    assert main(["docx", "render", str(md), str(path), str(out), "--author", "Given Name"]) == 0
     authors = {e.get(qn("w:author")) for e in Document(out).element.body.iter(qn("w:ins"))}
     assert authors == {"Given Name"}
 
     monkeypatch.setattr(docx_cli, "git_user_name", lambda: "Git User")
     out = tmp_path / "b.docx"
-    assert docx_main(["render", str(md), str(path), str(out)]) == 0
+    assert main(["docx", "render", str(md), str(path), str(out)]) == 0
     authors = {e.get(qn("w:author")) for e in Document(out).element.body.iter(qn("w:ins"))}
     assert authors == {"Git User"}
 
     monkeypatch.setattr(docx_cli, "git_user_name", lambda: "")
-    assert docx_main(["render", str(md), str(path), str(tmp_path / "c.docx")]) == 2
+    assert main(["docx", "render", str(md), str(path), str(tmp_path / "c.docx")]) == 2

@@ -22,7 +22,7 @@ Two sheets follow the audit when their CSVs sit beside it: ``reviewer list``
 (this manuscript's invitations, from an imported editorial page) and
 ``works`` (each candidate's closest works, and the Reviewer Locator's).
 
-``academia-referee report`` writes it. To rebuild one by hand from a CSV that is already
+``academia referee report`` writes it. To rebuild one by hand from a CSV that is already
 on disk:
 
     uv run python -m academia.referee.workbook         <workspace>/ongoing/<slug>/5-shortlist/contact-list-audit.csv
@@ -426,7 +426,7 @@ HOW_TO_READ = [
     ),
     (
         "7. Already invited is not a verdict.",
-        "Anyone the editorial system or academia-referee invite records as invited on this manuscript reads Already invited, whatever they answered, so they are never proposed twice. No rule judged them, so ‘Why not recommended’ stays blank. Their status is in ‘Invitation on this manuscript’ and, when a page was imported, on the reviewer list sheet.",
+        "Anyone the editorial system or academia referee invite records as invited on this manuscript reads Already invited, whatever they answered, so they are never proposed twice. No rule judged them, so ‘Why not recommended’ stays blank. Their status is in ‘Invitation on this manuscript’ and, when a page was imported, on the reviewer list sheet.",
     ),
     (
         "8. The reviewing record describes; it never decides.",
@@ -519,7 +519,7 @@ GLOSSARY: dict[str, str] = {
     "seniority_since": "The year the count starts from, so the figure can be checked.",
     "seniority_maximum": "The preferred ceiling. It scores and never excludes, whatever the mode says: refusing a reviewer for being too experienced is not something an editor should be able to state by accident, and a required ceiling once emptied a live shortlist of every senior name in it.",
     "found_by": "ours = harvested by this run as an author of closely related work. locator = proposed only by the Web of Science Reviewer Locator on an imported ScholarOne page; their own works are fetched from OpenAlex (by ORCID, or by a name search their stored institution corroborates) and scored like everybody else's, and if none can be obtained the relevance rules read No evidence and ask for a check. both = found by each independently: this run's search harvested them too.",
-    "invitation_status": "Where this person stands on this manuscript: not yet invited, invited (no answer yet), declined, agreed, or returned (review submitted — known only from an imported editorial page). Read from the invitation record, which academia-referee invite and academia-referee import-scholarone both write. Anyone other than not yet invited reads Already invited and is not proposed again.",
+    "invitation_status": "Where this person stands on this manuscript: not yet invited, invited (no answer yet), declined, agreed, or returned (review submitted — known only from an imported editorial page). Read from the invitation record, which academia referee invite and academia referee import-scholarone both write. Anyone other than not yet invited reads Already invited and is not proposed again.",
     "reviews": "Peer reviews on the public ORCID record — most written there by Web of Science on the reviewer's behalf. Blank = no ORCID, or the record could not be read: unknown, never zero. 0 = the record lists no public review, which a private section also produces.",
     "reviews_source": "orcid = counted from the public ORCID record. unknown = nothing could be read.",
     "reviews_by_journal": "The public reviews grouped by journal, most first. A journal ORCID names only by ISSN is named through OpenAlex; one OpenAlex does not know keeps its ISSN.",
@@ -527,7 +527,7 @@ GLOSSARY: dict[str, str] = {
     "reviewed_target_journal": "Whether any public review (ORCID) or any Locator review was for this journal, matched on the journal's name and the ISSNs in its config. Blank when nothing could be read.",
     "days_since_last_review": "Days from the most recent dated public review to the day this report was written.",
     "articles_window": "Works per year on the candidate's OpenAlex profile, summed over the window in [reviewing] article_window_years — the whole record, not only this topic. Blank when no profile was read.",
-    "invitations_last_12_months": "Invitations recorded in this store, on any manuscript, in the last twelve months — our own load signal, from academia-referee invite and imported pages.",
+    "invitations_last_12_months": "Invitations recorded in this store, on any manuscript, in the last twelve months — our own load signal, from academia referee invite and imported pages.",
     "invitations_open": "Invitations recorded in this store that have no answer yet, on any manuscript.",
     "relevant_works": "The three works of theirs this run scored closest to the manuscript, with venue, year and DOI link. The works sheet lists them with clickable links.",
     "orcid_url": "Their ORCID record, when the identity carries one.",

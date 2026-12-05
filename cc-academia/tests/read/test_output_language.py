@@ -71,9 +71,9 @@ def test_synthesize_uses_workspace_language(tmp_path, captured):
 
 @pytest.mark.parametrize(("argv", "expected"), [([], "en"), (["--language", "zh-CN"], "zh-CN")])
 def test_init_records_the_language(tmp_path, monkeypatch, argv, expected):
-    from academia.cli.dispatch import read_main as main
+    from academia.cli.dispatch import main
 
     monkeypatch.setenv("ACADEMIA_DATA_ROOT", str(tmp_path))
-    assert main(["init", "My Topic", *argv]) == 0
+    assert main(["read", "init", "My Topic", *argv]) == 0
     ws = next(tmp_path.rglob("my-topic"))
     assert workflow_read.output_language(ws) == expected

@@ -1,19 +1,19 @@
-# academia-slides — the contract
+# academia slides — the contract
 
 What each command promises, and how PowerPoint is driven.
 
 ## The contract (what the scripts promise)
 
-### `academia-slides inspect <deck.pptx> [--slides 3,19] [--json]`
+### `academia slides inspect <deck.pptx> [--slides 3,19] [--json]`
 
 - Lists slide size, layouts, and every shape: kind, geometry (inches), text, and **slot label**.
-- Slot labels are the fill order `academia-slides build` uses: `title`, `image[i]`, `text[i]`,
+- Slot labels are the fill order `academia slides build` uses: `title`, `image[i]`, `text[i]`,
   `table[i]`, numbered in **reading order** (rows top→bottom — a shape joins a row when its top is
   within half a height of the row's first shape — then left→right). Shapes are listed in z-order.
 - Kinds: `title`, `footer` (slide number / date / footer placeholders), `picture`, `table`,
   `text` (non-empty text frame), `static` (everything else, incl. groups and empty boxes).
 
-### `academia-slides build <deck.toml> [output.pptx]`
+### `academia slides build <deck.toml> [output.pptx]`
 
 - Opens the template read-only; writes a **new** file (default
   `<spec dir>/out/<template-stem>-<yyMMdd>.pptx`). Refuses to write over the template.
@@ -44,7 +44,7 @@ What each command promises, and how PowerPoint is driven.
 - Template slides not listed with `keep` (including pattern slides) are removed.
 - Shape ids are renumbered per slide (unique); connector end-points follow their shapes.
 
-### `academia-slides lint <deck.pptx> [--strict]`
+### `academia slides lint <deck.pptx> [--strict]`
 
 - Errors (exit 1): `distorted-image` (>1 % from source pixel aspect after crop), `off-slide`.
 - Warnings (exit 1 only with `--strict`): `overlap` (>2 % of the smaller box), `empty-placeholder`,
@@ -52,21 +52,21 @@ What each command promises, and how PowerPoint is driven.
 - A floor, not a verdict. Overlap inherited from the user's own pattern is legitimate — report it,
   don't "fix" the user's layout unasked.
 
-### `academia-slides preview <deck.pptx> [out_dir] [--dpi 80] [--columns 3]`
+### `academia slides preview <deck.pptx> [out_dir] [--dpi 80] [--columns 3]`
 
 - Microsoft PowerPoint exports a PDF (`documents/office_pdf.py`), Ghostscript rasterises it to
   `slide-NN.png`, and `contact.png` tiles all slides. Windows without Ghostscript: PowerPoint
   exports each `slide-NN.png` itself (COM, read-only, `WithWindow=False` — never the user's focus). Default out_dir
   `<deck dir>/preview/<deck stem>/`. Read `contact.png` first.
 
-### `academia-slides restyle <deck.pptx> --pattern-slide N --slides 23,24 -o <out.pptx>`
+### `academia slides restyle <deck.pptx> --pattern-slide <n> --slides 23,24 -o <out.pptx>`
 
 - Same restyle for an existing deck: every table on `--slides` takes the style of the first table
   on slide N. Writes a new file (refuses the input path); nothing else changes.
 
-### `academia-slides pdf <deck.pptx> [output.pdf]` — on demand only
+### `academia slides pdf <deck.pptx> [output.pdf]` — on demand only
 
-### `academia-slides extract <deck.pptx> [out.md]` / `academia-slides reword <deck.md> <source.pptx> [out.pptx]`
+### `academia slides extract <deck.pptx> [out.md]` / `academia slides reword <deck.md> <source.pptx> [out.pptx]`
 
 - Wording loop for an existing deck. Every text shape / table / notes becomes a block headed by
   `<!-- s<slide_id>/<shape_id> -->` (the round-trip map — never edit or reorder anchors).
@@ -99,7 +99,7 @@ What each command promises, and how PowerPoint is driven.
 3. **No filler under figures.** No caption that repeats the title or names the view ("contour
    view"); text under a figure must add information.
 4. **Tables use the deck's own table style** — `table_style = N` on a pattern, or
-   `academia-slides restyle` for an existing deck — never a generic style such as python-pptx's default.
+   `academia slides restyle` for an existing deck — never a generic style such as python-pptx's default.
 
 ## Known limits
 

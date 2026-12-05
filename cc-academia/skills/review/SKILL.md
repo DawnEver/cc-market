@@ -9,8 +9,8 @@ allowed-tools: "Read,Write,Bash,Glob,Grep,Agent,Skill,WebFetch,WebSearch,Workflo
 One skill, two targets, one set of criteria. The questions a reviewer asks live once in the knowledge base
 (`knowledge/<source>/<content>/criteria.tsv`, form `criterion`); `applies` says whether a criterion serves the author
 (`self`), the referee of someone else's manuscript (`peer`) or both. The `review-*` agents read them through
-`academia-write resolve --task review --scope <part|manuscript> --applies self|peer --angle <angle>` (one line per
-criterion; `academia-write explain <id>` for its why); only the procedure differs per target.
+`academia write resolve --task review --scope <part|manuscript> --applies self|peer --angle <angle>` (one line per
+criterion; `academia write explain <id>` for its why); only the procedure differs per target.
 
 Running the CLI: `../_shared/running-the-cli.md`. Host differences: `../_shared/host-adapters.md`.
 

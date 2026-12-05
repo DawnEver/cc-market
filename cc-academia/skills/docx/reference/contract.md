@@ -1,10 +1,10 @@
-# academia-docx — the contract
+# academia docx — the contract
 
 What each command promises. Read before changing a render or debugging one.
 
 ## The contract (what the scripts promise)
 
-### `academia-docx extract <input.docx> [output.md]`
+### `academia docx extract <input.docx> [output.md]`
 
 - Transcribes **all** body content in document order: paragraphs, lists, tables, section breaks. Headers/footers are captured as blockquotes at the top.
 - Writes an invisible bookmark pair (`ccx1`, `ccx2`, …) around **every** body block in the input docx (paragraphs, tables) so the render pass can find them again. Bookmarks are invisible in Word (View ▸ Bookmarks is off by default).
@@ -14,7 +14,7 @@ What each command promises. Read before changing a render or debugging one.
 - **Idempotent**: running twice on the same docx is safe (existing `ccx*` bookmarks are skipped, blocks already anchored keep their ids; new blocks get new ids).
 - Never modifies the input docx except adding bookmarks. If you need a pristine original, keep a copy.
 
-### `academia-docx render <input.md> <template.docx> [output.docx] [--author NAME] [--revision-granularity word|block] [--block-section TITLE]... [--no-track-changes]`
+### `academia docx render <input.md> <template.docx> [output.docx] [--author NAME] [--revision-granularity word|block] [--block-section TITLE]... [--no-track-changes]`
 
 - Reads the **original** template (must still contain the `ccx*` bookmarks — use the copy that `extract` anchored, or the workflow breaks).
 - Walks md blocks in order; for each anchored block it replaces the docx block's content:
@@ -28,7 +28,7 @@ What each command promises. Read before changing a render or debugging one.
 - **Review mode is the default for every project:** a changed paragraph is diffed word by word (`--revision-granularity word`, the default): unchanged words keep their original runs, removed words become deletions (`w:del`, `w:delText`) in their original formatting (bold, superscript, a whole field such as a citation when its text changed), added words become insertions (`w:ins`) formatted like the neighbouring run, with bold/italic/highlight/code taken from the Markdown; accepting every revision gives the new text, rejecting every revision the old. `--revision-granularity block` instead makes a changed paragraph one deletion of the whole old text beside one insertion of the whole new text. `--block-section TITLE` (repeatable, default none) applies block granularity only inside the named sections: a section starts at a heading, or a paragraph, whose text matches TITLE case-insensitively (a trailing colon ignored) and ends at the next heading; use it for reference lists, whose renumbered entries are unreadable word by word. Within a word-level diff, a hunk that differs only in whitespace (double vs single spaces, a space added or removed) keeps the original runs and is no revision. Inserted paragraphs (paragraph mark `w:ins`), table rows added (`w:trPr/w:ins`) or dropped (`w:trPr/w:del`, kept until accepted) and extra cell paragraphs (runs and marks deleted) are revisions too. Every revision carries the author (`--author`, default `git config user.name`; with neither, render refuses and says so) and the render time in UTC; revision ids are unique in the document. Blocks whose md content equals the template's current text are left untouched — no revision, and the template's own formatting (e.g. design highlights) survives. A block removed from the md, or emptied, is deleted with its paragraph mark (a removed table: its rows), so accepting removes it. A new paragraph inherits the paragraph properties (style, numbering, indentation) of the block before it. Unchanged detection collapses whitespace (double spaces, NBSP) but compares every other character exactly (curly vs straight quotes are an edit), and compares whole cells (template cells may split one sentence across paragraphs); a block is still treated as changed if the md adds bold (`**`) the template text doesn't carry (e.g. answer marks "Yes / **No**"). Consequence: re-extracting such a doc may surface template-intrinsic formatting (highlight marks, NBSP) that the md doesn't carry — expected, not a bug. Use `--no-track-changes` only when the user explicitly requests a clean copy.
 - Writes a **new** output file. Never writes over the template. Default output name is `<md-project>/out/<stem>-<yyMMdd>.docx`, beside the authoritative Markdown project's other files; pass an explicit output path to override.
 
-### `academia-docx pdf <input.docx> [output.pdf]`
+### `academia docx pdf <input.docx> [output.pdf]`
 
 - `documents/office_pdf.py`, the ladder shared with slides: Windows Word COM in a private invisible
   process (`FileFormat=17`, wdFormatPDF); macOS Word via AppleScript, staged in Word's sandbox
@@ -36,7 +36,7 @@ What each command promises. Read before changing a render or debugging one.
 - On-demand only — do not run in the daily edit loop. Do not convert while the file is open in Word (COM lock failure).
 
 
-### `academia-docx build <content.toml> <out_dir> [--baseline <docx>] [--name <stem>] [--label <text>] [--kept-above R] [--edited-above R]`
+### `academia docx build <content.toml> <out_dir> [--baseline <docx>] [--name <stem>] [--label <text>] [--kept-above R] [--edited-above R]`
 
 - Reads a TOML data file (never executed) and writes `<name>.docx`, a clean document with a four-level
   bullet hierarchy (• – ▪ ·). The file is validated; a defect names the item and key.
@@ -55,7 +55,7 @@ What each command promises. Read before changing a render or debugging one.
   baseline -- similarity above `--kept-above` (default 0.82) is kept, above `--edited-above` (default
   0.45) edited, else new. This is a colour-coded review, not Word revisions.
 
-### `academia-docx compare <original.docx> <revised.docx> <output.docx>`
+### `academia docx compare <original.docx> <revised.docx> <output.docx>`
 
 - Word's own Compare engine (Windows, Word COM): a real tracked-changes document with `w:ins` / `w:del`
   and move markers, attributed to the Word user. Formatting changes are not compared.

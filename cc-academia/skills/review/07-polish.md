@@ -6,7 +6,7 @@ Spawn `polisher` to refine the user's edited draft into publishable reviewer Eng
 - `ongoing/<slug>/3-response/draft.md`
 - `templates/reviewer-voice.md` — house style
 - `style/profile.md` (if it exists — accumulated voice)
-- Language and evidence rules from the knowledge base: `uv run --project "<plugin-root>" academia-write resolve --task write --scope review-comment` (see `skills/_shared/running-the-cli.md`)
+- Language and evidence rules from the knowledge base: `uv run --project "<plugin-root>" academia write resolve --task write --scope review-comment` (see `skills/_shared/running-the-cli.md`)
 
 ## Output
 - `ongoing/<slug>/3-response/final.md`
@@ -14,7 +14,7 @@ Spawn `polisher` to refine the user's edited draft into publishable reviewer Eng
 ## Steps
 
 1. `Agent(subagent_type: polisher)` with a prompt containing:
-   - Full paths to `draft.md`, `templates/reviewer-voice.md`, `style/profile.md`, and the output of `academia-write resolve --task write --scope review-comment`.
+   - Full paths to `draft.md`, `templates/reviewer-voice.md`, `style/profile.md`, and the output of `academia write resolve --task write --scope review-comment`.
    - Output path `ongoing/<slug>/3-response/final.md`.
    - **Output language: English**, regardless of the draft's language. If `draft.md` is in Chinese (per `review-config.md`), translate it into natural reviewer English — preserve content faithfully, invent nothing.
    - **Output format: plain text only.** No markdown headings, no bullets with `-` or `*`, no backticks, no bold/italic. Numbered points use `1.` `2.` plain text. Recommendation is a standalone final line.

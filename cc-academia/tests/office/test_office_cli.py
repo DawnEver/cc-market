@@ -1,4 +1,4 @@
-"""The console scripts reach the library: extract, edit, render with revisions; and a missing extra is named."""
+"""The CLI reaches the library: extract, edit, render with revisions; and a missing extra is named."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ pytest.importorskip("docx", reason="the docx extra is not installed")
 from docx import Document
 from docx.oxml.ns import qn
 
-from academia.cli import docx_main
+from academia.cli import main
 from academia.core import extras, paths
 
 
@@ -19,11 +19,11 @@ def test_extract_then_render_writes_revisions_by_the_author(tmp_path):
     doc.add_paragraph("Original")
     doc.save(template)
 
-    assert docx_main(["extract", str(template)]) == 0
+    assert main(["docx", "extract", str(template)]) == 0
     md = template.with_suffix(".md")
     md.write_text(md.read_text(encoding="utf-8").replace("Original", "Changed"), encoding="utf-8")
     out = tmp_path / "out" / "Form-new.docx"
-    assert docx_main(["render", str(md), str(template), str(out), "--author", "Agent"]) == 0
+    assert main(["docx", "render", str(md), str(template), str(out), "--author", "Agent"]) == 0
 
     body = Document(out).element.body
     inserted = body.findall(".//" + qn("w:ins"))
@@ -33,14 +33,15 @@ def test_extract_then_render_writes_revisions_by_the_author(tmp_path):
 def test_render_onto_the_template_is_a_usage_error(tmp_path):
     template = tmp_path / "Form.docx"
     Document().save(template)
-    docx_main(["extract", str(template)])
+    main(["docx", "extract", str(template)])
     assert (
-        docx_main(["render", str(template.with_suffix(".md")), str(template), str(template)]) == 2
+        main(["docx", "render", str(template.with_suffix(".md")), str(template), str(template)])
+        == 2
     )
 
 
 def test_missing_extra_names_the_extra(monkeypatch, capsys):
     monkeypatch.setitem(extras.MODULES, "docx", "academia_no_such_module")
-    assert docx_main(["pdf", "x.docx"]) == 2
+    assert main(["docx", "pdf", "x.docx"]) == 2
     err = capsys.readouterr().err
     assert "--extra docx" in err and str(paths.plugin_root()) in err

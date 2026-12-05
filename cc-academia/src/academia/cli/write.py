@@ -1,4 +1,4 @@
-"""``academia-write`` — the deterministic half of manuscript writing.
+"""``academia write`` — the deterministic half of manuscript writing.
 
 Resolve the knowledge sources a project names, lint its prose and tables, check its result numbers,
 page budget and word count, and check figures. Manuscript files are LaTeX or Markdown
@@ -11,10 +11,12 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import inspect
-import json
 import sys
 from pathlib import Path
 
+from academia.cli.common import add_command, add_common, add_task
+from academia.core import extras, log
+from academia.core.errors import UsageError
 from academia.knowledge.resolve import Config
 
 
@@ -31,17 +33,15 @@ def _project(p: argparse.ArgumentParser) -> None:
     )
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="academia-write", description="Manuscript writing checks over the knowledge base."
-    )
-    from academia import __version__
+def register(sub) -> None:
+    commands = add_task(sub, "write", help="Manuscript writing checks over the knowledge base.")
 
-    parser.add_argument("--version", action="version", version=f"cc-academia write {__version__}")
-    sub = parser.add_subparsers(dest="command")
-
-    p = sub.add_parser(
-        "resolve", help="Merged knowledge configuration with provenance and jurisdiction errors."
+    p = add_command(
+        commands,
+        "resolve",
+        run_resolve,
+        common=False,
+        help="Merged knowledge configuration with provenance and jurisdiction errors.",
     )
     _project(p)
     for kind in ("genre", "venue", "field", "preset"):
@@ -51,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
             help=f"Add a {kind} source (repeatable); for manuscripts without a profile.",
         )
     mode = p.add_mutually_exclusive_group()
-    mode.add_argument("--json", action="store_true", help="Effective configuration as JSON.")
+    add_common(p, json_into=mode)
     mode.add_argument(
         "--md", action="store_true", help="Rules, dimensions, criteria and templates as Markdown."
     )
@@ -61,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["write", "review"],
         help="Context index for an agent: one line per item to judge on --scope (write: rules "
         "not checked by lint; review: criteria of --angle), then the dimension values. "
-        "Details: academia-write explain <id>.",
+        "Details: academia write explain <id>.",
     )
     p.add_argument(
         "--scope",
@@ -80,54 +80,73 @@ def build_parser() -> argparse.ArgumentParser:
         help="With --criteria or --task review: keep these angles (repeatable).",
     )
 
-    p = sub.add_parser(
-        "explain", help="Every field of one rule, criterion or dimension, with its effective value."
+    p = add_command(
+        commands,
+        "explain",
+        run_explain,
+        help="Every field of one rule, criterion or dimension, with its effective value.",
     )
     p.add_argument("id")
     _project(p)
 
-    p = sub.add_parser("lint-prose", help="Data-driven prose checks; hits name their rule.")
+    p = add_command(
+        commands,
+        "lint-prose",
+        run_lint_prose,
+        help="Data-driven prose checks; hits name their rule.",
+    )
     p.add_argument("files", nargs="*")
     _project(p)
-    p.add_argument("--json", action="store_true")
     p.add_argument(
         "--min", default="warn", help="Lowest severity shown: error, warn or info (default warn)."
     )
 
-    p = sub.add_parser(
-        "lint-table", help="Table checks: full names, one quantity per cell, unit placement."
+    p = add_command(
+        commands,
+        "lint-table",
+        run_lint_table,
+        help="Table checks: full names, one quantity per cell, unit placement.",
     )
     p.add_argument("files", nargs="*")
     _project(p)
-    p.add_argument("--json", action="store_true")
 
-    p = sub.add_parser(
-        "check-data", help="Number registry: recompute numbers.tsv, find hand-typed numbers."
+    p = add_command(
+        commands,
+        "check-data",
+        run_check_data,
+        help="Number registry: recompute numbers.tsv, find hand-typed numbers.",
     )
     p.add_argument("files", nargs="*")
     _project(p)
     p.add_argument("--write", action="store_true", help="Write numbers.tex defining \\val{id}.")
     p.add_argument("--out", help="Target of --write (default <project>/numbers.tex).")
-    p.add_argument("--json", action="store_true")
 
-    p = sub.add_parser("page-budget", help="PDF page count against the venue page limit.")
+    p = add_command(
+        commands,
+        "page-budget",
+        run_page_budget,
+        help="PDF page count against the venue page limit.",
+    )
     p.add_argument("pdf", nargs="?")
     _project(p)
-    p.add_argument("--json", action="store_true")
 
-    p = sub.add_parser(
+    p = add_command(
+        commands,
         "word-count",
+        run_word_count,
         help="Words per section and grand total, references excluded (texcount; a .md file is counted directly).",
     )
     p.add_argument(
         "root", nargs="?", default=".", help="Project dir, main.tex, or a .md manuscript."
     )
     p.add_argument("--target", type=_number, help="Word-count target for the progress line.")
-    p.add_argument("--json", action="store_true")
     p.add_argument("--texcount", help='texcount command (default: $TEXCOUNT or "texcount").')
 
-    p = sub.add_parser(
-        "check-figure", help="Numeric figure checks on a figure built by a script function."
+    p = add_command(
+        commands,
+        "check-figure",
+        run_check_figure,
+        help="Numeric figure checks on a figure built by a script function.",
     )
     p.add_argument("script", help="Python file defining the figure function.")
     p.add_argument(
@@ -142,8 +161,6 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME=VALUE",
         help="Keyword argument for the figure function (repeatable; values are strings).",
     )
-    p.add_argument("--json", action="store_true")
-    return parser
 
 
 def _files_and_root(args: argparse.Namespace) -> tuple[list[Path], Path | None]:
@@ -156,20 +173,21 @@ def _files_and_root(args: argparse.Namespace) -> tuple[list[Path], Path | None]:
     return files, root
 
 
-def _config(root: Path | None) -> Config | None:
-    """The resolved configuration, or None after printing its jurisdiction errors."""
+def _config(root: Path | None) -> Config:
+    """The resolved configuration; UsageError naming its jurisdiction errors when it has any."""
     from academia.knowledge.resolve import resolve
 
     cfg = resolve(root)
     if cfg.errors:
-        for e in cfg.errors:
-            print(f"jurisdiction: {e}", file=sys.stderr)
-        return None
+        raise UsageError(
+            "the knowledge sources break jurisdiction:\n  " + "\n  ".join(cfg.errors),
+            "move each item to the source that owns it; `academia write resolve` lists them",
+        )
     return cfg
 
 
 def run_resolve(args: argparse.Namespace) -> int:
-    """``academia-write resolve``."""
+    """``academia write resolve``."""
     from academia.knowledge.resolve import (
         INDEX_SCOPES,
         PROJECT_DIR,
@@ -185,28 +203,24 @@ def run_resolve(args: argparse.Namespace) -> int:
     if args.project:
         root = Path(args.project).resolve()
         if not root.joinpath(*PROJECT_DIR, "profile.tsv").exists():
-            print(
-                f"resolve: {root} has no .academia/profile.tsv; create one (kind id value evidence) "
-                "naming venues, fields and the preset",
-                file=sys.stderr,
+            raise UsageError(
+                f"resolve: {root} has no .academia/profile.tsv",
+                "create one (kind id value evidence) naming venues, fields and the preset",
             )
-            return 2
     else:
         root = find_project()
     cfg = resolve(root, extra=extra)
     if args.json:
-        print(json.dumps(cfg.to_json(), indent=2, ensure_ascii=False))
+        log.emit(cfg.to_json())
     elif args.task:
         if not args.scope:
-            print(
-                f"resolve: --task needs --scope, one of {', '.join(INDEX_SCOPES)}", file=sys.stderr
+            raise UsageError(
+                "resolve: --task needs --scope", f"add --scope, one of {', '.join(INDEX_SCOPES)}"
             )
-            return 2
         try:
             lines = context_index(cfg, args.task, args.scope, args.applies, args.angle)
         except ValueError as e:
-            print(f"resolve: {e}", file=sys.stderr)
-            return 2
+            raise UsageError(f"resolve: {e}") from e
         print(f"# {args.task} / {args.scope}; sources: {source_list(cfg)}; details: explain <id>")
         print("\n".join(lines))
     elif args.md:
@@ -229,58 +243,53 @@ def run_resolve(args: argparse.Namespace) -> int:
 
 
 def run_explain(args: argparse.Namespace) -> int:
-    """``academia-write explain <id>``."""
+    """``academia write explain <id>``."""
     from academia.knowledge.resolve import explain, find_project, resolve
 
     root = Path(args.project).resolve() if args.project else find_project()
     cfg = resolve(root)
     try:
-        print(explain(cfg, args.id))
+        text = explain(cfg, args.id)
     except KeyError as e:
-        print(
-            f"explain: {e.args[0]}; list ids with academia-write resolve --task write --scope <part>",
-            file=sys.stderr,
-        )
-        return 2
+        raise UsageError(
+            f"explain: {e.args[0]}",
+            "list the ids with `academia write resolve --task write --scope <part>`",
+        ) from e
+    if args.json:
+        log.emit({"id": args.id, "explanation": text})
+    else:
+        print(text)
     return 0
 
 
 def run_lint_prose(args: argparse.Namespace) -> int:
-    """``academia-write lint-prose``. Exit codes: 0 no hit at or above --min (default warn), 1 hits, 2 usage
+    """``academia write lint-prose``. Exit codes: 0 no hit at or above --min (default warn), 1 hits, 2 usage
     or jurisdiction error."""
     from academia.check import prose
     from academia.documents.source import manuscript
     from academia.knowledge.resolve import defaults_note, source_list
 
     if args.min not in prose.RANK:
-        print("lint-prose: --min takes error, warn or info", file=sys.stderr)
-        return 2
+        raise UsageError(f"lint-prose: unknown --min {args.min!r}", "pass error, warn or info")
     files, root = _files_and_root(args)
     cfg = _config(root)
-    if cfg is None:
-        return 2
     files = files or manuscript(root or Path(".")).files
     if not files:
-        print(
+        raise UsageError(
             "lint-prose: no manuscript files (.tex under Sections/ or the project root, else .md "
-            "in the project root); name the files to lint",
-            file=sys.stderr,
+            "in the project root)",
+            "name the files to lint",
         )
-        return 2
     res = prose.lint_files(cfg, files, args.min)
     hits, skipped = res["hits"], res["skipped"]
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "project": str(root) if root else None,
-                    "defaults": res["defaults"],
-                    "skipped": skipped,
-                    "hits": hits,
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
+        log.emit(
+            {
+                "project": str(root) if root else None,
+                "defaults": res["defaults"],
+                "skipped": skipped,
+                "hits": hits,
+            }
         )
     else:
         print(
@@ -303,19 +312,17 @@ def run_lint_prose(args: argparse.Namespace) -> int:
 
 
 def run_lint_table(args: argparse.Namespace) -> int:
-    """``academia-write lint-table``. Exit codes: 0 no hits, 1 hits, 2 usage or jurisdiction error."""
+    """``academia write lint-table``. Exit codes: 0 no hits, 1 hits, 2 usage or jurisdiction error."""
     from academia.check import table
     from academia.documents.source import manuscript
     from academia.knowledge.resolve import defaults_note
 
     files, root = _files_and_root(args)
     cfg = _config(root)
-    if cfg is None:
-        return 2
     res = table.lint_table_files(cfg, files or manuscript(root or Path(".")).files)
     hits = res["hits"]
     if args.json:
-        print(json.dumps(res, indent=2, ensure_ascii=False))
+        log.emit(res)
     else:
         if res["defaults"]:
             print(defaults_note(set(res["defaults"])))
@@ -326,7 +333,7 @@ def run_lint_table(args: argparse.Namespace) -> int:
 
 
 def run_check_data(args: argparse.Namespace) -> int:
-    """``academia-write check-data``. Exit codes: 0 registry consistent, 1 mismatch or hand-typed numbers,
+    """``academia write check-data``. Exit codes: 0 registry consistent, 1 mismatch or hand-typed numbers,
     2 usage error."""
     from academia.check import numbers
 
@@ -335,15 +342,14 @@ def run_check_data(args: argparse.Namespace) -> int:
         if root is None:
             raise FileNotFoundError("no project")
         res = numbers.check_project(root, files)
-    except FileNotFoundError:
-        print(
-            "check-data: no .academia/numbers.tsv; create it with columns id value unit expr source round (workflow data)",
-            file=sys.stderr,
-        )
-        return 2
+    except FileNotFoundError as e:
+        raise UsageError(
+            "check-data: no .academia/numbers.tsv",
+            "create it with columns id value unit expr source round (workflow data)",
+        ) from e
     results, typed = res["results"], res["handTyped"]
     if args.json:
-        print(json.dumps(res, indent=2, ensure_ascii=False))
+        log.emit(res)
     else:
         for r in results:
             head = f"{'ok   ' if r['ok'] else '[error data.registry]'} {r['id']} = {r['value']} {r['unit']}"
@@ -362,7 +368,7 @@ def run_check_data(args: argparse.Namespace) -> int:
     bad = [r for r in results if not r["ok"]]
     if args.write:
         if bad:
-            print("check-data: registry has errors; numbers.tex not written", file=sys.stderr)
+            log.warn("check-data: registry has errors; numbers.tex not written")
             return 1
         target = Path(args.out).resolve() if args.out else root / "numbers.tex"
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -372,7 +378,7 @@ def run_check_data(args: argparse.Namespace) -> int:
 
 
 def run_page_budget(args: argparse.Namespace) -> int:
-    """``academia-write page-budget``. Exit codes: 0 within the limit (or no limit set) and fresh, 1 over the
+    """``academia write page-budget``. Exit codes: 0 within the limit (or no limit set) and fresh, 1 over the
     limit or stale, 2 usage error."""
     from academia.check import pages
     from academia.knowledge.resolve import defaults_note, find_project
@@ -380,15 +386,12 @@ def run_page_budget(args: argparse.Namespace) -> int:
     root = Path(args.project).resolve() if args.project else find_project()
     pdf = Path(args.pdf).resolve() if args.pdf else (root or Path(".")).resolve() / "main.pdf"
     if not pdf.exists():
-        print(f"page-budget: {pdf} not found; compile first", file=sys.stderr)
-        return 2
+        raise UsageError(f"page-budget: {pdf} not found", "compile the manuscript first")
     cfg = _config(root)
-    if cfg is None:
-        return 2
     res = pages.page_budget(cfg, pdf)
     limit, count, stale = res["limit"], res["pages"], res["staleAgainst"]
     if args.json:
-        print(json.dumps(res, indent=2))
+        log.emit(res)
     else:
         refs = (
             f", references {'inside' if res['referencesInside'] == 'yes' else 'outside'} the limit"
@@ -416,7 +419,7 @@ def run_page_budget(args: argparse.Namespace) -> int:
 
 
 def run_word_count(args: argparse.Namespace) -> int:
-    """``academia-write word-count``. Exit codes: 0 ok, 1 texcount missing or failed, 2 usage or discovery
+    """``academia write word-count``. Exit codes: 0 ok, 1 texcount missing or failed, 2 usage or discovery
     error."""
     from academia.check import words
     from academia.core import environment
@@ -424,14 +427,10 @@ def run_word_count(args: argparse.Namespace) -> int:
     command = args.texcount or environment.text("TEXCOUNT") or "texcount"
     try:
         res = words.count_words(args.root, command)
-    except words.TexcountError as e:
-        print(e, file=sys.stderr)
-        return 1
-    except (ValueError, OSError) as e:
-        print(e, file=sys.stderr)
-        return 2
+    except (ValueError, FileNotFoundError) as e:
+        raise UsageError(f"word-count: {e}", "name the project dir, main.tex or .md file") from e
     if args.json:
-        print(json.dumps({**res, "target": args.target}, indent=2))
+        log.emit({**res, "target": args.target})
     else:
         print(f"Counting {res['main']} in {res['root']}")
         print(words.format_table(res["sections"], res["total"]))
@@ -441,15 +440,11 @@ def run_word_count(args: argparse.Namespace) -> int:
 
 
 def run_check_figure(args: argparse.Namespace) -> int:
-    """``academia-write check-figure``: build the figure, run figure.check_figure; exit 1 on any issue."""
+    """``academia write check-figure``: build the figure, run figure.check_figure; exit 1 on any issue."""
     try:
         import matplotlib
     except ImportError:
-        print(
-            "check-figure: needs matplotlib; install the extra: uv sync --extra plot",
-            file=sys.stderr,
-        )
-        return 2
+        extras.require("plot", "check-figure")
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -458,22 +453,24 @@ def run_check_figure(args: argparse.Namespace) -> int:
 
     script = Path(args.script).resolve()
     if not script.exists():
-        print(f"check-figure: {script} not found", file=sys.stderr)
-        return 2
+        raise UsageError(f"check-figure: {script} not found", "name the figure script's path")
     spec = importlib.util.spec_from_file_location(script.stem, script)
     module = importlib.util.module_from_spec(spec)
     sys.path.insert(0, str(script.parent))
     spec.loader.exec_module(module)
     fn = getattr(module, args.function, None)
     if fn is None:
-        print(f"check-figure: {script.name} defines no function {args.function}", file=sys.stderr)
-        return 2
+        raise UsageError(
+            f"check-figure: {script.name} defines no function {args.function}",
+            "name a function the script defines",
+        )
     kwargs = {}
     for a in args.arg:
         name, sep, value = a.partition("=")
         if not sep or not name:
-            print(f'check-figure: --arg "{a}" must be name=value', file=sys.stderr)
-            return 2
+            raise UsageError(
+                f'check-figure: --arg "{a}" is not name=value', "write --arg NAME=VALUE"
+            )
         kwargs[name] = value
     missing = [
         n
@@ -484,33 +481,18 @@ def run_check_figure(args: argparse.Namespace) -> int:
     ]
     if missing:
         doors = " ".join(f"--arg {n}=<value>" for n in missing)
-        print(
-            f"check-figure: {args.function} needs argument {', '.join(missing)}; pass {doors}"
-            " (the project's .academia/figures.tsv data column names the usual value)",
-            file=sys.stderr,
+        raise UsageError(
+            f"check-figure: {args.function} needs argument {', '.join(missing)}",
+            f"pass {doors} (the project's .academia/figures.tsv data column names the usual value)",
         )
-        return 2
     fig = fn(**kwargs) or plt.gcf()
     root = Path(args.project).resolve() if args.project else find_project(script.parent)
     font = figure.load_dimensions(root)["figure.font-size-pt"]
     issues = figure.check_figure(fig, font_size=font, baseline=args.baseline)
     if args.json:
-        print(json.dumps({"figure": f"{script.name}:{args.function}", "issues": issues}, indent=2))
+        log.emit({"figure": f"{script.name}:{args.function}", "issues": issues})
     else:
         for i in issues:
             print(f"[{i['check']} {i['rule']}] {i['message']}")
         print(f"{len(issues)} figure issues ({script.name}:{args.function}, {font} pt)")
     return 1 if issues else 0
-
-
-def handlers() -> dict:
-    return {
-        "resolve": run_resolve,
-        "explain": run_explain,
-        "lint-prose": run_lint_prose,
-        "lint-table": run_lint_table,
-        "check-data": run_check_data,
-        "page-budget": run_page_budget,
-        "word-count": run_word_count,
-        "check-figure": run_check_figure,
-    }

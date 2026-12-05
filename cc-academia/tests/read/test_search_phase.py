@@ -225,8 +225,9 @@ def test_repair_moves_retired_constraints_into_the_brief_once(tmp_path):
         'content_types = ["Journals"]\n',
         encoding="utf-8",
     )
-    with pytest.raises(UsageError, match="academia-read repair --topic t"):
+    with pytest.raises(UsageError) as raised:
         load_workspace(td)
+    assert "academia read repair --topic t" in raised.value.remedy
 
     actions = migrate_files(td)
 
@@ -250,6 +251,6 @@ def test_cli_output_survives_a_gbk_console(tmp_path, monkeypatch):
     raw = io.BytesIO()
     monkeypatch.setattr(dispatch.sys, "stdout", io.TextIOWrapper(raw, encoding="gbk"))
 
-    assert dispatch.read_main(["init", "Wärme ✓ — topic"]) == 0
+    assert dispatch.main(["read", "init", "Wärme ✓ — topic"]) == 0
     dispatch.sys.stdout.flush()
     assert "Wärme ✓ — topic" in raw.getvalue().decode("utf-8")

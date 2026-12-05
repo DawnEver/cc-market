@@ -57,8 +57,9 @@ def test_a_file_with_a_retired_field_names_the_repair(tmp_path):
     path = topic / "queries.toml"
     path.write_text("[approval]\napproved = true\n", encoding="utf-8")
 
-    with pytest.raises(UsageError, match="academia-read repair --topic my-topic"):
+    with pytest.raises(UsageError) as raised:
         load_table(path)
+    assert "academia read repair --topic my-topic" in raised.value.remedy
 
 
 def test_models_instantiate():

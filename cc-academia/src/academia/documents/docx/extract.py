@@ -2,12 +2,12 @@
 
 Transcribes every body block (paragraphs, lists, tables) of a .docx into a
 markdown working copy, and stamps an invisible bookmark pair (`ccxN`, `anchors`) around
-each block in the docx so `academia-docx render` can later patch content back into the
+each block in the docx so `academia docx render` can later patch content back into the
 original template without disturbing its layout/styles. The transcript grammar is
 `transcript` (lines) over `documents.markdown` (inline spans and escapes). Equations already in
 the document are kept by render but not transcribed.
 
-Usage:  academia-docx extract <input.docx> [output.md]
+Usage:  academia docx extract <input.docx> [output.md]
 """
 
 import os

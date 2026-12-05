@@ -5,8 +5,8 @@
 2. Overview first, then the candidate pattern slides:
 
    ```bash
-   academia-slides inspect <task>/src/Template.pptx | head -40
-   academia-slides inspect <task>/src/Template.pptx --slides 19
+   academia slides inspect <task>/src/Template.pptx | head -40
+   academia slides inspect <task>/src/Template.pptx --slides 19
    ```
 
 3. If the user named a page ("like page 19"), that is the pattern. Otherwise preview the template

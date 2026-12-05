@@ -74,7 +74,7 @@ def _index(path: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
         cid = str(r.get("candidate_id", "")).strip()
         if not cid:
             raise UsageError(
-                f"{path}: a row has no candidate_id; rerun `academia-read search` to rebuild it"
+                f"{path}: a row has no candidate_id", "rerun `academia read search` to rebuild it"
             )
         if cid in idx:
             raise UsageError(f"duplicate candidate id: {cid}")
@@ -127,7 +127,7 @@ def import_agent_screening(candidates_path: Path, batch_paths: list[Path], out_d
             cid = str(row.get("candidate_id", "")).strip()
             if not cid:
                 raise UsageError(
-                    f"{bp}: a row has no candidate_id; fix the batch and rerun import-screening"
+                    f"{bp}: a row has no candidate_id", "fix the batch and rerun import-screening"
                 )
             if cid in decisions:
                 raise UsageError(f"duplicate candidate id: {cid}")
@@ -136,13 +136,14 @@ def import_agent_screening(candidates_path: Path, batch_paths: list[Path], out_d
     if unknown:
         raise UsageError(
             f"unknown candidate ids: {', '.join(unknown)}; batches may only decide candidates "
-            f"in {candidates_path.name}. Fix the batch and rerun import-screening"
+            f"in {candidates_path.name}",
+            "fix the batch and rerun import-screening",
         )
     missing = sorted(set(candidates) - set(decisions))
     if missing:
         raise UsageError(
-            f"missing screening decisions: {', '.join(missing)}; add them to a batch "
-            "(another --batch) and rerun import-screening"
+            f"missing screening decisions: {', '.join(missing)}",
+            "add them to a batch (another --batch) and rerun import-screening",
         )
     merged: list[dict[str, Any]] = []
     for cid in order:

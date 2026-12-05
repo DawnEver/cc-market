@@ -4,7 +4,7 @@ Sources (common, genre, venue, field, preset, project) are parallel: none overri
 its provenance (file:line). An item written in a source that does not own it is a jurisdiction error
 naming where it belongs. Layout and schemas: ``knowledge/README.md``.
 
-CLI: ``academia-write resolve [--project DIR] [--genre G] [--venue V] [--field F] [--preset P] [--json|--md|--criteria]``.
+CLI: ``academia write resolve [--project DIR] [--genre G] [--venue V] [--field F] [--preset P] [--json|--md|--criteria]``.
 Exit codes: 0 ok, 1 jurisdiction errors, 2 usage error.
 """
 

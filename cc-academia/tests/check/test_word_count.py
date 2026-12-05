@@ -86,14 +86,14 @@ def test_cli_json_shape(project, capsys, monkeypatch):
     assert data["sections"] == EXPECTED_SECTIONS
 
 
-def test_cli_missing_texcount_exits_1_with_install_hint(project, capsys, monkeypatch):
+def test_cli_missing_texcount_exits_3_with_install_hint(project, capsys, monkeypatch):
     code, _, err = run_cli(
         ["word-count", "--texcount", "academia-write-no-such-binary-xyz"],
         project,
         capsys,
         monkeypatch,
     )
-    assert code == 1
+    assert code == 3
     assert "texcount not found" in err and "tlmgr install texcount" in err
 
 

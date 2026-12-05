@@ -1,8 +1,8 @@
 # 03 — Build
 
 ```bash
-academia-slides build <task>/deck.toml            # → <task>/out/<template-stem>-<yyMMdd>.pptx
-academia-slides build <task>/deck.toml <task>/out/Custom.pptx
+academia slides build <task>/deck.toml            # → <task>/out/<template-stem>-<yyMMdd>.pptx
+academia slides build <task>/deck.toml <task>/out/Custom.pptx
 ```
 
 - Errors are specific (slot counts, missing files, unknown pattern, out-of-range slide) — fix the

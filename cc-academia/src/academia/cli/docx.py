@@ -1,4 +1,4 @@
-"""``academia-docx`` — the Word <-> Markdown round trip.
+"""``academia docx`` — the Word <-> Markdown round trip.
 
 Markdown is the working copy, the ``.docx`` the delivery, PDF on demand only. Command bodies live in
 ``academia.documents.docx``; this module only parses arguments and reports paths.
@@ -7,34 +7,36 @@ Markdown is the working copy, the ``.docx`` the delivery, PDF on demand only. Co
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 from pathlib import Path
 
+from academia.cli.common import add_command, add_task, report
 from academia.core import extras, paths
 from academia.core.errors import UsageError
 
 
-def build_parser() -> argparse.ArgumentParser:
-    from academia import __version__
-
-    parser = argparse.ArgumentParser(
-        prog="academia-docx",
-        description="Word <-> Markdown round trip: extract, render (review mode by default), build, "
+def register(sub) -> None:
+    commands = add_task(
+        sub,
+        "docx",
+        help="Word <-> Markdown round trip: extract, render (review mode by default), build, "
         "compare, pdf.",
     )
-    parser.add_argument("--version", action="version", version=f"cc-academia docx {__version__}")
-    sub = parser.add_subparsers(dest="command")
 
-    p = sub.add_parser(
+    def command(name: str, run, **kwargs) -> argparse.ArgumentParser:
+        return add_command(commands, name, extras.requiring("docx", "academia docx", run), **kwargs)
+
+    p = command(
         "extract",
+        run_extract,
         help="Transcribe a .docx to anchored Markdown; stamps invisible ccxN bookmarks into the docx.",
     )
     p.add_argument("docx")
     p.add_argument("output", nargs="?", help="Markdown path (default: beside the docx).")
 
-    p = sub.add_parser(
+    p = command(
         "render",
+        run_render,
         help="Patch edited Markdown back into its anchored template; changes are w:ins revisions.",
     )
     p.add_argument("markdown")
@@ -68,8 +70,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Write a clean copy without revisions. Only when the user asks for one.",
     )
 
-    p = sub.add_parser(
+    p = command(
         "build",
+        run_build,
         help="Render a structured content file (TOML: title, items) to a clean Word document.",
     )
     p.add_argument("content", help="Content data file (.toml) with title, items, kept_headings.")
@@ -91,20 +94,22 @@ def build_parser() -> argparse.ArgumentParser:
         "(default: build.EDITED_ABOVE).",
     )
 
-    p = sub.add_parser(
-        "compare", help="Tracked-changes diff of two documents via Word's Compare engine (Windows)."
+    p = command(
+        "compare",
+        run_compare,
+        help="Tracked-changes diff of two documents via Word's Compare engine (Windows).",
     )
     p.add_argument("original")
     p.add_argument("revised")
     p.add_argument("output")
 
-    p = sub.add_parser(
+    p = command(
         "pdf",
+        run_pdf,
         help="Convert a .docx to PDF via Word (Windows, macOS) or LibreOffice. On demand only.",
     )
     p.add_argument("docx")
     p.add_argument("output", nargs="?", help="Default: beside the input.")
-    return parser
 
 
 def run_extract(args: argparse.Namespace) -> int:
@@ -114,7 +119,7 @@ def run_extract(args: argparse.Namespace) -> int:
     text = extract.anchor_and_transcribe(args.docx)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
-    print(f"transcribed: {args.docx} -> {out}")
+    report(args, {"docx": args.docx, "markdown": str(out)}, f"transcribed: {args.docx} -> {out}")
     return 0
 
 
@@ -137,34 +142,28 @@ def run_render(args: argparse.Namespace) -> int:
         author = args.author or git_user_name()
         if not author:
             raise UsageError(
-                "render: no revision author. Pass --author NAME, or set one with "
-                'git config --global user.name "NAME".'
+                "render: no revision author",
+                'pass --author NAME, or set one with git config --global user.name "NAME"',
             )
         revision = revisions.Revision.now(
             author, args.revision_granularity, tuple(args.block_section)
         )
     out = args.output or paths.dated_output(args.markdown, args.template)
-    try:
-        path = render.render(args.markdown, args.template, out, revision)
-    except ValueError as error:
-        raise UsageError(str(error)) from error
-    print(f"rendered: {path}")
+    path = render.render(args.markdown, args.template, out, revision)
+    report(args, {"rendered": str(path)}, f"rendered: {path}")
     return 0
 
 
 def run_build(args: argparse.Namespace) -> int:
     from academia.documents.docx import build
 
-    try:
-        content = build.load_content(args.content)
-    except ValueError as error:
-        raise UsageError(str(error)) from error
+    content = build.load_content(args.content)
     name = args.name or Path(args.content).stem
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     clean = out_dir / f"{name}.docx"
     build.build_clean(content).save(clean)
-    print(f"clean:  {clean}")
+    review = None
     if args.baseline:
         review = out_dir / f"{name}_review.docx"
         build.build_review(
@@ -174,37 +173,29 @@ def run_build(args: argparse.Namespace) -> int:
             kept_above=build.KEPT_ABOVE if args.kept_above is None else args.kept_above,
             edited_above=build.EDITED_ABOVE if args.edited_above is None else args.edited_above,
         ).save(review)
-        print(f"review: {review}")
-    print(f"word count (incl. table cells): {build.word_count(content)}")
+    words = build.word_count(content)
+    lines = [f"clean:  {clean}"]
+    if review:
+        lines.append(f"review: {review}")
+    lines.append(f"word count (incl. table cells): {words}")
+    payload = {"clean": str(clean), "review": str(review) if review else None, "words": words}
+    report(args, payload, "\n".join(lines))
     return 0
 
 
 def run_compare(args: argparse.Namespace) -> int:
     from academia.documents.docx import compare
 
-    out = os.path.abspath(args.output)
-    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
-    path = compare.compare(os.path.abspath(args.original), os.path.abspath(args.revised), out)
-    print(f"tracked: {path}")
+    out = Path(args.output).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    path = compare.compare(Path(args.original).resolve(), Path(args.revised).resolve(), out)
+    report(args, {"tracked": str(path)}, f"tracked: {path}")
     return 0
 
 
 def run_pdf(args: argparse.Namespace) -> int:
     from academia.documents import office_pdf
 
-    try:
-        print(f"pdf: {office_pdf.export_pdf(args.docx, args.output)}")
-    except (office_pdf.OfficeError, subprocess.SubprocessError) as error:
-        raise UsageError(f"pdf: {error}") from error
+    path = office_pdf.export_pdf(args.docx, args.output)
+    report(args, {"pdf": str(path)}, f"pdf: {path}")
     return 0
-
-
-def handlers() -> dict:
-    commands = {
-        "extract": run_extract,
-        "render": run_render,
-        "build": run_build,
-        "compare": run_compare,
-        "pdf": run_pdf,
-    }
-    return {name: extras.requiring("docx", "academia-docx", run) for name, run in commands.items()}

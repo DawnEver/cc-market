@@ -3,7 +3,7 @@
 Score the papers, then take the people who wrote the best ones.
 
 ```bash
-uv run --project "<plugin-root>" academia-referee candidates --slug <slug> \
+uv run --project "<plugin-root>" academia referee candidates --slug <slug> \
   --min-evidence 1 --json
 ```
 

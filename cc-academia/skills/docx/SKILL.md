@@ -7,7 +7,7 @@ argument-hint: <command> [docx-file] [md-file]
 # docx — Word <-> Markdown round trip
 
 Markdown is the **working copy** (iteration, comparison, `git diff`); `.docx` is the **delivery**; PDF is
-**on demand only**. Run `academia-docx` as `uv run --project "<plugin-root>" academia-docx ...` (see
+**on demand only**. Run `academia docx` as `uv run --project "<plugin-root>" academia docx ...` (see
 `skills/_shared/running-the-cli.md`; `<plugin-root>` comes from this skill's path). It needs the `docx`
 extra: `uv sync --project "<plugin-root>" --extra docx`. What each command promises:
 `reference/contract.md`.
@@ -24,12 +24,12 @@ on every substantive revision. Finished tasks move intact to `<data-root>/cc-doc
 
 | Phase | File | Command | What happens |
 |-------|------|---------|--------------|
-| Extract | `01-extract.md` | `academia-docx extract <in.docx> [out.md]` | Transcribe to Markdown; stamps invisible `ccxN` bookmarks into the docx so content can be patched back |
+| Extract | `01-extract.md` | `academia docx extract <in.docx> [out.md]` | Transcribe to Markdown; stamps invisible `ccxN` bookmarks into the docx so content can be patched back |
 | Edit | `02-edit.md` | edit the `.md` | AI and human iterate on Markdown; anchors (`<!-- ccxN -->`) are the map |
-| Render | `03-render.md` | `academia-docx render <in.md> <template.docx> [out.docx] [--author NAME] [--revision-granularity word|block] [--block-section TITLE]... [--no-track-changes]` | Patch the Markdown back into the anchored template, styles preserved, changes as revisions |
-| PDF | `04-pdf.md` | `academia-docx pdf <in.docx> [out.pdf]` | Word conversion (Windows) — only when a PDF is needed |
-| Build | `reference/contract.md` | `academia-docx build <content.toml> <out_dir> [--baseline <docx>] [--name <stem>]` | Structured content data file (TOML) -> clean Word document; with `--baseline` also a colour-coded review |
-| Diff | `reference/contract.md` | `academia-docx compare <original.docx> <revised.docx> <out.docx>` | Tracked-changes diff via Word's Compare engine (Windows) |
+| Render | `03-render.md` | `academia docx render <in.md> <template.docx> [out.docx] [--author NAME] [--revision-granularity word|block] [--block-section TITLE]... [--no-track-changes]` | Patch the Markdown back into the anchored template, styles preserved, changes as revisions |
+| PDF | `04-pdf.md` | `academia docx pdf <in.docx> [out.pdf]` | Word conversion (Windows) — only when a PDF is needed |
+| Build | `reference/contract.md` | `academia docx build <content.toml> <out_dir> [--baseline <docx>] [--name <stem>]` | Structured content data file (TOML) -> clean Word document; with `--baseline` also a colour-coded review |
+| Diff | `reference/contract.md` | `academia docx compare <original.docx> <revised.docx> <out.docx>` | Tracked-changes diff via Word's Compare engine (Windows) |
 
 Read the phase file for the step you are at and follow it.
 

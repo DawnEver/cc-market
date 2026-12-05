@@ -611,7 +611,7 @@ def store_page(conn, page: AssignPage, ms_id: str, *, candidate_rows: list[dict]
 
     Replaces this manuscript's previous import, so importing a re-saved page
     updates statuses rather than duplicating them. Invitation outcomes go to
-    ``review_history`` — the portable record ``academia-referee invite`` also writes —
+    ``review_history`` — the portable record ``academia referee invite`` also writes —
     so a person invited here is known as invited on every machine.
     """
     from dataclasses import asdict

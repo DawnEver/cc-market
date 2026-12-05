@@ -6,7 +6,7 @@ Uses Word.Application.CompareDocuments to produce a real document diff
 detected, so the intentional bullet re-nesting doesn't flood the diff.
 Runs in a private Word process (never the user's open Word).
 
-Usage: academia-docx compare <original.docx> <revised.docx> <output.docx>
+Usage: academia docx compare <original.docx> <revised.docx> <output.docx>
 """
 
 import os

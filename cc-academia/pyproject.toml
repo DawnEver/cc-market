@@ -31,9 +31,9 @@ pdf = [
 plot = ["matplotlib>=3.9"]
 zotero = ["pyzotero>=1.5"]
 embed = ["numpy>=2.0"]
-# Word round trip (academia-docx); pywin32 drives Word for compare and pdf on Windows.
+# Word round trip (academia docx); pywin32 drives Word for compare and pdf on Windows.
 docx = ["python-docx>=1.1,<2", "pywin32>=306; platform_system == 'Windows'"]
-# PowerPoint decks (academia-slides); pywin32 drives PowerPoint for preview and pdf on Windows.
+# PowerPoint decks (academia slides); pywin32 drives PowerPoint for preview and pdf on Windows.
 slides = [
     "python-pptx>=1.0,<2",
     "Pillow>=10",
@@ -44,12 +44,6 @@ slides = [
 
 [project.scripts]
 academia = "academia.cli:main"
-academia-read = "academia.cli:read_main"
-academia-referee = "academia.cli:referee_main"
-academia-review = "academia.cli:review_main"
-academia-write = "academia.cli:write_main"
-academia-docx = "academia.cli:docx_main"
-academia-slides = "academia.cli:slides_main"
 academia-zotero-mcp = "academia.read.zotero.mcp_launcher:main"
 
 [dependency-groups]

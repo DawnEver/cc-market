@@ -2,7 +2,7 @@
 
 Separate from `download.py` because the CLI needs these at parser-build time,
 while `download.py` pulls in the whole HTTP and browser stack. Keeping them here
-means `academia-read --help` works without the `acquire` extra installed, and the
+means `academia read --help` works without the `acquire` extra installed, and the
 command that actually needs it says so by name instead of dying on an ImportError.
 """
 

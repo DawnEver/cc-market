@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from academia.core.errors import UsageError
+
 pytest.importorskip("pptx", reason="the slides extra is not installed")
 
 from pptx import Presentation
@@ -121,26 +123,26 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(len(ids), len(set(ids)))
 
     def test_too_many_images_is_an_error(self):
-        with self.assertRaisesRegex(ValueError, "image"):
+        with self.assertRaisesRegex(UsageError, "image"):
             self.build(SPEC.replace('"square.png"]\ntexts', '"square.png", "wide.png"]\ntexts'))
 
     def test_unknown_pattern_and_missing_file_are_errors(self):
-        with self.assertRaisesRegex(ValueError, "pattern"):
+        with self.assertRaisesRegex(UsageError, "pattern"):
             self.build(
                 SPEC.replace(
                     'pattern = "three-up"\ntitle = "Loss', 'pattern = "nope"\ntitle = "Loss'
                 )
             )
-        with self.assertRaisesRegex(FileNotFoundError, "tall.png"):
+        with self.assertRaisesRegex(UsageError, "tall.png"):
             (self.dir / "tall.png").unlink()
             self.build()
 
     def test_refuses_to_overwrite_template(self):
-        with self.assertRaisesRegex(ValueError, "template"):
+        with self.assertRaisesRegex(UsageError, "template"):
             build.build(self.spec, self.template)
 
     def test_keep_true_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "out of range"):
+        with self.assertRaisesRegex(UsageError, "out of range"):
             self.build(SPEC.replace("keep = 1", "keep = true"))
 
     def test_slide_hyperlink_to_dropped_slide_is_removed(self):
@@ -211,7 +213,7 @@ add_texts = [{ text = "$$P = 3 I^2 R$$\\nwhere R is the phase resistance", left 
 
     def test_add_texts_without_its_geometry_is_an_error(self):
         self.spec.write_text(self.SPEC.replace(", left = 0.5", ""))
-        with self.assertRaisesRegex(ValueError, "left"):
+        with self.assertRaisesRegex(UsageError, "left"):
             build.build(self.spec, self.dir / "out.pptx")
 
 

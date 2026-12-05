@@ -29,8 +29,8 @@ def load_table(path: Path) -> dict[str, Any]:
     retired = retired_fields(path.name, data)
     if retired:
         raise UsageError(
-            f"{path} still has retired field(s): {', '.join(retired)}.\n"
-            f"Run once: academia-read repair --topic {path.parent.name}"
+            f"{path} still has retired field(s): {', '.join(retired)}",
+            f"run once: academia read repair --topic {path.parent.name}",
         )
     return data
 

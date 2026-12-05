@@ -5,6 +5,7 @@ left untouched."""
 import copy
 import os
 
+from academia.core.errors import UsageError
 from academia.documents.docx.revisions import delete_paragraph, diff_paragraph, replace_block
 from academia.documents.docx.runs import has_bold, md_plain, new_run, norm_ws, plain_text
 from academia.documents.markdown import inline_spans
@@ -181,7 +182,7 @@ def _insert_images(doc, body_elm, cursor, paths, rev):
     cursor.addnext(p._p)
     for n, path in enumerate(paths, 1):
         if not os.path.isfile(path):
-            raise FileNotFoundError(f"image not found: {path}")
+            raise UsageError(f"image not found: {path}")
         run = p.add_run()
         run.add_picture(path, width=width)
         if n < len(paths):

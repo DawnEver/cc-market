@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from academia.core.errors import UsageError
+
 pytest.importorskip("pptx", reason="the slides extra is not installed")
 
 from lxml import etree
@@ -13,7 +15,7 @@ from pptx import Presentation
 from pptx.oxml.ns import qn
 from pptx.util import Emu
 
-from academia.cli import slides_main
+from academia.cli import main
 from academia.documents.slides import build, lib
 
 from .slides_fixtures import make_template
@@ -122,7 +124,7 @@ class ApplyTableStyleTests(unittest.TestCase):
         self.assertEqual(lib.get_table(self.target._element), self.rows)
 
     def test_pattern_without_a_table_is_an_error(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(UsageError):
             lib.apply_table_style(self.target._element, etree.Element(qn("p:graphicFrame")))
 
 
@@ -173,8 +175,9 @@ class TableStyleInDecksTests(unittest.TestCase):
     def test_restyle_cli_writes_a_new_deck_touching_only_listed_slides(self):
         out = self.dir / "restyled.pptx"
         assert (
-            slides_main(
+            main(
                 [
+                    "slides",
                     "restyle",
                     str(self.template),
                     "--pattern-slide",
@@ -190,8 +193,9 @@ class TableStyleInDecksTests(unittest.TestCase):
         prs = Presentation(out)
         self.assertEqual(self.style_id(prs.slides[3]), DECK_STYLE)
         self.assertEqual(
-            slides_main(
+            main(
                 [
+                    "slides",
                     "restyle",
                     str(self.template),
                     "--pattern-slide",

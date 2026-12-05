@@ -29,8 +29,9 @@ def test_create_workspace_then_find_it(ongoing):
 
 
 def test_topic_dir_names_the_door_when_missing(ongoing):
-    with pytest.raises(UsageError, match="academia-read init"):
+    with pytest.raises(UsageError) as raised:
         workspace.topic_dir("absent")
+    assert "academia read init" in raised.value.remedy
 
 
 def test_repair_hoists_a_stage1_file_left_inside_a_directory(tmp_path):
@@ -51,7 +52,7 @@ def test_screening_to_sync_keeps_include_and_maybe(tmp_path):
         "\n".join(json.dumps(r) for r in rows) + "\nnot json\n", encoding="utf-8"
     )
     assert [r["decision"] for r in zotero.screening_to_sync(tmp_path)] == ["include", "maybe"]
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(UsageError):
         zotero.screening_to_sync(tmp_path / "none")
 
 

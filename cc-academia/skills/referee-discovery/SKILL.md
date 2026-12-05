@@ -40,13 +40,13 @@ with a rule and a citation, not an opinion.
 
 | Step | File | Command | Output |
 |------|------|---------|--------|
-| 01 | `01-intake.md` | `academia-referee init` / `profile` | sanitized record + search profile |
-| 02 | `02-search.md` | `academia-referee search` | related papers, de-duplicated, stored |
-| 03 | `03-candidates.md` | `academia-referee candidates` | authors of the closest work |
-| 04 | `04-enrich.md` | `academia-referee enrich` | affiliation, career, public email, public review record |
-| (optional) | `04-enrich.md` § Editorial page | `academia-referee import-scholarone` | Reviewer Locator candidates and numbers, this manuscript's invitation statuses |
-| 05 | `05-coi.md` | `academia-referee coi` | three-tier verdicts with evidence |
-| 06 | `06-report.md` | `academia-referee report` | `<slug>.xlsx` — the deliverable — plus the working files behind it |
+| 01 | `01-intake.md` | `academia referee init` / `profile` | sanitized record + search profile |
+| 02 | `02-search.md` | `academia referee search` | related papers, de-duplicated, stored |
+| 03 | `03-candidates.md` | `academia referee candidates` | authors of the closest work |
+| 04 | `04-enrich.md` | `academia referee enrich` | affiliation, career, public email, public review record |
+| (optional) | `04-enrich.md` § Editorial page | `academia referee import-scholarone` | Reviewer Locator candidates and numbers, this manuscript's invitation statuses |
+| 05 | `05-coi.md` | `academia referee coi` | three-tier verdicts with evidence |
+| 06 | `06-report.md` | `academia referee report` | `<slug>.xlsx` — the deliverable — plus the working files behind it |
 
 Read each step's file when you reach it. This file is the map.
 
@@ -57,14 +57,14 @@ Running the CLI: `_shared/running-the-cli.md`. Host differences:
 
 The store is a local cache, never synced. The facts nobody can re-derive (invitations and outcomes, verified
 ranks, addresses, corrected affiliations, doctorate years) travel as text in a synced folder; every command merges
-them in before it runs and publishes after (`academia-referee facts --json` shows them; `--no-facts-sync` or
+them in before it runs and publishes after (`academia referee facts --json` shows them; `--no-facts-sync` or
 `ACADEMIA_FACTS_SYNC=0` opts out). The folder holds personal data, never manuscript content.
 
 ## Confidentiality
 
 The submission is unpublished and confidential.
 
-- Only `academia-referee init` reads the raw PDF. Everything downstream — including
+- Only `academia referee init` reads the raw PDF. Everything downstream — including
   everything you see — reads `1-manuscript/sanitized.json`: title, abstract,
   keywords, author metadata. No body text.
 - **Do not open `0-raw.pdf` yourself.** The CLI enforces this, and on Claude
@@ -78,7 +78,7 @@ The submission is unpublished and confidential.
 Re-invoking with a slug picks up where the run stopped:
 
 ```bash
-uv run --project "<plugin-root>" academia-referee status --slug <slug>
+uv run --project "<plugin-root>" academia referee status --slug <slug>
 ```
 
 | Last completed | Next |
@@ -90,7 +90,7 @@ uv run --project "<plugin-root>" academia-referee status --slug <slug>
 | `candidates` | 04 enrich |
 | `enrich` | 05 coi |
 | `coi` | 06 report |
-| `report` | offer to widen the search, adjust the journal policy, or record invitations with `academia-referee invite` |
+| `report` | offer to widen the search, adjust the journal policy, or record invitations with `academia referee invite` |
 
 ## Journal policy, hand-over, invitations
 

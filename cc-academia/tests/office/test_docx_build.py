@@ -1,10 +1,12 @@
-"""academia-docx build: content is data (TOML), validated, never executed."""
+"""academia docx build: content is data (TOML), validated, never executed."""
 
 from __future__ import annotations
 
 import sys
 
 import pytest
+
+from academia.core.errors import UsageError
 
 pytest.importorskip("docx")
 
@@ -60,12 +62,12 @@ def test_load_content_reads_toml_without_executing(tmp_path):
     ],
 )
 def test_load_content_rejects_bad_items(tmp_path, snippet, message):
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(UsageError, match=message):
         build.load_content(_write(tmp_path, 'title = "T"\n' + snippet))
 
 
 def test_load_content_requires_title(tmp_path):
-    with pytest.raises(ValueError, match="title"):
+    with pytest.raises(UsageError, match="title"):
         build.load_content(_write(tmp_path, '[[items]]\nkind = "p"\ntext = "x"\n'))
 
 

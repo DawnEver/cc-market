@@ -21,11 +21,11 @@ def account_remedy(provider: PaperSource, reason: str, topic: str) -> str:
     if "429" in reason:
         steps.append(
             "or wait a minute and rerun with a longer gap between requests: "
-            f"academia-read search --topic {topic} --delay 5"
+            f"academia read search --topic {topic} --delay 5"
         )
     else:
         steps.append(f"check the {provider.key_env or 'account'} credential and its quota")
-    steps.append(f"or leave it out: academia-read search --topic {topic} --provider <other>")
+    steps.append(f"or leave it out: academia read search --topic {topic} --provider <other>")
     return "; ".join(steps)
 
 
@@ -207,6 +207,6 @@ def repacket(topic_dir: Path, packet_size: int = DEFAULT_PACKET_SIZE) -> list[Pa
     ranked_path = topic_dir / "search" / "candidates_ranked.jsonl"
     if not ranked_path.exists():
         raise UsageError(
-            f"{ranked_path} not found. Run: academia-read search --topic {topic_dir.name}"
+            f"{ranked_path} not found", f"run `academia read search --topic {topic_dir.name}`"
         )
     return write_screening_packets(ranked_path, ensure_dir(topic_dir / "screening"), packet_size)

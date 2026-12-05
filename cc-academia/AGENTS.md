@@ -20,11 +20,11 @@ Dependencies point downward only; `tests/test_layers.py` enforces it.
 | L1 | `documents`, `sources`, `store` | PDF, TeX and Markdown parsing, manuscript records, PDF acquisition, Word and PowerPoint round trips (`documents.docx`, `documents.slides`); scholarly APIs; the SQLite store |
 | L2 | `knowledge`, `check`, `figure` | knowledge resolution; data-driven manuscript checks; the figure library (both read `knowledge`) |
 | L3 | `read`, `write`, `review`, `referee` | the four tasks; they never import each other, so what two of them share moves down a layer |
-| L4 | `cli` | console scripts `academia`, `academia-read`, `academia-write`, `academia-review`, `academia-referee`, `academia-docx`, `academia-slides` |
+| L4 | `cli` | the one console script `academia <task> <command>`: `dispatch` builds the parser from each task module's `register(sub)` and owns `--version`, `--json`/`-v` and the error contract (`error:`/`fix:`, exit 2 usage, 3 external); `academia-zotero-mcp` (the Zotero MCP launcher) stays separate |
 | L5 | `skills/`, `claude-agents/`, `hooks/` | playbooks, agent prompts, host hooks |
 
 `write` has no Python package yet: writing is orchestrated by its skill and the
-`academia-write` checks, which sit in L2.
+`academia write` checks, which sit in L2.
 
 ## Why one plugin
 
@@ -273,7 +273,7 @@ Never hand-edit a version.
 
 `knowledge/` is the single public source of writing rules, review criteria, venue
 parameters and field lenses; its model (sources, objects, scope, forms, jurisdiction)
-is `knowledge/README.md`. `academia-write resolve` merges the sources a project
+is `knowledge/README.md`. `academia write resolve` merges the sources a project
 names and rejects an item written outside its jurisdiction, naming where it
 belongs.
 

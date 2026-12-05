@@ -1,7 +1,7 @@
 # Phase 1 — Extract: docx → markdown
 
 ```bash
-academia-docx extract <input.docx> [output.md]
+academia docx extract <input.docx> [output.md]
 ```
 
 Default output name: `<input-stem>.md` next to the input. Keep active transcripts under `<task-root>/<yyMMdd>-<project>/`.

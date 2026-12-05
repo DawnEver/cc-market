@@ -1,4 +1,4 @@
-"""``academia doctor`` — is this installation usable, and where does it read/write?
+"""``academia doctor`` and ``academia db`` — is this installation usable, and where does it read/write?
 
 The first thing a playbook runs. It answers the questions that otherwise get
 guessed: which plugin root is active, whether the user has config overrides in
@@ -11,6 +11,7 @@ import argparse
 import sys
 
 from academia import __version__
+from academia.cli.common import add_command, add_common, add_task, report
 from academia.core import environment, extras, log, paths
 from academia.core.errors import EXIT_OK
 
@@ -44,47 +45,47 @@ def collect() -> dict:
 
 
 def run(args: argparse.Namespace) -> int:
-    report = collect()
-    if getattr(args, "json", False):
-        log.emit(report)
+    found = collect()
+    if args.json:
+        log.emit(found)
         return EXIT_OK
 
-    log.info(f"cc-academia {report['version']} (python {report['python']})")
-    log.info(f"  plugin root : {report['plugin_root']}")
-    log.info(f"  knowledge   : {report['knowledge']}")
-    log.info(f"  policy      : {report['policy']}")
-    if report["config_dir_override"]:
-        log.info(f"  override    : {report['config_dir_override']}")
-    log.info(f"  lenses      : {report['lens_dir']}")
-    log.info(f"  data root   : {report['data_root']}")
-    state = "present" if report["database"]["exists"] else "not created"
-    log.info(f"  database    : {report['database']['path']} ({state})")
-    facts = report["facts"]
+    log.info(f"cc-academia {found['version']} (python {found['python']})")
+    log.info(f"  plugin root : {found['plugin_root']}")
+    log.info(f"  knowledge   : {found['knowledge']}")
+    log.info(f"  policy      : {found['policy']}")
+    if found["config_dir_override"]:
+        log.info(f"  override    : {found['config_dir_override']}")
+    log.info(f"  lenses      : {found['lens_dir']}")
+    log.info(f"  data root   : {found['data_root']}")
+    state = "present" if found["database"]["exists"] else "not created"
+    log.info(f"  database    : {found['database']['path']} ({state})")
+    facts = found["facts"]
     how = "export on" if facts["enabled"] else "export off"
     where = facts["path"] or f"{facts['resting_path']} (local only)"
     log.info(f"  facts       : {where} ({how}, device '{facts['device']}')")
     if warning := paths.unpublished_facts_warning():
         log.warn(warning)
-    extras = ", ".join(k for k, v in report["extras"].items() if v) or "none"
+    extras = ", ".join(k for k, v in found["extras"].items() if v) or "none"
     log.info(f"  extras      : {extras}")
-    if not report["facts"]["enabled"]:
+    if not found["facts"]["enabled"]:
         log.detail(
             "portable facts are not exported — invitations, verified ranks and "
             "addresses stay in the local store. These are real people's contact "
             "details, so carrying them elsewhere is deliberate: set "
             "ACADEMIA_FACTS_SYNC=1 and ACADEMIA_FACTS_DIR."
         )
-    if not report["contact_email"]:
+    if not found["contact_email"]:
         log.warn("ACADEMIA_CONTACT is unset — OpenAlex/ORCID polite pools give lower rate limits.")
-    if not report["s2_api_key"]:
+    if not found["s2_api_key"]:
         log.detail("S2_API_KEY unset — Semantic Scholar author endpoints stay disabled.")
-    if not report["openalex_api_key"]:
+    if not found["openalex_api_key"]:
         log.detail(
             "OPENALEX_API_KEY unset — OpenAlex allows about 100 requests a day, "
             "which one review can exhaust; a free key at openalex.org raises the "
             "daily limit to 10000 credits, about 1000 requests."
         )
-    if not report["scopus_api_key"]:
+    if not found["scopus_api_key"]:
         log.detail(
             "SCOPUS_API_KEY unset — Scopus stays unavailable. It is the only "
             "source here that states author position, so first-author counts "
@@ -93,26 +94,38 @@ def run(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def run_db(args: argparse.Namespace) -> int:
+def run_db_init(args: argparse.Namespace) -> int:
     from academia.store import db as store_db
 
-    command = getattr(args, "db_command", None)
-    if command == "init":
-        path = store_db.initialize()
-        log.info(f"database ready: {path}")
-        return EXIT_OK
-    if command == "stats":
-        stats = store_db.table_counts()
-        if getattr(args, "json", False):
-            log.emit(stats)
-        else:
-            for table, count in stats.items():
-                log.info(f"  {table:<20} {count}")
-        return EXIT_OK
-    if command == "vacuum":
-        store_db.vacuum()
-        log.info("vacuumed")
-        return EXIT_OK
+    path = store_db.initialize()
+    report(args, {"database": str(path)}, f"database ready: {path}")
+    return EXIT_OK
 
-    log.error("usage: academia db {init,stats,vacuum}")
-    return 2
+
+def run_db_stats(args: argparse.Namespace) -> int:
+    from academia.store import db as store_db
+
+    stats = store_db.table_counts()
+    report(args, stats, "\n".join(f"  {table:<20} {count}" for table, count in stats.items()))
+    return EXIT_OK
+
+
+def run_db_vacuum(args: argparse.Namespace) -> int:
+    from academia.store import db as store_db
+
+    store_db.vacuum()
+    report(args, {"vacuumed": True}, "vacuumed")
+    return EXIT_OK
+
+
+def register(sub) -> None:
+    doctor = sub.add_parser(
+        "doctor", help="Check the environment: paths, config, database, sources."
+    )
+    doctor.set_defaults(handler=run)
+    add_common(doctor)
+
+    commands = add_task(sub, "db", help="Manage the accumulating scholarly database.")
+    add_command(commands, "init", run_db_init, help="Create the database and apply the schema.")
+    add_command(commands, "stats", run_db_stats, help="Row counts per table.")
+    add_command(commands, "vacuum", run_db_vacuum, help="Compact the database file.")

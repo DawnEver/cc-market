@@ -92,7 +92,7 @@ def invitation_status(conn: sqlite3.Connection, person_id: str, ms_id: str) -> s
 
     ``returned`` needs the editorial system — only an imported page says a
     review came back. The rest reads ``review_history``, so an invitation
-    recorded with ``academia-referee invite`` counts exactly like an imported one.
+    recorded with ``academia referee invite`` counts exactly like an imported one.
     """
     row = repo.review_response(conn, person_id, ms_id)
     imported = next(

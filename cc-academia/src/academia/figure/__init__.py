@@ -7,7 +7,7 @@
     figure.trim_bottom(fig)
     issues = figure.check_figure(fig, font_size=dims["figure.font-size-pt"], baseline="fig.layout.json")
 
-Needs matplotlib (extra ``plot``). CLI: ``academia-write check-figure``.
+Needs matplotlib (extra ``plot``). CLI: ``academia write check-figure``.
 """
 
 from .check import check_figure, layout_of, save_baseline

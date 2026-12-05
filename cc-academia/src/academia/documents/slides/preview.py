@@ -1,7 +1,7 @@
 """Render every slide to PNG plus one contact sheet, so the agent (and you) can see the deck.
 
 Usage:
-    academia-slides preview <deck.pptx> [out_dir] [--dpi 80] [--columns 3]
+    academia slides preview <deck.pptx> [out_dir] [--dpi 80] [--columns 3]
 
 PowerPoint exports a PDF (documents/office_pdf.py), Ghostscript rasterises it. On Windows without
 Ghostscript, PowerPoint exports the slide PNGs directly (read-only, windowless COM). Default out_dir is
@@ -35,28 +35,32 @@ def rasterize(pdf, out_dir, dpi=80):
     gs = find_ghostscript()
     if not gs:
         raise office_pdf.OfficeError(
-            "Ghostscript not found (brew install ghostscript / choco install ghostscript)"
+            "Ghostscript not found",
+            "install it: brew install ghostscript (macOS) or choco install ghostscript (Windows)",
         )
     for old in out_dir.glob("slide-*.png"):
         old.unlink()
-    subprocess.run(
-        [
-            gs,
-            "-q",
-            "-dNOPAUSE",
-            "-dBATCH",
-            "-dSAFER",
-            "-sDEVICE=png16m",
-            f"-r{dpi}",
-            "-dTextAlphaBits=4",
-            "-dGraphicsAlphaBits=4",
-            "-o",
-            str(out_dir / "slide-%02d.png"),
-            str(pdf),
-        ],
-        check=True,
-        timeout=300,
-    )
+    try:
+        subprocess.run(
+            [
+                gs,
+                "-q",
+                "-dNOPAUSE",
+                "-dBATCH",
+                "-dSAFER",
+                "-sDEVICE=png16m",
+                f"-r{dpi}",
+                "-dTextAlphaBits=4",
+                "-dGraphicsAlphaBits=4",
+                "-o",
+                str(out_dir / "slide-%02d.png"),
+                str(pdf),
+            ],
+            check=True,
+            timeout=300,
+        )
+    except subprocess.SubprocessError as error:
+        raise office_pdf.OfficeError(f"Ghostscript failed on {pdf}: {error}") from error
     return sorted(out_dir.glob("slide-*.png"))
 
 

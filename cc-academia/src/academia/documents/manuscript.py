@@ -71,7 +71,7 @@ class Sanitized:
 
 
 def parse_author_spec(value: str | None) -> list[ManuscriptAuthor]:
-    """Parse an author spec ``"Name|Institution|CC; Other Name"`` (``academia-referee init --authors``).
+    """Parse an author spec ``"Name|Institution|CC; Other Name"`` (``academia referee init --authors``).
 
     Only the name is required. Conflict screening uses these for exclusion
     alone; they never influence who is recommended.

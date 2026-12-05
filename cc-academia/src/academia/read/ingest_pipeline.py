@@ -30,7 +30,7 @@ def ingest_output_dir(topic_dir: Path, candidate_id: str) -> Path:
 
     Single source of truth for the name, so cache checks and readers agree
     with what :func:`decompose_pdfs` writes. A directory under an older
-    title-based name is moved here by ``academia-read repair``.
+    title-based name is moved here by ``academia read repair``.
     """
     return topic_dir / "ingest" / ingest_slug(candidate_id)
 
@@ -130,8 +130,8 @@ def decompose_pdfs(
     """
     if not confirmed_by_user:
         raise UsageError(
-            "PDF decomposition requires the user's confirmation (confirmed_by_user=True); "
-            "run `academia-read ingest --topic <slug>`, whose --dry-run lists what it will decompose"
+            "PDF decomposition requires the user's confirmation (confirmed_by_user=True)",
+            "run `academia read ingest --topic <slug>`, whose --dry-run lists what it will decompose",
         )
 
     manifest_path = manifest_path.expanduser().resolve()
@@ -151,8 +151,9 @@ def decompose_pdfs(
     all_ids = [str(p["candidate_id"]) for p in manifest["papers"]]
     if len(all_ids) != len(set(all_ids)):
         raise UsageError(
-            "download manifest contains duplicate candidate_id values; rebuild it with "
-            "`academia-read acquire --topic <slug>` or `academia-read repair --topic <slug>`"
+            "download manifest contains duplicate candidate_id values",
+            "rebuild it with `academia read acquire --topic <slug>` or "
+            "`academia read repair --topic <slug>`",
         )
 
     papers = manifest["papers"]
@@ -191,8 +192,8 @@ def decompose_pdfs(
             validate_pdf(staged)
             if sha256_file(staged) != str(paper["sha256"]):
                 raise UsageError(
-                    f"PDF SHA-256 changed since the manifest was written: {pdf_path}; "
-                    "rebuild the manifest with `academia-read repair --topic <slug>`"
+                    f"PDF SHA-256 changed since the manifest was written: {pdf_path}",
+                    "rebuild the manifest with `academia read repair --topic <slug>`",
                 )
 
             _ingest_one(staged, temp_dir)
@@ -217,9 +218,6 @@ def decompose_pdfs(
         "confirmed_by_user": True,
         "ingests": ingests,
     }
-    # Self-validate: manifest must have ingests list
-    if "ingests" not in artifact:
-        raise ValueError("invalid ingest manifest: missing 'ingests'")
     _write_manifest_atomic(ingest_root / "ingest_manifest.json", artifact)
 
     for item in ingests:

@@ -1,4 +1,4 @@
-"""Smoke tests: the console scripts start, and the source layer is wired up.
+"""Smoke tests: the console script starts, and the source layer is wired up.
 
 Rewritten during the migration. The previous version asserted against
 ``BaseProvider.normalize_record`` and an ``acquire()`` stub, both of which are
@@ -30,12 +30,16 @@ def test_academia_help():
     assert _run("--help").returncode == 0
 
 
-@pytest.mark.parametrize(
-    "script", ["academia-read", "academia-referee", "academia-review", "academia-write", "academia"]
-)
-def test_console_scripts_are_installed(script):
-    result = subprocess.run([script, "--version"], capture_output=True, text=True)
+def test_academia_is_the_one_console_script():
+    result = subprocess.run(["academia", "--version"], capture_output=True, text=True)
     assert result.returncode == 0
+
+
+@pytest.mark.parametrize("script", ["academia-read", "academia-write", "academia-docx"])
+def test_the_hyphenated_scripts_are_gone(script):
+    import shutil
+
+    assert shutil.which(script) is None
 
 
 def test_doctor_reports_the_active_configuration():

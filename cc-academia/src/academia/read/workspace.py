@@ -98,8 +98,8 @@ def topic_dir(slug: str) -> Path:
     legacy = legacy_workspaces_root("literature-review")
     if legacy is not None and (legacy / slug).exists():
         raise UsageError(
-            f"this topic is still under the old layout: {legacy / slug}\n"
-            "Literature review uses ongoing/ and archive/. Rename it:\n"
-            f'  mv "{legacy}" "{legacy.parent / "ongoing"}"'
+            f"this topic is still under the old layout: {legacy / slug} "
+            "(literature review uses ongoing/ and archive/)",
+            f'rename it: mv "{legacy}" "{legacy.parent / "ongoing"}"',
         )
-    raise UsageError(f"workspace not found: {d}\nRun: academia-read init <topic>")
+    raise UsageError(f"workspace not found: {d}", "run `academia read init <topic>`")

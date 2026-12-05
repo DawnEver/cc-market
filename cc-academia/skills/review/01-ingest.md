@@ -1,6 +1,7 @@
 # Step 01 — Ingest PDF → Markdown
 
-Convert the PDF into a per-section markdown folder with per-section images, using `academia-review ingest`.
+Convert the PDF into a per-section markdown folder with per-section images, using `academia review ingest`.
+`academia review status [--slug <slug>]` shows one workspace's stages, or lists them all.
 
 ## Inputs
 - `<pdf-path>` — argument to `review submission`
@@ -35,11 +36,11 @@ ongoing/<slug>/
 
 ## Steps
 
-1. **Run `academia-review ingest`** — it derives the slug from the filename, creates
+1. **Run `academia review ingest`** — it derives the slug from the filename, creates
    `ongoing/<slug>/`, copies the PDF in as `0-raw.pdf`, decomposes it, and
    builds the figure index, in one command:
    ```bash
-   uv run --project "<plugin-root>" academia-review ingest "<pdf-path>" --json
+   uv run --project "<plugin-root>" academia review ingest "<pdf-path>" --json
    ```
    Pass `--slug` to override the derived name. The command is idempotent: a run
    that failed part-way leaves the workspace holding the PDF and nothing else,
@@ -65,7 +66,7 @@ ongoing/<slug>/
    The script outputs `1-paper-text/paper.md`, `1-paper-text/md/`, `1-paper-text/img/sec*/`, `1-paper-text/INDEX.md` in one shot.
    If it fails completely, STOP and report the error to the user.
 
-2. **Check the figure index.** `academia-review ingest` writes `1-paper-text/INDEX.md`
+2. **Check the figure index.** `academia review ingest` writes `1-paper-text/INDEX.md`
    mapping every extracted image to its section. Captions are *not* extracted,
    so if the review needs figure numbers rather than filenames, enrich it — Grep all section files for `Figure \d+` / `Fig. \d+` / `Table \d+` references; correlate with image filenames in order of first appearance. **Captions are not auto-extracted** — the Caption column will contain "—". Write:
    ```markdown
@@ -85,7 +86,7 @@ ongoing/<slug>/
 
 ## Failure triage
 
-`academia-review ingest` refuses rather than reporting a partial decomposition: on
+`academia review ingest` refuses rather than reporting a partial decomposition: on
 failure it removes `1-paper-text/` entirely, because every later step treats the
 presence of `paper.md` as proof the work was done. The two failures worth
 recognising:

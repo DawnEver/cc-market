@@ -8,10 +8,10 @@ submission. Plain TSV, Markdown and TOML, no code; the folder can move as one un
 An agent never reads this folder directly. It loads only what the part it works on needs:
 
 ```shell
-academia-write resolve --task write --scope <part>                   # rules to judge while writing <part>
-academia-write resolve --task review --scope <part|manuscript> --applies self|peer --angle <angle>
-academia-write explain <id>                                          # one rule, criterion or dimension in full
-academia-write lint-prose | lint-table | check-data | check-figure | page-budget
+academia write resolve --task write --scope <part>                   # rules to judge while writing <part>
+academia write resolve --task review --scope <part|manuscript> --applies self|peer --angle <angle>
+academia write explain <id>                                          # one rule, criterion or dimension in full
+academia write lint-prose | lint-table | check-data | check-figure | page-budget
 ```
 
 - The index has one line per item an agent must judge (`id — first sentence`) plus the effective dimension values.

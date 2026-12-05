@@ -1,14 +1,13 @@
-"""academia-read: the literature-review pipeline's commands (argument parsing and printing only)."""
+"""``academia read``: the literature-review pipeline's commands (argument parsing and printing only)."""
 
 from __future__ import annotations
 
 import argparse
-import sys
 from pathlib import Path
 
-from academia import __version__
-from academia.core import environment
-from academia.core.errors import EXIT_SOURCE
+from academia.cli.common import add_command, add_task, report
+from academia.core import environment, log
+from academia.core.errors import EXIT_SOURCE, UsageError
 from academia.documents.acquire.options import (
     COMPLETION_MODES,
     DEFAULT_BROWSER_CHANNEL,
@@ -26,17 +25,16 @@ from academia.sources import get_source
 # ---------------------------------------------------------------------------
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="academia-read",
-        description="Systematic literature review: init -> search -> import-screening -> "
+def register(sub) -> None:
+    commands = add_task(
+        sub,
+        "read",
+        help="Systematic literature review: init -> search -> import-screening -> "
         "acquire -> ingest, then read / synthesize / export / stats / zotero-*.",
     )
-    parser.add_argument("--version", action="version", version=f"Literature Review {__version__}")
-    sub = parser.add_subparsers(dest="command")
 
     # === Pipeline: init ===
-    p = sub.add_parser("init", help="Create a new workspace for a topic.")
+    p = add_command(commands, "init", _handle_init, help="Create a new workspace for a topic.")
     p.add_argument("topic", help="Topic name or slug.")
     p.add_argument(
         "--language",
@@ -45,8 +43,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # === Pipeline: search ===
-    p = sub.add_parser(
-        "search", help="End-to-end: queries -> probe -> search -> dedupe -> screening packet."
+    p = add_command(
+        commands,
+        "search",
+        _handle_search,
+        help="End-to-end: queries -> probe -> search -> dedupe -> screening packet.",
     )
     p.add_argument("--topic", required=True, help="Topic slug (ongoing/<slug>).")
     p.add_argument(
@@ -76,8 +77,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # === Pipeline: acquire ===
-    p = sub.add_parser(
-        "acquire", help="End-to-end: queue -> auth -> download -> match -> manifest."
+    p = add_command(
+        commands,
+        "acquire",
+        _handle_acquire,
+        help="End-to-end: queue -> auth -> download -> match -> manifest.",
     )
     p.add_argument("--topic", required=True, help="Topic slug.")
     p.add_argument("--profile", help="Browser profile path for authenticated download.")
@@ -113,7 +117,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # === Pipeline: ingest ===
-    p = sub.add_parser("ingest", help="On-demand PDF decomposition with cache reuse.")
+    p = add_command(
+        commands, "ingest", _handle_ingest, help="On-demand PDF decomposition with cache reuse."
+    )
     p.add_argument("--topic", required=True, help="Topic slug.")
     p.add_argument(
         "--paper", action="append", dest="paper_ids", help="Specific candidate ID (repeatable)."
@@ -123,8 +129,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # === Agent support: packets ===
-    p = sub.add_parser(
-        "packets", help="Re-split the ranked candidates into screening packets (no search)."
+    p = add_command(
+        commands,
+        "packets",
+        _handle_packets,
+        help="Re-split the ranked candidates into screening packets (no search).",
     )
     p.add_argument("--topic", required=True, help="Topic slug.")
     p.add_argument(
@@ -135,8 +144,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # === Agent support: import-screening ===
-    p = sub.add_parser(
-        "import-screening", help="Validate and merge agent-authored screening batches."
+    p = add_command(
+        commands,
+        "import-screening",
+        _handle_import_screening,
+        help="Validate and merge agent-authored screening batches.",
     )
     p.add_argument("--topic", required=True, help="Topic slug.")
     p.add_argument(
@@ -144,14 +156,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # === Post-acquisition: read ===
-    p = sub.add_parser("read", help="Deep-read a paper with optional domain lens.")
+    p = add_command(
+        commands, "read", _handle_read, help="Deep-read a paper with optional domain lens."
+    )
     p.add_argument("--topic", required=True, help="Topic slug.")
     p.add_argument("--paper", required=True, help="Candidate ID to read.")
     p.add_argument("--lens", help="Domain lens name (e.g. power_electronics).")
     p.add_argument("--model", help="Model override for AI reading.")
 
     # === Post-acquisition: synthesize ===
-    p = sub.add_parser("synthesize", help="Cross-paper synthesis from reading cards.")
+    p = add_command(
+        commands, "synthesize", _handle_synthesize, help="Cross-paper synthesis from reading cards."
+    )
     p.add_argument("--topic", required=True, help="Topic slug.")
     p.add_argument(
         "--paper", action="append", dest="paper_ids", help="Specific candidate IDs (repeatable)."
@@ -159,7 +175,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", help="Model override.")
 
     # === Post-acquisition: export ===
-    p = sub.add_parser("export", help="Export paper cards to various formats.")
+    p = add_command(
+        commands, "export", _handle_export, help="Export paper cards to various formats."
+    )
     p.add_argument("--topic", required=True, help="Topic slug.")
     p.add_argument("--format", default="markdown", choices=["markdown", "csv", "bibtex", "json"])
     p.add_argument(
@@ -167,12 +185,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # === Post-acquisition: stats ===
-    p = sub.add_parser("stats", help="Summary statistics for the review.")
+    p = add_command(commands, "stats", _handle_stats, help="Summary statistics for the review.")
     p.add_argument("--topic", required=True, help="Topic slug.")
     p.add_argument("--plots", action="store_true", help="Generate matplotlib plots.")
 
     # === Zotero: sync ===
-    p = sub.add_parser("zotero-sync", help="Batch sync papers to Zotero with registry maintenance.")
+    p = add_command(
+        commands,
+        "zotero-sync",
+        _handle_zotero_sync,
+        help="Batch sync papers to Zotero with registry maintenance.",
+    )
     p.add_argument("--topic", required=True, help="Topic slug.")
     p.add_argument(
         "--collection", help="Override Zotero collection name (default: workspace slug)."
@@ -180,12 +203,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="Re-sync even if already in registry.")
 
     # === Zotero: status ===
-    p = sub.add_parser("zotero-status", help="Show Zotero registry state for a workspace.")
+    p = add_command(
+        commands,
+        "zotero-status",
+        _handle_zotero_status,
+        help="Show Zotero registry state for a workspace.",
+    )
     p.add_argument("--topic", required=True, help="Topic slug.")
 
     # === Zotero: import workspace PDFs ===
-    p = sub.add_parser(
+    p = add_command(
+        commands,
         "zotero-import",
+        _handle_zotero_import,
         help="Import workspace PDFs into the configured Zotero collection (DOI-deduped, registry-updated).",
     )
     p.add_argument("--topic", required=True, help="Topic slug.")
@@ -198,8 +228,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force", action="store_true", help="Re-import even if in the registry.")
 
     # === Zotero: maintenance ===
-    p = sub.add_parser(
+    p = add_command(
+        commands,
         "zotero-maintain",
+        _handle_zotero_maintain,
         help="Enrich bare items (document/filename titles) and mirror PDFs into local storage.",
     )
     p.add_argument(
@@ -217,7 +249,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="Plan only; no writes.")
 
     # === Utility: login ===
-    p = sub.add_parser("login", help="Open a publisher site in a browser for authentication.")
+    p = add_command(
+        commands,
+        "login",
+        _handle_login,
+        help="Open a publisher site in a browser for authentication.",
+    )
     p.add_argument("--profile", default="ieee", help="Browser profile name.")
     p.add_argument("--url", default="https://ieeexplore.ieee.org/")
     p.add_argument(
@@ -231,8 +268,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # === Utility: repair ===
-    p = sub.add_parser(
+    p = add_command(
+        commands,
         "repair",
+        _handle_repair,
         help="Migrate files from earlier versions once, then rebuild pipeline state "
         "(ledger, manifest, queue) from the files on disk.",
     )
@@ -242,17 +281,44 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     # === Micro-commands (kept for debugging / advanced use) ===
-    p = sub.add_parser("probe", help="[Advanced] Probe queries against a provider.")
+    p = add_command(
+        commands, "probe", _handle_probe, help="[Advanced] Probe queries against a provider."
+    )
     p.add_argument("--queries", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--provider", default="openalex")
     p.add_argument("--query-id")
 
-    p = sub.add_parser("dedupe-rank", help="[Advanced] Deduplicate and rank candidate JSONL files.")
+    p = add_command(
+        commands,
+        "dedupe-rank",
+        _handle_dedupe_rank,
+        help="[Advanced] Deduplicate and rank candidate JSONL files.",
+    )
     p.add_argument("--input", required=True, action="append")
     p.add_argument("--out", required=True)
 
-    return parser
+
+def _zotero_credentials(required: bool = True) -> tuple[str, str, str]:
+    """(api_key, library_id, library_type) from the environment; UsageError when *required* and unset."""
+    from academia.read.zotero import zotero_maintenance as zm
+
+    zm.load_dotenv()
+    api_key = environment.text("ZOTERO_API_KEY")
+    library_id = environment.text("ZOTERO_LIBRARY_ID")
+    if required and (not api_key or not library_id):
+        raise UsageError(
+            "ZOTERO_API_KEY / ZOTERO_LIBRARY_ID not set",
+            "set both in the research tree's .env (zotero.org/settings/keys)",
+        )
+    return api_key, library_id, environment.text("ZOTERO_LIBRARY_TYPE", "user")
+
+
+def _collection_not_found(name: str) -> UsageError:
+    return UsageError(
+        f"Zotero collection not found: {name!r}",
+        "create it in Zotero, or name another with --collection (or [zotero] in workspace.toml)",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -263,8 +329,11 @@ def build_parser() -> argparse.ArgumentParser:
 def _handle_init(args: argparse.Namespace) -> int:
     """Create workspace directory and workspace.toml."""
     ws_dir, created = create_workspace(args.topic, language=args.language)
-    print(
-        f"{'Created workspace' if created else 'Workspace already exists'} for {args.topic!r}: {ws_dir}"
+    state = "Created workspace" if created else "Workspace already exists"
+    report(
+        args,
+        {"topic": args.topic, "workspace": str(ws_dir), "created": created},
+        f"{state} for {args.topic!r}: {ws_dir}",
     )
     return 0
 
@@ -282,20 +351,21 @@ def _handle_search(args: argparse.Namespace) -> int:
         skip_probe=args.skip_probe,
         packet_size=args.packet_size,
     )
-    for f in result["failures"]:
-        print(f"warning: {f['provider']} {f['stage']} failed: {f['error']}", file=sys.stderr)
-        if f.get("remedy"):
-            print(f"  fix: {f['remedy']}", file=sys.stderr)
+    if not args.json:
+        for f in result["failures"]:
+            log.warn(f"{f['provider']} {f['stage']} failed: {f['error']}")
+            if f.get("remedy"):
+                log.info(f"  fix: {f['remedy']}")
     if args.probe_only:
-        print(f"probe: results in {result['probe_results']}")
+        report(args, result, f"probe: results in {result['probe_results']}")
         return 0
-    print(
+    lines = [
         f"search: candidates={result['candidates_count']}, "
         f"existing references={result['known_count']}, "
-        f"packets={len(result['screening_packets'])}"
-    )
-    for packet in result["screening_packets"]:
-        print(f"  {packet}")
+        f"packets={len(result['screening_packets'])}",
+        *(f"  {packet}" for packet in result["screening_packets"]),
+    ]
+    report(args, result, "\n".join(lines))
     if result["failures"] and not result["candidates_count"]:
         return EXIT_SOURCE
     return 0
@@ -305,223 +375,188 @@ def _handle_packets(args: argparse.Namespace) -> int:
     from academia.read.workflow_search import repacket
 
     packets = repacket(topic_dir(args.topic), args.size)
-    print(f"packets={len(packets)}")
-    for packet in packets:
-        print(f"  {packet}")
+    text = "\n".join([f"packets={len(packets)}", *(f"  {packet}" for packet in packets)])
+    report(args, {"packets": [str(p) for p in packets]}, text)
     return 0
 
 
 def _handle_acquire(args: argparse.Namespace) -> int:
     td = topic_dir(args.topic)
-    try:
-        if args.dry_run:
-            from academia.read.workflow_acquire import plan_acquire
+    if args.dry_run:
+        from academia.read.workflow_acquire import plan_acquire
 
-            plans = plan_acquire(
-                td,
-                limit=args.limit,
-                resolve_oa=not args.no_resolve_oa,
-                http_only=args.http_only,
-                rebuild_queue=args.rebuild_queue,
-            )
-            for plan in plans:
-                print(f"\n{plan['candidate_id']}: {plan['title'][:70]}")
-                for source in plan["sources"] or [{"url": "(no source)", "transport": "-"}]:
-                    print(f"  [{source['transport']:>7}] {source['url'][:110]}")
-            print(f"\n{len(plans)} paper(s) planned; nothing downloaded.")
-            if args.http_only:
-                print("(http-only mode: browser transports skipped)")
-            return 0
-
-        from academia.read.workflow_acquire import run_acquire as do_acquire
-
-        result = do_acquire(
+        plans = plan_acquire(
             td,
-            profile=args.profile,
-            browser_channel=args.browser_channel,
-            queue_only=args.queue_only,
-            candidate_ids=args.candidate_id,
-            approved_by=args.approved_by,
             limit=args.limit,
             resolve_oa=not args.no_resolve_oa,
             http_only=args.http_only,
             rebuild_queue=args.rebuild_queue,
         )
-        print(
-            f"acquire: downloaded={result.get('downloaded', 0)}, manifest={result.get('manifest_path', 'none')}"
-        )
+        lines = []
+        for plan in plans:
+            lines.append(f"\n{plan['candidate_id']}: {plan['title'][:70]}")
+            for source in plan["sources"] or [{"url": "(no source)", "transport": "-"}]:
+                lines.append(f"  [{source['transport']:>7}] {source['url'][:110]}")
+        lines.append(f"\n{len(plans)} paper(s) planned; nothing downloaded.")
+        if args.http_only:
+            lines.append("(http-only mode: browser transports skipped)")
+        report(args, {"plans": plans}, "\n".join(lines))
         return 0
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+
+    from academia.read.workflow_acquire import run_acquire
+
+    result = run_acquire(
+        td,
+        profile=args.profile,
+        browser_channel=args.browser_channel,
+        queue_only=args.queue_only,
+        candidate_ids=args.candidate_id,
+        approved_by=args.approved_by,
+        limit=args.limit,
+        resolve_oa=not args.no_resolve_oa,
+        http_only=args.http_only,
+        rebuild_queue=args.rebuild_queue,
+    )
+    report(
+        args,
+        result,
+        f"acquire: downloaded={result.get('downloaded', 0)}, "
+        f"manifest={result.get('manifest_path', 'none')}",
+    )
+    return 0
 
 
 def _handle_ingest(args: argparse.Namespace) -> int:
-    td = topic_dir(args.topic)
-    try:
-        from academia.read.workflow_ingest import run_ingest as do_ingest
+    from academia.read.workflow_ingest import run_ingest
 
-        result = do_ingest(
-            td,
-            paper_ids=args.paper_ids,
-            dry_run=args.dry_run,
+    result = run_ingest(topic_dir(args.topic), paper_ids=args.paper_ids, dry_run=args.dry_run)
+    if args.dry_run:
+        text = (
+            f"ingest (dry-run): pending={result.get('pending', 0)}, "
+            f"cached={result.get('skipped', 0)}"
         )
-        if args.dry_run:
-            print(
-                f"ingest (dry-run): pending={result.get('pending', 0)}, cached={result.get('skipped', 0)}"
-            )
-        else:
-            print(
-                f"ingest: ok={result.get('succeeded', 0)}, fail={result.get('failed', 0)}, skip={result.get('skipped', 0)}"
-            )
-        return 0
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    else:
+        text = (
+            f"ingest: ok={result.get('succeeded', 0)}, fail={result.get('failed', 0)}, "
+            f"skip={result.get('skipped', 0)}"
+        )
+    report(args, result, text)
+    return 0
 
 
 def _handle_import_screening(args: argparse.Namespace) -> int:
     td = topic_dir(args.topic)
     candidates_path = td / "search" / "candidates_ranked.jsonl"
-    out_dir = td / "screening"
     if not candidates_path.exists():
-        print(f"error: {candidates_path} not found. Run search first.", file=sys.stderr)
-        return 2
-    try:
-        n = import_agent_screening(candidates_path, [Path(p) for p in args.batch], out_dir)
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-    print(f"import-screening: merged={n}")
+        raise UsageError(
+            f"{candidates_path} not found", f"run `academia read search --topic {args.topic}` first"
+        )
+    n = import_agent_screening(candidates_path, [Path(p) for p in args.batch], td / "screening")
+    report(args, {"merged": n}, f"import-screening: merged={n}")
     return 0
 
 
 def _handle_read(args: argparse.Namespace) -> int:
-    td = topic_dir(args.topic)
-    try:
-        from academia.read.workflow_read import run_read as do_read
+    from academia.read.workflow_read import run_read
 
-        card = do_read(td, args.paper, lens=args.lens, model=args.model)
-        print(
-            f"read: verdict={card.get('verdict', '?')}, confidence={card.get('confidence', 0):.0%}"
-        )
-        return 0
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    card = run_read(topic_dir(args.topic), args.paper, lens=args.lens, model=args.model)
+    report(
+        args,
+        card,
+        f"read: verdict={card.get('verdict', '?')}, confidence={card.get('confidence', 0):.0%}",
+    )
+    return 0
 
 
 def _handle_synthesize(args: argparse.Namespace) -> int:
-    td = topic_dir(args.topic)
-    try:
-        from academia.read.workflow_read import run_synthesize as do_synth
+    from academia.read.workflow_read import run_synthesize
 
-        synthesis = do_synth(td, paper_ids=args.paper_ids, model=args.model)
-        print(synthesis[:500] + ("..." if len(synthesis) > 500 else ""))
-        return 0
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    synthesis = run_synthesize(topic_dir(args.topic), paper_ids=args.paper_ids, model=args.model)
+    report(
+        args,
+        {"synthesis": synthesis},
+        synthesis[:500] + ("..." if len(synthesis) > 500 else ""),
+    )
+    return 0
 
 
 def _handle_export(args: argparse.Namespace) -> int:
-    td = topic_dir(args.topic)
-    try:
-        from academia.read.workflow_export import run_export as do_export
+    from academia.read.workflow_export import run_export
 
-        out = do_export(td, format=args.format, paper_ids=args.paper_ids)
-        print(f"exported: {out}")
-        return 0
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    out = run_export(topic_dir(args.topic), format=args.format, paper_ids=args.paper_ids)
+    report(args, {"exported": str(out)}, f"exported: {out}")
+    return 0
 
 
 def _handle_stats(args: argparse.Namespace) -> int:
-    td = topic_dir(args.topic)
-    try:
-        from academia.read.workflow_export import run_stats as do_stats
+    """Statistics are a JSON document either way."""
+    from academia.read.workflow_export import run_stats
 
-        stats = do_stats(td, plots=args.plots)
-        import json
-
-        print(json.dumps(stats, indent=2, ensure_ascii=True, default=str))
-        return 0
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    log.emit(run_stats(topic_dir(args.topic), plots=args.plots))
+    return 0
 
 
 def _handle_zotero_sync(args: argparse.Namespace) -> int:
+    from academia.read.zotero.zotero import screening_to_sync, sync_papers
+
     td = topic_dir(args.topic)
-    try:
-        from academia.read.zotero.zotero import screening_to_sync, sync_papers
-
-        try:
-            to_sync = screening_to_sync(td)
-        except FileNotFoundError:
-            print("error: no screening file found. Run search + screen first.", file=sys.stderr)
-            return 2
-        if not to_sync:
-            print("No papers with decision 'include' or 'maybe' to sync.")
-            return 0
-
-        print(f"Syncing {len(to_sync)} papers to Zotero...\n")
-        results = sync_papers(
-            to_sync,
-            workspace_dir=td,
-            collection=args.collection,
-            skip_existing=not args.force,
+    to_sync = screening_to_sync(td)
+    if not to_sync:
+        report(
+            args,
+            {"synced": 0, "skipped": 0, "errors": 0},
+            "No papers with decision 'include' or 'maybe' to sync.",
         )
+        return 0
 
-        ok = sum(1 for r in results if r.item_key and not r.error)
-        skipped = sum(1 for r in results if "already synced" in r.error)
-        errors = sum(1 for r in results if r.error and "already synced" not in r.error)
-        print(f"\nDone: {ok} synced, {skipped} skipped, {errors} errors")
-        return 0 if errors == 0 else 1
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    log.info(f"Syncing {len(to_sync)} papers to Zotero...")
+    results = sync_papers(
+        to_sync,
+        workspace_dir=td,
+        collection=args.collection,
+        skip_existing=not args.force,
+    )
+    ok = sum(1 for r in results if r.item_key and not r.error)
+    skipped = sum(1 for r in results if "already synced" in r.error)
+    errors = sum(1 for r in results if r.error and "already synced" not in r.error)
+    report(
+        args,
+        {"synced": ok, "skipped": skipped, "errors": errors},
+        f"Done: {ok} synced, {skipped} skipped, {errors} errors",
+    )
+    return 0 if errors == 0 else 1
 
 
 def _handle_zotero_status(args: argparse.Namespace) -> int:
-    td = topic_dir(args.topic)
-    try:
-        from academia.read.zotero.zotero import registry_summary
+    from academia.read.zotero.zotero import registry_summary
 
-        summary = registry_summary(td)
-        print(f"Workspace: {td.name}")
-        print(f"Registry:  {summary['registry_path']}")
-        print(f"Synced:    {summary['total_synced']} papers")
-        print(f"  with PDF:  {summary['pdf_attached']}")
-        print(f"  with notes:{summary['notes_synced']}")
-        if summary["entries"]:
-            print(f"\n{'ID':<24s} {'Zotero Key':<10s} {'Title':<60s} {'PDF':<5s}")
-            print("-" * 103)
-            for e in summary["entries"]:
-                title = (e.get("title", "") or "")[:58]
-                pdf = "✓" if e.get("pdf_attached") else "—"
-                print(
-                    f"{e['candidate_id']:<24s} {e.get('zotero_key', ''):<10s} {title:<60s} {pdf:<5s}"
-                )
-        return 0
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    td = topic_dir(args.topic)
+    summary = registry_summary(td)
+    lines = [
+        f"Workspace: {td.name}",
+        f"Registry:  {summary['registry_path']}",
+        f"Synced:    {summary['total_synced']} papers",
+        f"  with PDF:  {summary['pdf_attached']}",
+        f"  with notes:{summary['notes_synced']}",
+    ]
+    if summary["entries"]:
+        lines.append(f"\n{'ID':<24s} {'Zotero Key':<10s} {'Title':<60s} {'PDF':<5s}")
+        lines.append("-" * 103)
+        for e in summary["entries"]:
+            title = (e.get("title", "") or "")[:58]
+            pdf = "✓" if e.get("pdf_attached") else "—"
+            lines.append(
+                f"{e['candidate_id']:<24s} {e.get('zotero_key', ''):<10s} {title:<60s} {pdf:<5s}"
+            )
+    report(args, summary, "\n".join(lines))
+    return 0
 
 
 def _handle_zotero_import(args: argparse.Namespace) -> int:
     from academia.read.zotero import zotero_maintenance as zm
     from academia.read.zotero.zotero_import import import_workspace_pdfs
 
-    zm.load_dotenv()
-    api_key = environment.text("ZOTERO_API_KEY")
-    library_id = environment.text("ZOTERO_LIBRARY_ID")
-    library_type = environment.text("ZOTERO_LIBRARY_TYPE", "user")
-    if not args.dry_run and (not api_key or not library_id):
-        print("error: ZOTERO_API_KEY / ZOTERO_LIBRARY_ID not set (check .env)", file=sys.stderr)
-        return 2
-
+    api_key, library_id, library_type = _zotero_credentials(required=not args.dry_run)
     td = topic_dir(args.topic)
     zconf = zm.workspace_zotero(td)
     tags = zconf.get("tags") or [args.topic]
@@ -533,11 +568,7 @@ def _handle_zotero_import(args: argparse.Namespace) -> int:
                 zconf["collection_name"], library_id, api_key, library_type
             )
             if not collection_key:
-                print(
-                    f"error: Zotero collection not found: {zconf['collection_name']!r}",
-                    file=sys.stderr,
-                )
-                return 2
+                raise _collection_not_found(zconf["collection_name"])
 
     results = import_workspace_pdfs(
         td,
@@ -550,6 +581,7 @@ def _handle_zotero_import(args: argparse.Namespace) -> int:
         force=args.force,
         candidate_ids=args.candidate_id,
     )
+    lines = []
     for r in results:
         line = f"  [{r.action}] {r.canonical}"
         if r.zotero_key:
@@ -558,31 +590,25 @@ def _handle_zotero_import(args: argparse.Namespace) -> int:
             line += f" (+{r.duplicates} dup)"
         if r.action == "error":
             line += f"  ERROR: {r.detail}"
-        print(line)
+        lines.append(line)
     counts: dict[str, int] = {}
     for r in results:
         counts[r.action] = counts.get(r.action, 0) + 1
-    print(f"\nImport: {counts}")
+    lines.append(f"\nImport: {counts}")
     if not args.dry_run:
-        print(
-            "Next: academia-read zotero-maintain --topic <slug>, then zotero_update_search_database (MCP)"
+        lines.append(
+            "Next: academia read zotero-maintain --topic <slug>, "
+            "then zotero_update_search_database (MCP)"
         )
+    payload = {"results": [vars(r) for r in results], "counts": counts}
+    report(args, payload, "\n".join(lines))
     return 0 if counts.get("error", 0) == 0 else 1
 
 
 def _handle_zotero_maintain(args: argparse.Namespace) -> int:
     from academia.read.zotero import zotero_maintenance as zm
 
-    zm.load_dotenv()
-    api_key = environment.text("ZOTERO_API_KEY")
-    library_id = environment.text("ZOTERO_LIBRARY_ID")
-    library_type = environment.text("ZOTERO_LIBRARY_TYPE", "user")
-    if not api_key or not library_id:
-        print("error: ZOTERO_API_KEY / ZOTERO_LIBRARY_ID not set (check .env)", file=sys.stderr)
-        return 2
-
-    collection_key = None
-    collection_name = None
+    api_key, library_id, library_type = _zotero_credentials()
     td = topic_dir(args.topic)
     zconf = zm.workspace_zotero(td)
     collection_name = args.collection or zconf.get("collection_name") or args.topic
@@ -591,9 +617,8 @@ def _handle_zotero_maintain(args: argparse.Namespace) -> int:
     if not collection_key:
         collection_key = zm.find_collection_key(collection_name, library_id, api_key, library_type)
     if not collection_key:
-        print(f"error: Zotero collection not found: {collection_name!r}", file=sys.stderr)
-        return 2
-    print(f"Collection: {collection_name} ({collection_key})")
+        raise _collection_not_found(collection_name)
+    log.info(f"Collection: {collection_name} ({collection_key})")
 
     # Scope: registry items by default; --all widens to the whole collection.
     # An empty registry must mean "nothing to maintain" — never fall back to
@@ -603,39 +628,50 @@ def _handle_zotero_maintain(args: argparse.Namespace) -> int:
         from academia.read.zotero.zotero import load_registry
 
         only_keys = {e["zotero_key"] for e in load_registry(td) if e.get("zotero_key")}
-        print(f"Scope: {len(only_keys)} registry items (use --all for the whole collection)")
+        log.info(f"Scope: {len(only_keys)} registry items (use --all for the whole collection)")
         if not only_keys:
-            print("Registry is empty — nothing to maintain. Run zotero-import first, or --all.")
+            report(
+                args,
+                {"collection": collection_name, "enriched": [], "mirrored": {}},
+                "Registry is empty — nothing to maintain. Run zotero-import first, or --all.",
+            )
             return 0
 
     scope = "whole collection" if args.whole_library else "registry"
-    print(f"Enriching bare items ({scope}){' [dry-run]' if args.dry_run else ''}...")
+    log.info(f"Enriching bare items ({scope}){' [dry-run]' if args.dry_run else ''}...")
     results = zm.enrich_items(
         library_id, api_key, library_type, collection_key, dry_run=args.dry_run, only_keys=only_keys
     )
+    lines = []
     for r in results:
         mark = "✓" if r.applied else ("·" if r.action == "no-match" else "✗")
-        print(
+        lines.append(
             f"  {mark} {r.key} [{r.action}] {r.title_before[:50]}"
             + (f" -> {r.detail[:60]}" if r.detail and r.applied else "")
         )
     applied = sum(1 for r in results if r.applied)
-    print(
+    lines.append(
         f"Enrich: {applied} updated, {sum(1 for r in results if r.action == 'no-match')} no-match, "
         f"{sum(1 for r in results if r.action == 'error')} errors"
     )
 
-    print("Mirroring attachment files to local storage...")
+    log.info("Mirroring attachment files to local storage...")
     mirrors = zm.mirror_attachments(
         library_id, api_key, library_type, collection_key, dry_run=args.dry_run, only_keys=only_keys
     )
     for r in mirrors:
         if r.status in ("downloaded", "error"):
-            print(f"  {r.status}: {r.key}/{r.filename} {r.detail}")
-    counts = {}
+            lines.append(f"  {r.status}: {r.key}/{r.filename} {r.detail}")
+    counts: dict[str, int] = {}
     for r in mirrors:
         counts[r.status] = counts.get(r.status, 0) + 1
-    print(f"Mirror: {counts}")
+    lines.append(f"Mirror: {counts}")
+    payload = {
+        "collection": collection_name,
+        "enriched": [vars(r) for r in results],
+        "mirrored": counts,
+    }
+    report(args, payload, "\n".join(lines))
     return 0
 
 
@@ -646,78 +682,41 @@ def _handle_login(args: argparse.Namespace) -> int:
         profile = Path(base) / "literature-review" / "browser-profiles" / args.profile
     from academia.documents.acquire.download import open_login
 
-    return open_login(
+    code = open_login(
         profile,
         args.url,
         browser_channel=args.browser_channel,
         completion=args.completion,
         network_mode=args.network_mode,
     )
+    if args.json:
+        log.emit({"profile": str(profile), "exit": code})
+    return code
 
 
 def _handle_repair(args: argparse.Namespace) -> int:
-    td = topic_dir(args.topic)
-    try:
-        from academia.read.repair import repair_workspace
+    from academia.read.repair import repair_workspace
 
-        result = repair_workspace(td, dry_run=args.dry_run)
-        for action in result.get("actions", []):
-            print(action)
-        print(result.get("status_table", ""))
-        return 0
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    result = repair_workspace(topic_dir(args.topic), dry_run=args.dry_run)
+    text = "\n".join([*result.get("actions", []), result.get("status_table", "")])
+    report(args, result, text)
+    return 0
 
 
 def _handle_probe(args: argparse.Namespace) -> int:
-    try:
-        provider = get_source(args.provider)
-        return run_probe(
-            queries_path=Path(args.queries),
-            out_dir=Path(args.out),
-            provider=provider,
-            query_id=args.query_id,
-        )
-    except Exception as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    code = run_probe(
+        queries_path=Path(args.queries),
+        out_dir=Path(args.out),
+        provider=get_source(args.provider),
+        query_id=args.query_id,
+    )
+    if args.json:
+        log.emit({"out": args.out, "exit": code})
+    return code
 
 
 def _handle_dedupe_rank(args: argparse.Namespace) -> int:
-    return run_dedupe_rank([Path(p) for p in args.input], Path(args.out))
-
-
-# ---------------------------------------------------------------------------
-# Dispatch
-# ---------------------------------------------------------------------------
-
-_HANDLERS: dict[str, object] = {
-    "init": _handle_init,
-    "search": _handle_search,
-    "acquire": _handle_acquire,
-    "ingest": _handle_ingest,
-    "packets": _handle_packets,
-    "import-screening": _handle_import_screening,
-    "read": _handle_read,
-    "synthesize": _handle_synthesize,
-    "export": _handle_export,
-    "stats": _handle_stats,
-    "login": _handle_login,
-    "zotero-sync": _handle_zotero_sync,
-    "zotero-status": _handle_zotero_status,
-    "zotero-import": _handle_zotero_import,
-    "zotero-maintain": _handle_zotero_maintain,
-    "repair": _handle_repair,
-    "probe": _handle_probe,
-    "dedupe-rank": _handle_dedupe_rank,
-}
-
-
-def handlers() -> dict[str, object]:
-    """Command table, consumed by the shared dispatcher in ``cli.dispatch``.
-
-    Error handling, exit codes and ``--json`` live there so all three console
-    scripts behave the same way.
-    """
-    return dict(_HANDLERS)
+    code = run_dedupe_rank([Path(p) for p in args.input], Path(args.out))
+    if args.json:
+        log.emit({"out": args.out, "exit": code})
+    return code

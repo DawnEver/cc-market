@@ -1,5 +1,5 @@
 from academia.core.models import Paper
-from academia.referee.discover import run_search
+from academia.referee.discover import search_profile
 from academia.referee.profile import Profile, Query
 from academia.sources.base import SearchPage
 
@@ -29,7 +29,7 @@ def test_search_reports_unique_paper_counts_per_source():
         queries=[Query("q1", "motors")],
     )
 
-    outcome = run_search(
+    outcome = search_profile(
         [Source("openalex", [shared, oa_only]), Source("semantic_scholar", [s2_copy, s2_only])],
         profile,
     )

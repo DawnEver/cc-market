@@ -926,20 +926,29 @@ def test_an_editor_supplied_url_is_read_even_when_an_address_is_already_stored(t
 
 
 def test_enrich_parser_accepts_browser_channel():
-    from academia.cli.referee import build_parser as build_referee_parser
+    from academia.cli.dispatch import build_parser
 
-    args = build_referee_parser().parse_args(
-        ["enrich", "--slug", "paper", "--browser", "--browser-channel", "chrome"]
+    args = build_parser().parse_args(
+        ["referee", "enrich", "--slug", "paper", "--browser", "--browser-channel", "chrome"]
     )
 
     assert args.browser_channel == "chrome"
 
 
 def test_enrich_parser_accepts_target_people():
-    from academia.cli.referee import build_parser as build_referee_parser
+    from academia.cli.dispatch import build_parser
 
-    args = build_referee_parser().parse_args(
-        ["enrich", "--slug", "paper", "--person-id", "person-a", "--person-id", "person-b"]
+    args = build_parser().parse_args(
+        [
+            "referee",
+            "enrich",
+            "--slug",
+            "paper",
+            "--person-id",
+            "person-a",
+            "--person-id",
+            "person-b",
+        ]
     )
 
     assert args.person_id == ["person-a", "person-b"]

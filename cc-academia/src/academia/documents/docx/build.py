@@ -15,7 +15,7 @@ Content file format (TOML):
     rows = [["head", "head"], ["cell", "cell"]]
 
 Usage:
-    academia-docx build <content.toml> <out_dir> [--baseline <baseline.docx>] [--name <stem>]
+    academia docx build <content.toml> <out_dir> [--baseline <baseline.docx>] [--name <stem>]
 Outputs (in <out_dir>):
     <name>.docx            clean document
     <name>_review.docx     colour-coded review vs <baseline>  (only with --baseline)
@@ -39,6 +39,7 @@ from docx.oxml import OxmlElement
 from docx.shared import Pt
 
 from academia.core import text as core_text
+from academia.core.errors import UsageError
 from academia.documents.ooxml import qn
 
 # --- tunable presentation -------------------------------------------------
@@ -74,15 +75,15 @@ def load_content(path: str | Path) -> Content:
     data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     unknown = set(data) - {"title", "kept_headings", "items"}
     if unknown:
-        raise ValueError(
+        raise UsageError(
             f"{path}: unknown key(s) {sorted(unknown)}; use title, kept_headings, items"
         )
     title = data.get("title")
     if not isinstance(title, str) or not title:
-        raise ValueError(f"{path}: needs a string `title`")
+        raise UsageError(f"{path}: needs a string `title`")
     kept = data.get("kept_headings", [])
     if not isinstance(kept, list) or not all(isinstance(h, str) for h in kept):
-        raise ValueError(f"{path}: `kept_headings` must be a list of strings")
+        raise UsageError(f"{path}: `kept_headings` must be a list of strings")
     items = tuple(_item(path, n, raw) for n, raw in enumerate(data.get("items", []), 1))
     return Content(title, items, tuple(kept))
 
@@ -91,21 +92,21 @@ def _item(path, n: int, raw: dict) -> Item:
     where = f"{path}: item {n}"
     kind = raw.get("kind")
     if kind not in KINDS:
-        raise ValueError(f"{where}: unknown kind {kind!r}; use one of {', '.join(KINDS)}")
+        raise UsageError(f"{where}: unknown kind {kind!r}; use one of {', '.join(KINDS)}")
     field = "rows" if kind == "table" else "text"
     extra = set(raw) - {"kind", field}
     if extra:
-        raise ValueError(f"{where}: unknown key(s) {sorted(extra)} for kind {kind!r}")
+        raise UsageError(f"{where}: unknown key(s) {sorted(extra)} for kind {kind!r}")
     if kind == "table":
         rows = raw.get("rows")
         if not rows or not all(isinstance(r, list) and r for r in rows):
-            raise ValueError(f"{where}: table needs rows, a non-empty list of non-empty lists")
+            raise UsageError(f"{where}: table needs rows, a non-empty list of non-empty lists")
         if len({len(r) for r in rows}) != 1:
-            raise ValueError(f"{where}: table rows differ in length")
+            raise UsageError(f"{where}: table rows differ in length")
         return Item(kind, rows=tuple(tuple(str(c) for c in r) for r in rows))
     text = raw.get("text")
     if not isinstance(text, str) or not text:
-        raise ValueError(f"{where}: kind {kind!r} needs text")
+        raise UsageError(f"{where}: kind {kind!r} needs text")
     return Item(kind, text=text)
 
 

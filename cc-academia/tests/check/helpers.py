@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from academia.cli import write_main
+from academia.cli import main
 from academia.knowledge.resolve import knowledge_root
 
 RULE_HEAD = [
@@ -91,11 +91,11 @@ def knowledge_tree(extra: dict[str, str] | None = None) -> Path:
 
 
 def run_cli(args: list[str], cwd: Path, capsys, monkeypatch) -> tuple[int, str, str]:
-    """Run ``academia-write`` in-process from ``cwd``; returns (exit code, stdout, stderr)."""
+    """Run ``academia write`` in-process from ``cwd``; returns (exit code, stdout, stderr)."""
     monkeypatch.chdir(cwd)
     capsys.readouterr()
     try:
-        code = write_main(args)
+        code = main(["write", *args])
     except SystemExit as e:  # argparse usage errors
         code = int(e.code or 0)
     out = capsys.readouterr()

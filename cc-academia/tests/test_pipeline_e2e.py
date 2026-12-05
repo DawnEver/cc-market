@@ -1,6 +1,6 @@
 """End-to-end: manuscript metadata in, evidenced shortlist out.
 
-Runs the whole academia-referee pipeline through the CLI with the source layer stubbed,
+Runs the whole academia referee pipeline through the CLI with the source layer stubbed,
 so it exercises the real workspace, database, COI engine, ranking and renderer
 without touching the network.
 """
@@ -84,7 +84,7 @@ def stub_sources(monkeypatch):
 
 
 def run(*argv) -> int:
-    return dispatch.referee_main(list(argv))
+    return dispatch.main(["referee", *argv])
 
 
 def test_reviewer_search_registry_includes_semantic_scholar():
@@ -767,7 +767,7 @@ def test_candidates_says_so_when_the_papers_are_on_the_other_machine(
 
     warning = capsys.readouterr().err
     assert "no papers" in warning
-    assert "academia-referee search" in warning
+    assert "academia referee search" in warning
 
 
 class OwnWorks:
