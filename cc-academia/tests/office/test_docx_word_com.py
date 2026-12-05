@@ -7,7 +7,8 @@ import types
 
 import pytest
 
-from academia.documents.docx import compare, pdf
+from academia.documents import office_pdf
+from academia.documents.docx import compare
 
 
 class FakeDoc:
@@ -65,10 +66,12 @@ def com(monkeypatch):
     return calls
 
 
-def test_pdf_uses_its_own_word_process(com, tmp_path):
-    out = pdf.convert(str(tmp_path / "a.docx"), str(tmp_path / "a.pdf"))
+def test_pdf_uses_its_own_word_process(com, tmp_path, monkeypatch):
+    monkeypatch.setattr(office_pdf.platform, "system", lambda: "Windows")
+    with pytest.raises(office_pdf.OfficeError, match="produced no file"):  # the fake writes nothing
+        office_pdf.export_pdf(tmp_path / "a.docx", tmp_path / "a.pdf")
     (word,) = com["words"]
-    assert out.endswith("a.pdf") and word.saved and word.quit
+    assert word.saved == [str((tmp_path / "a.pdf").resolve())] and word.quit
     assert all(d.closed for d in word.opened)
 
 

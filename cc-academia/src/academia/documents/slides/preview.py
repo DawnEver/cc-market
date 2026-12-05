@@ -3,7 +3,7 @@
 Usage:
     academia-slides preview <deck.pptx> [out_dir] [--dpi 80] [--columns 3]
 
-PowerPoint exports a PDF (see powerpoint.py), Ghostscript rasterises it. On Windows without
+PowerPoint exports a PDF (documents/office_pdf.py), Ghostscript rasterises it. On Windows without
 Ghostscript, PowerPoint exports the slide PNGs directly (read-only, windowless COM). Default out_dir is
 <deck dir>/preview/<deck stem>/ → slide-01.png … and contact.png. Read contact.png first,
 then individual slides for detail.
@@ -16,6 +16,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from academia.documents import office_pdf
 from academia.documents.slides import powerpoint
 
 GS_NAMES = ("gs", "gswin64c", "gswin32c")
@@ -33,7 +34,7 @@ def find_ghostscript():
 def rasterize(pdf, out_dir, dpi=80):
     gs = find_ghostscript()
     if not gs:
-        raise powerpoint.PowerPointError(
+        raise office_pdf.OfficeError(
             "Ghostscript not found (brew install ghostscript / choco install ghostscript)"
         )
     for old in out_dir.glob("slide-*.png"):
@@ -93,7 +94,7 @@ def preview(deck, out_dir=None, dpi=80, columns=3):
     if find_ghostscript() is None and platform.system() == "Windows":
         pages = powerpoint.export_png(deck, out_dir, dpi)
     else:
-        pages = rasterize(powerpoint.export_pdf(deck, out_dir / f"{deck.stem}.pdf"), out_dir, dpi)
+        pages = rasterize(office_pdf.export_pdf(deck, out_dir / f"{deck.stem}.pdf"), out_dir, dpi)
     if not pages:
-        raise powerpoint.PowerPointError("rasterisation produced no pages")
+        raise office_pdf.OfficeError("rasterisation produced no pages")
     return pages, contact_sheet(pages, out_dir / "contact.png", columns)

@@ -54,7 +54,7 @@ What each command promises, and how PowerPoint is driven.
 
 ### `academia-slides preview <deck.pptx> [out_dir] [--dpi 80] [--columns 3]`
 
-- Microsoft PowerPoint exports a PDF (`documents/slides/powerpoint.py`), Ghostscript rasterises it to
+- Microsoft PowerPoint exports a PDF (`documents/office_pdf.py`), Ghostscript rasterises it to
   `slide-NN.png`, and `contact.png` tiles all slides. Windows without Ghostscript: PowerPoint
   exports each `slide-NN.png` itself (COM, read-only, `WithWindow=False` — never the user's focus). Default out_dir
   `<deck dir>/preview/<deck stem>/`. Read `contact.png` first.
@@ -79,8 +79,8 @@ What each command promises, and how PowerPoint is driven.
 ## Renderer notes (PowerPoint)
 
 - **macOS sandbox.** PowerPoint cannot read `/tmp` or arbitrary paths ("PowerPoint can't read …"
-  dialog), and scripted `open` fails with `-9074`. `documents/slides/powerpoint.py` stages each deck in
-  `~/Library/Containers/com.microsoft.Powerpoint/Data/tmp/academia-slides/<token>/` under a unique file
+  dialog), and scripted `open` fails with `-9074`. `documents/office_pdf.py` stages each deck in
+  `~/Library/Containers/com.microsoft.Powerpoint/Data/tmp/academia-office/<token>/` under a unique file
   name, opens it with `open -g -a`, saves as PDF through an HFS path, copies back, closes, and
   deletes the staging dir. Don't bypass this.
 - AppleScript `save as PNG` silently writes nothing — hence PDF + Ghostscript.

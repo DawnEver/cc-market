@@ -124,11 +124,12 @@ def _render_failure(error: Exception) -> UsageError:
 
 
 def run_preview(args: argparse.Namespace) -> int:
-    from academia.documents.slides import powerpoint, preview
+    from academia.documents import office_pdf
+    from academia.documents.slides import preview
 
     try:
         pages, sheet = preview.preview(args.deck, args.out_dir, args.dpi, args.columns)
-    except (powerpoint.PowerPointError, subprocess.SubprocessError) as error:
+    except (office_pdf.OfficeError, subprocess.SubprocessError) as error:
         raise _render_failure(error) from error
     print(f"{len(pages)} slide(s) -> {sheet.parent}")
     print(sheet)
@@ -136,11 +137,11 @@ def run_preview(args: argparse.Namespace) -> int:
 
 
 def run_pdf(args: argparse.Namespace) -> int:
-    from academia.documents.slides import powerpoint
+    from academia.documents import office_pdf
 
     try:
-        print(powerpoint.export_pdf(args.deck, args.output))
-    except (powerpoint.PowerPointError, subprocess.SubprocessError) as error:
+        print(office_pdf.export_pdf(args.deck, args.output))
+    except (office_pdf.OfficeError, subprocess.SubprocessError) as error:
         raise _render_failure(error) from error
     return 0
 

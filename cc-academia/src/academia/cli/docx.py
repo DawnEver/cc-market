@@ -89,7 +89,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("revised")
     p.add_argument("output")
 
-    p = sub.add_parser("pdf", help="Convert a .docx to PDF via Word (Windows). On demand only.")
+    p = sub.add_parser(
+        "pdf",
+        help="Convert a .docx to PDF via Word (Windows, macOS) or LibreOffice. On demand only.",
+    )
     p.add_argument("docx")
     p.add_argument("output", nargs="?", help="Default: beside the input.")
     return parser
@@ -176,12 +179,12 @@ def run_compare(args: argparse.Namespace) -> int:
 
 
 def run_pdf(args: argparse.Namespace) -> int:
-    from academia.documents.docx import pdf
+    from academia.documents import office_pdf
 
-    src = os.path.abspath(args.docx)
-    dst = os.path.abspath(args.output) if args.output else os.path.splitext(src)[0] + ".pdf"
-    os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
-    print(f"pdf: {pdf.convert(src, dst)}")
+    try:
+        print(f"pdf: {office_pdf.export_pdf(args.docx, args.output)}")
+    except (office_pdf.OfficeError, subprocess.SubprocessError) as error:
+        raise UsageError(f"pdf: {error}") from error
     return 0
 
 

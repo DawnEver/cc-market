@@ -15,6 +15,7 @@ Default output: `<input-stem>.pdf` next to the input.
 
 ## Caveats
 
-- Requires MS Word installed (Word COM via pywin32). Fails if the file is open in Word — close it first.
+- Renders with Microsoft Word (Windows: COM via pywin32; macOS: AppleScript), else LibreOffice
+  `soffice`. Fails if the file is open in Word — close it first.
 - Conversion is invisible (no Word window), but the process is heavyweight — don't batch-convert unless asked.
 - Converting the anchored template is fine; the bookmarks don't appear in the PDF.

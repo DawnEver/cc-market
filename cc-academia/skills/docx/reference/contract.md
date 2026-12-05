@@ -29,7 +29,9 @@ What each command promises. Read before changing a render or debugging one.
 
 ### `academia-docx pdf <input.docx> [output.pdf]`
 
-- Word COM via win32com (`Word.Application`, invisible). `FileFormat=17` (wdFormatPDF).
+- `documents/office_pdf.py`, the ladder shared with slides: Windows Word COM in a private invisible
+  process (`FileFormat=17`, wdFormatPDF); macOS Word via AppleScript, staged in Word's sandbox
+  container; elsewhere LibreOffice `soffice --headless`.
 - On-demand only — do not run in the daily edit loop. Do not convert while the file is open in Word (COM lock failure).
 
 
