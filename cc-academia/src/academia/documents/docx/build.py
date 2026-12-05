@@ -36,8 +36,9 @@ from pathlib import Path
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
 from docx.shared import Pt
+
+from academia.documents.ooxml import qn
 
 # --- tunable presentation -------------------------------------------------
 BULLET_LEVEL = {"l1": 0, "l2": 1, "l3": 2, "l4": 3}
@@ -236,9 +237,9 @@ def build_clean(content: Content):
 # baseline-relative review
 # --------------------------------------------------------------------------
 def load_baseline_texts(path):
-    W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     texts = (
-        "".join(x.text or "" for x in p._p.iter(W + "t")).strip() for p in Document(path).paragraphs
+        "".join(x.text or "" for x in p._p.iter(qn("w:t"))).strip()
+        for p in Document(path).paragraphs
     )
     return [t for t in texts if t]
 

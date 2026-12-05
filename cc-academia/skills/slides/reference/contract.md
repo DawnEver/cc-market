@@ -30,7 +30,7 @@ What each command promises, and how PowerPoint is driven.
   two leading spaces per indent level; `**bold**`; `\n` separates paragraphs.
 - Equations: `$LaTeX$` inline, a whole paragraph `$$LaTeX$$` displayed, `\$` a literal dollar.
   Each becomes a native, editable PowerPoint equation (OMML in `a14:m`, slot size, Cambria Math):
-  LaTeX → MathML (`latex2mathml`) → OMML (Office's `MML2OMML.XSL`, or `$ACADEMIA_SLIDES_MML2OMML`).
+  LaTeX → MathML (`latex2mathml`) → OMML (Office's `MML2OMML.XSL`, or `$ACADEMIA_MML2OMML`).
   The fallback run keeps `$LaTeX$`, so `extract` round-trips it. An unbalanced `$`, `$$` sharing
   a paragraph, unparsable LaTeX or a missing XSL → hard error, never plain text.
 - Tables: row count follows the spec (extra rows copy the last row), columns are fixed. A

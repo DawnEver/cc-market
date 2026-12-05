@@ -7,7 +7,8 @@ pytest.importorskip("pptx", reason="the slides extra is not installed")
 from lxml import etree
 from pptx.oxml.ns import qn
 
-from academia.documents.slides import lib, omml
+from academia.documents import omml
+from academia.documents.slides import lib
 
 M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 A14 = "{http://schemas.microsoft.com/office/drawing/2010/main}"

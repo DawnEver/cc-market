@@ -8,14 +8,14 @@ import tomllib
 from lxml import etree
 from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
-from pptx.oxml.ns import qn
 
-from academia.documents.slides import omml
+from academia.documents import omml
+from academia.documents.ooxml import NS, qn
 
 EMU_PER_INCH = 914400
 TITLE_TYPES = {PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE, PP_PLACEHOLDER.VERTICAL_TITLE}
 FOOTER_TYPES = {PP_PLACEHOLDER.SLIDE_NUMBER, PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.DATE}
-R_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+R_NS = qn("r:")
 BR = "<br>"  # in text: a line break (a:br) inside a paragraph
 
 
@@ -164,7 +164,7 @@ JC = {"l": "left", "ctr": "center", "r": "right", "just": "left", "dist": "left"
 def set_text(tx_body, text):
     """Replace all paragraphs of an a:txBody / p:txBody with `text`, keeping the first paragraph's
     paragraph and run formatting. Two leading spaces per indent level; **bold** supported;
-    `$...$` / whole-paragraph `$$...$$` become native equations (omml.py), `\\$` is a literal $."""
+    `$...$` / whole-paragraph `$$...$$` become native equations (`equation`), `\\$` is a literal $."""
     paras = tx_body.findall(qn("a:p"))
     proto = paras[0] if paras else etree.Element(qn("a:p"))
     ppr = proto.find(qn("a:pPr"))
@@ -199,7 +199,7 @@ def set_text(tx_body, text):
             seg_rpr = copy.deepcopy(rpr)
             if segments[0][1]:
                 seg_rpr.set("b", "1")
-            p.append(omml.equation(lone[0][1], seg_rpr, jc=JC.get(algn, "left")))
+            p.append(equation(lone[0][1], seg_rpr, jc=JC.get(algn, "left")))
             continue
         for seg, bold in split_bold(stripped):
             seg_rpr = copy.deepcopy(rpr)
@@ -207,7 +207,7 @@ def set_text(tx_body, text):
                 seg_rpr.set("b", "1")
             for kind, span in omml.split_math(seg):
                 if kind != "text":
-                    p.append(omml.equation(span, seg_rpr, display=kind == "display"))
+                    p.append(equation(span, seg_rpr, display=kind == "display"))
                     continue
                 for k, piece in enumerate(span.split(BR)):
                     if k:
@@ -231,7 +231,7 @@ def get_text(tx_body):
                 chunks.append((BR, None))
                 continue
             t = r.findtext(qn("a:t")) or ""
-            if r.getparent().tag != f"{{{omml.MC_NS}}}Fallback":
+            if r.getparent().tag != qn("mc:Fallback"):
                 t = t.replace("$", "\\$")  # an equation's fallback run already reads $LaTeX$
             rp = r.find(qn("a:rPr"))
             chunks.append((t, rp is not None and rp.get("b") in ("1", "true")))
@@ -315,8 +315,7 @@ def set_table(graphic_frame_el, rows):
             set_text(tc.find(qn("a:txBody")), str(value))
 
 
-M_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
-M_JC, M_VAL = M_NS + "jc", M_NS + "val"
+M_JC, M_VAL = qn("m:jc"), qn("m:val")
 _BEFORE_FILL = {qn("a:ln")}
 
 
@@ -379,3 +378,55 @@ def _style_cell(tc, role):
         if fill is not None:
             at = 1 if len(rpr) and rpr[0].tag in _BEFORE_FILL else 0
             rpr.insert(at, copy.deepcopy(fill))
+
+
+def _math_rpr(rpr, upright):
+    out = copy.deepcopy(rpr)  # bold only when the equation sits inside **...**
+    out.set("i", "0" if upright else "1")
+    for tag in (
+        "a:latin",
+        "a:ea",
+        "a:cs",
+        "a:sym",
+        "a:hlinkClick",
+        "a:hlinkMouseOver",
+        "a:rtl",
+        "a:extLst",
+    ):
+        for old in out.findall(qn(tag)):
+            out.remove(old)
+    for tag in (
+        "a:latin",
+        "a:cs",
+    ):  # schema order: fills/effects ... latin ea cs (all trailing now)
+        etree.SubElement(out, qn(tag), typeface=omml.MATH_FONT)
+    return out
+
+
+def equation(latex, rpr, display=False, jc=None):
+    """An mc:AlternateContent holding the equation, to append to an a:p. `rpr` is the slot's run
+    formatting (size, colour), applied to every math run in the Cambria Math font. PowerPoint
+    shows a paragraph holding nothing but an equation as display math: `jc` ("left", "center",
+    "right"; display default "centerGroup") aligns it, and an inline source with `jc` stays `$..$`."""
+    omath = omml.latex_to_omml(latex)
+    for r in omath.iter(qn("m:r")):
+        for foreign in [c for c in r if not c.tag.startswith(qn("m:"))]:
+            r.remove(foreign)  # MML2OMML may emit Word run properties; PowerPoint uses a:rPr
+        mrpr = r.find(qn("m:rPr"))
+        sty = mrpr.find(qn("m:sty")) if mrpr is not None else None
+        upright = sty is not None and sty.get(qn("m:val")) == "p"
+        r.insert(0 if mrpr is None else 1, _math_rpr(rpr, upright))
+    alt = etree.Element(qn("mc:AlternateContent"), nsmap={"mc": NS["mc"]})
+    choice = etree.SubElement(alt, qn("mc:Choice"), nsmap={"a14": NS["a14"]}, Requires="a14")
+    holder = etree.SubElement(choice, qn("a14:m"))
+    if display or jc:
+        para = etree.SubElement(holder, qn("m:oMathPara"), nsmap={"m": NS["m"]})
+        jc_el = etree.SubElement(etree.SubElement(para, qn("m:oMathParaPr")), qn("m:jc"))
+        jc_el.set(qn("m:val"), jc or "centerGroup")
+        para.append(omath)
+    else:
+        holder.append(omath)
+    run = etree.SubElement(etree.SubElement(alt, qn("mc:Fallback")), qn("a:r"))
+    run.append(copy.deepcopy(rpr))
+    etree.SubElement(run, qn("a:t")).text = f"$${latex}$$" if display else f"${latex}$"
+    return alt

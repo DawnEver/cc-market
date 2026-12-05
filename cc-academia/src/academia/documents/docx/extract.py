@@ -12,9 +12,10 @@ import os
 import re
 
 from docx import Document
-from docx.oxml.ns import qn
 from docx.table import Table
 from docx.text.paragraph import Paragraph
+
+from academia.documents.ooxml import qn
 
 ANCHOR_PREFIX = "ccx"
 # heading style names python-docx exposes as 'Heading 1'..'Heading 9'

@@ -32,9 +32,10 @@ from pathlib import Path
 from docx import Document
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
 from docx.table import Table
 from docx.text.paragraph import Paragraph
+
+from academia.documents.ooxml import qn
 
 ANCHOR_PREFIX = "ccx"
 ANCHOR_ONLY = re.compile(r"^<!--\s*(ccx\d+)\s*-->$")

@@ -12,7 +12,7 @@ The spec (`deck.toml`) is the **working copy**; the user's template `.pptx` is r
 `<plugin-root>` comes from this skill's path). It needs the `slides` extra:
 `uv sync --project "<plugin-root>" --extra slides`. Preview and PDF also need Microsoft PowerPoint and
 Ghostscript (on Windows, preview works without Ghostscript); equations need Office's
-`MML2OMML.XSL` (or `ACADEMIA_SLIDES_MML2OMML`). What each command promises, and the PowerPoint renderer notes: `reference/contract.md`.
+`MML2OMML.XSL` (or `ACADEMIA_MML2OMML`). What each command promises, and the PowerPoint renderer notes: `reference/contract.md`.
 
 ## Where tasks live
 
