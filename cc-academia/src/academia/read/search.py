@@ -367,7 +367,10 @@ def search_provider(
     from academia.read.query import load_queries
 
     if not (1 <= max_pages <= 100 and 1 <= rows_per_page <= 100):
-        raise UsageError("--max-pages and --rows-per-page must be 1..100")
+        raise UsageError(
+            f"--max-pages {max_pages} / --rows-per-page {rows_per_page} out of range",
+            remedy="pass --max-pages and --rows-per-page between 1 and 100",
+        )
     enabled = load_queries(queries_path, query_id)
 
     search_dir = out_dir / "search"

@@ -14,6 +14,7 @@ from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+from academia.core.errors import UsageError
 from academia.documents.source import manuscript, parse
 from academia.documents.tex import strip_code
 from academia.knowledge.resolve import PROJECT_DIR, read_tsv
@@ -152,7 +153,10 @@ def check_registry(root: Path | str) -> list[dict]:
     root = Path(root)
     rows, errors = read_tsv(root.joinpath(*PROJECT_DIR, "numbers.tsv"), None, root)
     if errors:
-        raise ValueError("; ".join(errors))
+        raise UsageError(
+            "malformed .academia/numbers.tsv: " + "; ".join(errors),
+            remedy="fix the rows named above (columns id value unit expr source round)",
+        )
     cache: dict[Path, dict] = {}
     out = []
     for r in rows:

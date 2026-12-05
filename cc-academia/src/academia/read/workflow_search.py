@@ -36,7 +36,7 @@ def _providers(topic_dir: Path, names: list[str] | None, delay: float | None) ->
     sources = [get_source(name) for name in (names or load_workspace(topic_dir).providers)]
     if delay is not None:
         if delay < 0:
-            raise UsageError("--delay must be non-negative")
+            raise UsageError(f"--delay is negative ({delay})", remedy="pass --delay 0 or more")
         for source in sources:
             source.request_delay = max(source.request_delay, delay)
     return sources
@@ -207,6 +207,7 @@ def repacket(topic_dir: Path, packet_size: int = DEFAULT_PACKET_SIZE) -> list[Pa
     ranked_path = topic_dir / "search" / "candidates_ranked.jsonl"
     if not ranked_path.exists():
         raise UsageError(
-            f"{ranked_path} not found", f"run `academia read search --topic {topic_dir.name}`"
+            f"{ranked_path} not found",
+            remedy=f"run `academia read search --topic {topic_dir.name}`",
         )
     return write_screening_packets(ranked_path, ensure_dir(topic_dir / "screening"), packet_size)

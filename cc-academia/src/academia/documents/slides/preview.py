@@ -36,7 +36,7 @@ def rasterize(pdf, out_dir, dpi=80):
     if not gs:
         raise office_pdf.OfficeError(
             "Ghostscript not found",
-            "install it: brew install ghostscript (macOS) or choco install ghostscript (Windows)",
+            remedy="install it: brew install ghostscript (macOS) or choco install ghostscript (Windows)",
         )
     for old in out_dir.glob("slide-*.png"):
         old.unlink()
@@ -60,7 +60,10 @@ def rasterize(pdf, out_dir, dpi=80):
             timeout=300,
         )
     except subprocess.SubprocessError as error:
-        raise office_pdf.OfficeError(f"Ghostscript failed on {pdf}: {error}") from error
+        raise office_pdf.OfficeError(
+            f"Ghostscript failed on {pdf}: {error}",
+            remedy="check the PDF opens and Ghostscript runs (gs --version), then retry",
+        ) from error
     return sorted(out_dir.glob("slide-*.png"))
 
 
@@ -100,5 +103,8 @@ def preview(deck, out_dir=None, dpi=80, columns=3):
     else:
         pages = rasterize(office_pdf.export_pdf(deck, out_dir / f"{deck.stem}.pdf"), out_dir, dpi)
     if not pages:
-        raise office_pdf.OfficeError("rasterisation produced no pages")
+        raise office_pdf.OfficeError(
+            "rasterisation produced no pages",
+            remedy="open the deck to check it has slides, then retry the preview",
+        )
     return pages, contact_sheet(pages, out_dir / "contact.png", columns)

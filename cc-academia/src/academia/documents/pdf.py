@@ -206,7 +206,7 @@ def _page_texts(pdf: Path, limit: int) -> list[str]:
         except ImportError as exc:
             raise UsageError(
                 "no PDF reader available",
-                "install the 'pdf' extra, or pass --title/--abstract directly",
+                remedy="install the 'pdf' extra, or pass --title/--abstract directly",
             ) from exc
         with pymupdf.open(pdf) as document:  # pragma: no cover - depends on extra
             return [str(document[i].get_text()) for i in range(min(limit, document.page_count))]
@@ -541,7 +541,7 @@ def extract_front_matter(pdf: Path):
 
     if not title:
         raise UsageError(
-            f"could not read a title from {pdf.name}", "re-run with --title (and --abstract)"
+            f"could not read a title from {pdf.name}", remedy="re-run with --title (and --abstract)"
         )
     if len(abstract.split()) > ABSTRACT_WORD_LIMIT:
         log.warn(

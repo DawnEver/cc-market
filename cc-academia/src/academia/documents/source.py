@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from academia.core.errors import UsageError
 from academia.documents import markdown, tex
 
 MARKDOWN_SUFFIXES = (".md", ".markdown")
@@ -89,7 +90,7 @@ class Manuscript:
 
 def manuscript(target: Path | str) -> Manuscript:
     """The one discovery rule. A named file is the whole manuscript. A directory's entry is its
-    ``main.tex``, else the ``main.tex`` of its single subdirectory holding one (several: ValueError
+    ``main.tex``, else the ``main.tex`` of its single subdirectory holding one (several: UsageError
     listing them); the checked files are the ``.tex`` files of ``<root>/Sections`` if it exists, else
     of the root, else the root's Markdown files."""
     d = Path(target).resolve()
@@ -99,9 +100,9 @@ def manuscript(target: Path | str) -> Manuscript:
     if not main.is_file():
         found = sorted(c / "main.tex" for c in d.iterdir() if (c / "main.tex").is_file())
         if len(found) > 1:
-            raise ValueError(
-                "multiple main.tex found; pick one explicitly:\n  "
-                + "\n  ".join(str(f.parent) for f in found)
+            raise UsageError(
+                "multiple main.tex found:\n  " + "\n  ".join(str(f.parent) for f in found),
+                remedy="pass the project directory or main.tex you mean explicitly",
             )
         main = found[0] if found else None
     root = main.parent if main else d

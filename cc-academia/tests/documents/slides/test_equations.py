@@ -9,6 +9,7 @@ pytest.importorskip(**extra("slides"))
 from lxml import etree
 from pptx.oxml.ns import qn
 
+from academia.core.errors import UsageError
 from academia.documents import omml
 from academia.documents.slides import lib
 
@@ -64,9 +65,9 @@ class EquationTests(unittest.TestCase):
         self.assertEqual("".join(t.text for t in tx.iter(qn("a:t"))), "costs $5")
 
     def test_unbalanced_dollar_is_a_hard_error(self):
-        with self.assertRaisesRegex(ValueError, r"unbalanced \$"):
+        with self.assertRaisesRegex(UsageError, r"unbalanced \$"):
             body("price $5 and more")
-        with self.assertRaisesRegex(ValueError, r"\$\$"):
+        with self.assertRaisesRegex(UsageError, r"\$\$"):
             body("$$x = 1$ tail")
 
     def test_get_text_round_trips_equations_and_literal_dollars(self):
@@ -95,7 +96,7 @@ class EquationTests(unittest.TestCase):
         self.assertIsNone(mixed.find(f".//{M}oMathPara"))
 
     def test_bad_latex_is_a_hard_error(self):
-        with self.assertRaisesRegex(ValueError, "LaTeX"):
+        with self.assertRaisesRegex(UsageError, "LaTeX"):
             body(r"$\frac{1}{$")
 
 

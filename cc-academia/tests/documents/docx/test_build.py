@@ -57,8 +57,8 @@ def test_load_content_reads_toml_without_executing(tmp_path):
     ("snippet", "message"),
     [
         ('[[items]]\nkind = "l2p"\ntext = "x"\n', "unknown kind"),
-        ('[[items]]\nkind = "l1"\n', "needs text"),
-        ('[[items]]\nkind = "table"\nrows = []\n', "needs rows"),
+        ('[[items]]\nkind = "l1"\n', "has no text"),
+        ('[[items]]\nkind = "table"\nrows = []\n', "has no rows"),
         ('[[items]]\nkind = "p"\ntext = "x"\nchg = "kept"\n', "unknown key"),
     ],
 )

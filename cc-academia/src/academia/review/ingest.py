@@ -13,12 +13,11 @@ proof the work was done and would hand reviewers a truncated paper.
 
 from __future__ import annotations
 
-import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from academia.core import log, paths
+from academia.core import log, paths, text
 from academia.core.errors import UsageError
 from academia.documents.pdf import decompose
 
@@ -31,11 +30,7 @@ INDEX_FILE = "INDEX.md"
 
 def slug_for(pdf: Path, explicit: str | None) -> str:
     """Workspace name: the one given, else the PDF's own name."""
-    source = explicit or pdf.stem
-    slug = re.sub(r"[^a-z0-9]+", "-", source.lower()).strip("-")
-    if not slug:
-        raise UsageError(f"cannot derive a workspace name from {pdf.name!r}; pass --slug")
-    return slug[:80]
+    return text.slug(explicit or pdf.stem, remedy="pass --slug <name>")
 
 
 @dataclass
@@ -64,7 +59,7 @@ def prepare(pdf: Path, *, slug: str, root: Path | None = None) -> Workspace:
     """
     pdf = Path(pdf).expanduser()
     if not pdf.exists():
-        raise UsageError(f"file not found: {pdf}")
+        raise UsageError(f"file not found: {pdf}", remedy="check the submission PDF path")
 
     base = Path(root) if root is not None else paths.ongoing_root(WORKFLOW)
     workspace = Workspace(root=base / slug, slug=slug)
@@ -106,15 +101,15 @@ def run(pdf: Path, *, slug: str | None = None, root: Path | None = None) -> Work
     except Exception as error:
         shutil.rmtree(workspace.text_dir, ignore_errors=True)
         raise UsageError(
-            f"could not decompose {pdf.name}: {error}\n"
-            "The workspace is left with the PDF only, so re-running is safe."
+            f"could not decompose {pdf.name}: {error}",
+            remedy="fix the cause above and re-run: the workspace keeps only the PDF, so re-running is safe",
         ) from error
 
     if not workspace.entry.exists():
         shutil.rmtree(workspace.text_dir, ignore_errors=True)
         raise UsageError(
-            f"decomposition of {pdf.name} produced no paper.md. "
-            "Install the 'pdf' extra, or check the PDF is not image-only."
+            f"decomposition of {pdf.name} produced no paper.md",
+            remedy="install the 'pdf' extra (uv sync --extra pdf), or check the PDF is not image-only",
         )
 
     index = build_index(workspace.text_dir)

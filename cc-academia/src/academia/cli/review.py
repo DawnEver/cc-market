@@ -45,7 +45,7 @@ def run_status(args: argparse.Namespace) -> int:
         if not workspace.exists():
             raise UsageError(
                 f"workspace not found: {workspace}",
-                "list the workspaces with `academia review status`, or ingest the PDF with "
+                remedy="list the workspaces with `academia review status`, or ingest the PDF with "
                 "`academia review ingest <pdf>`",
             )
         stages = {

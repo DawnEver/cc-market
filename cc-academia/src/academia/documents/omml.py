@@ -14,6 +14,7 @@ from pathlib import Path
 from lxml import etree
 
 from academia.core import environment
+from academia.core.errors import UsageError
 from academia.documents.ooxml import NS, qn
 
 MATH_FONT = "Cambria Math"
@@ -39,8 +40,9 @@ def find_xsl():
 def _transform():
     xsl = find_xsl()
     if xsl is None:
-        raise ValueError(
-            f"equations need Office's MML2OMML.XSL: install Microsoft Office or set {XSL_ENV}"
+        raise UsageError(
+            "equations need Office's MML2OMML.XSL, which was not found",
+            remedy=f"install Microsoft Office, or set {XSL_ENV} to the path of MML2OMML.XSL",
         )
     return etree.XSLT(etree.parse(str(xsl)))
 
@@ -61,18 +63,30 @@ def split_math(line):
             buf, open_tok = "", tok
         elif tok == open_tok:
             if not buf.strip():
-                raise ValueError(f"empty equation in {line!r}")
+                raise UsageError(
+                    f"empty equation in {line!r}",
+                    remedy="put LaTeX between the dollars, or write \\$ for a literal dollar",
+                )
             parts.append(("display" if tok == "$$" else "inline", buf.strip()))
             buf, open_tok = "", None
         else:
-            raise ValueError(f"mismatched $ / $$ in {line!r}")
+            raise UsageError(
+                f"mismatched $ / $$ in {line!r}",
+                remedy="close $ with $ and $$ with $$",
+            )
     if open_tok:
-        raise ValueError(f"unbalanced {open_tok} in {line!r} (write \\$ for a literal dollar)")
+        raise UsageError(
+            f"unbalanced {open_tok} in {line!r}",
+            remedy=f"close the {open_tok}, or write \\$ for a literal dollar",
+        )
     buf += line[pos:]
     if buf:
         parts.append(("text", buf))
     if any(k == "display" for k, _ in parts) and len(parts) > 1:
-        raise ValueError(f"$$...$$ must be a whole paragraph: {line!r}")
+        raise UsageError(
+            f"$$...$$ shares a paragraph with other text: {line!r}",
+            remedy="put the $$...$$ equation in its own paragraph, or use $...$ inline",
+        )
     return parts
 
 
@@ -100,14 +114,23 @@ def latex_to_omml(latex):
     try:
         mathml = etree.fromstring(convert(latex).encode())
     except Exception as e:  # latex2mathml raises its own exception zoo
-        raise ValueError(f"bad LaTeX {latex!r}: {type(e).__name__} {e}".rstrip()) from e
+        raise UsageError(
+            f"bad LaTeX {latex!r}: {type(e).__name__} {e}".rstrip(),
+            remedy="fix the LaTeX syntax of this equation",
+        ) from e
     for el in mathml.iter():
         if el.text and el.text.startswith("\\"):
-            raise ValueError(f"bad LaTeX {latex!r}: unknown command {el.text}")
+            raise UsageError(
+                f"bad LaTeX {latex!r}: unknown command {el.text}",
+                remedy=f"replace {el.text} with a standard LaTeX math command",
+            )
     _spaces_to_text(mathml)
     omath = _transform()(mathml).getroot()
     if omath is None or omath.tag != qn("m:oMath"):
-        raise ValueError(f"bad LaTeX {latex!r}: MML2OMML produced no equation")
+        raise UsageError(
+            f"bad LaTeX {latex!r}: MML2OMML produced no equation",
+            remedy="simplify the equation (split it, or drop unusual constructs)",
+        )
     return omath
 
 

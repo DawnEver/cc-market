@@ -1,7 +1,7 @@
 """Error taxonomy.
 
-Every wall a user can hit raises one of these, carrying its cause and, when there is one, the
-remedy: the command or flag that gets past it. The CLI prints them as ``error: <cause>`` and
+Every wall a user can hit raises one of these, carrying its cause and its remedy: the command,
+flag or action that gets past it. The remedy is a required keyword, so no wall is raised mute. The CLI prints them as ``error: <cause>`` and
 ``fix: <remedy>`` and exits with the class's code, which is part of the CLI contract playbooks
 branch on:
 
@@ -26,7 +26,7 @@ class AcademiaError(RuntimeError):
 
     exit_code = 1
 
-    def __init__(self, cause: str, remedy: str = "") -> None:
+    def __init__(self, cause: str, *, remedy: str) -> None:
         super().__init__(cause)
         self.cause = cause
         self.remedy = remedy
@@ -56,9 +56,10 @@ class SourceError(ExternalError):
         reason: str,
         source: str,
         details: dict[str, Any] | None = None,
-        remedy: str = "",
+        *,
+        remedy: str,
     ) -> None:
-        super().__init__(f"[{source}] {reason}", remedy)
+        super().__init__(f"[{source}] {reason}", remedy=remedy)
         self.reason = reason
         self.source = source
         self.details = details or {}

@@ -9,12 +9,11 @@ any command that produces model-facing output.
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from academia.core import paths
+from academia.core import paths, text
 from academia.core.errors import UsageError
 from academia.core.jsonl import read_jsonl
 from academia.core.models import utcnow
@@ -35,10 +34,7 @@ PROFILE = "paper_profile.json"
 
 
 def slugify(value: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", (value or "").lower()).strip("-")
-    if not slug:
-        raise UsageError("cannot derive a workspace slug from an empty name")
-    return slug[:80]
+    return text.slug(value, remedy="pass --slug <name> to `academia referee init`")
 
 
 @dataclass
@@ -56,7 +52,7 @@ class RunState:
 
     def mark(self, stage: str, status: str = "done") -> None:
         if stage not in STAGES:
-            raise UsageError(f"unknown stage: {stage}")
+            raise UsageError(f"unknown stage: {stage}", remedy=f"use one of: {', '.join(STAGES)}")
         self.stages[stage] = status
         self.updated_at = utcnow()
 
@@ -174,7 +170,10 @@ class Workspace:
 
     def read_json(self, path: Path) -> Any:
         if not path.exists():
-            raise UsageError(f"missing artefact: {path}")
+            raise UsageError(
+                f"missing artefact: {path}",
+                remedy=f"run the earlier stages; `academia referee status --slug {self.slug}` shows which",
+            )
         return json.loads(path.read_text(encoding="utf-8"))
 
     def write_jsonl(self, path: Path, rows: list[dict[str, Any]]) -> Path:
@@ -186,7 +185,10 @@ class Workspace:
 
     def read_jsonl(self, path: Path) -> list[dict[str, Any]]:
         if not path.exists():
-            raise UsageError(f"missing artefact: {path}")
+            raise UsageError(
+                f"missing artefact: {path}",
+                remedy=f"run the earlier stages; `academia referee status --slug {self.slug}` shows which",
+            )
         return read_jsonl(path)
 
 
@@ -201,7 +203,8 @@ def open_workspace(slug: str, *, create: bool = False) -> Workspace:
         return workspace.ensure()
     if not workspace.root.exists():
         raise UsageError(
-            f"workspace not found: {workspace.root}\nRun: academia referee init <pdf> --slug {clean}"
+            f"workspace not found: {workspace.root}",
+            remedy=f"run `academia referee init <pdf> --slug {clean}`",
         )
     return workspace
 

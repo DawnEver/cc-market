@@ -76,5 +76,6 @@ def test_soffice_converts_into_the_target_directory(monkeypatch, tmp_path):
 
 def test_no_renderer_names_the_remedy(monkeypatch, tmp_path):
     monkeypatch.setattr(office_pdf.shutil, "which", lambda name: None)
-    with pytest.raises(office_pdf.OfficeError, match="LibreOffice"):
+    with pytest.raises(office_pdf.OfficeError) as caught:
         office_pdf._export_soffice(tmp_path / "a.docx", tmp_path / "a.pdf")
+    assert "LibreOffice" in caught.value.remedy

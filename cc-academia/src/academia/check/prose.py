@@ -18,6 +18,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from academia.check import schedule
+from academia.core.errors import UsageError
 from academia.documents.markdown import RoleMap
 from academia.documents.source import Source, citation_groups, parse
 from academia.documents.tex import prose_only, strip_code, text_lines
@@ -879,7 +880,9 @@ def lint_files(cfg: Config, files: list[Path], min_severity: str = "warn") -> di
     keeps those at or above ``min_severity`` (error, warn or info); ``skipped`` names, per file, the rules its
     format cannot carry, and ``formats`` that file's format."""
     if min_severity not in RANK:
-        raise ValueError(f"severity {min_severity!r}: choose error, warn or info")
+        raise UsageError(
+            f"unknown severity {min_severity!r}", remedy="pass --min error, warn or info"
+        )
     st = prepare(cfg)
     hits, skipped, formats = [], {}, {}
     for f in files:

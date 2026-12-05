@@ -15,7 +15,6 @@ from academia.read.zotero import zotero, zotero_maintenance
 @pytest.fixture()
 def ongoing(tmp_path, monkeypatch):
     monkeypatch.setattr(workspace, "ongoing_root", lambda kind: tmp_path / "ongoing" / kind)
-    monkeypatch.setattr(workspace, "legacy_workspaces_root", lambda kind: None)
     return tmp_path / "ongoing" / "literature-review"
 
 

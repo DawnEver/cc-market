@@ -271,7 +271,7 @@ def set_table_columns(graphic_frame_el, ncols, width_emu):
     """Re-grid a table to `ncols` equal columns over `width_emu`: extra columns copy the last cell of each row
     (its style), surplus columns are removed. The one place a table's column count changes."""
     if ncols < 1:
-        raise UsageError("a table needs at least one column")
+        raise UsageError("table has no columns", remedy="give the table at least one column")
     grid = graphic_frame_el.find(".//" + qn("a:tblGrid"))
     cols = grid.findall(qn("a:gridCol"))
     for tr in table_rows(graphic_frame_el):
@@ -296,9 +296,14 @@ def set_table(graphic_frame_el, rows):
     """Fill a table; row count follows `rows` (extra rows deep-copy the last row), columns are fixed."""
     trs = table_rows(graphic_frame_el)
     if not rows:
-        raise UsageError("table needs at least one row (template content would otherwise remain)")
+        raise UsageError(
+            "table has no rows (template content would otherwise remain)",
+            remedy="give the table at least one row",
+        )
     if not trs:
-        raise UsageError("table has no rows")
+        raise UsageError(
+            "template table has no rows", remedy="use a template table with at least one row"
+        )
     ncols = len(trs[0].findall(qn("a:tc")))
     while len(trs) < len(rows):
         new = copy.deepcopy(trs[-1])
@@ -309,7 +314,10 @@ def set_table(graphic_frame_el, rows):
         tr.getparent().remove(tr)
     for tr, values in zip(trs, rows, strict=False):
         if len(values) > ncols:
-            raise UsageError(f"table row has {len(values)} cells but the table has {ncols} columns")
+            raise UsageError(
+                f"table row has {len(values)} cells but the table has {ncols} columns",
+                remedy=f"give the row at most {ncols} cells",
+            )
         for tc, value in zip(
             tr.findall(qn("a:tc")), list(values) + [""] * (ncols - len(values)), strict=False
         ):
@@ -325,7 +333,10 @@ def first_table(slide):
     for shape in slide.shapes:
         if getattr(shape, "has_table", False) and shape.has_table:
             return shape._element
-    raise UsageError("slide has no table to copy a table style from")
+    raise UsageError(
+        "slide has no table to copy a table style from",
+        remedy="name a pattern slide that holds a table",
+    )
 
 
 def apply_table_style(graphic_frame_el, pattern_frame_el):
@@ -338,7 +349,10 @@ def apply_table_style(graphic_frame_el, pattern_frame_el):
         pattern_frame_el.find(".//" + qn("a:tbl")),
     )
     if not pat or pat_tbl is None or tbl is None:
-        raise UsageError("pattern has no table to copy a table style from")
+        raise UsageError(
+            "pattern has no table to copy a table style from",
+            remedy="name a pattern slide that holds a table",
+        )
     old = tbl.find(qn("a:tblPr"))
     new = copy.deepcopy(pat_tbl.find(qn("a:tblPr")))
     if old is not None:

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from academia.check.words import (
+    TexcountError,
     format_table,
     parse_texcount,
     target_line,
@@ -55,7 +56,7 @@ def test_parse_texcount_chapter_style_falls_back_to_per_file_breakdown():
 
 
 def test_parse_texcount_fails_clearly_without_sum_count():
-    with pytest.raises(ValueError, match="Sum count"):
+    with pytest.raises(TexcountError, match="Sum count"):
         parse_texcount("File: main.tex\nWords in text: 3\n")
 
 

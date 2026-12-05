@@ -967,7 +967,7 @@ def sync_papers(
 
     raise UsageError(
         "no Zotero backend available",
-        "set ZOTERO_API_KEY and ZOTERO_LIBRARY_ID (web API); or close Zotero for SQLite sync; "
+        remedy="set ZOTERO_API_KEY and ZOTERO_LIBRARY_ID (web API); or close Zotero for SQLite sync; "
         "or install Better BibTeX for CAYW import",
     )
 
@@ -990,7 +990,7 @@ def screening_to_sync(workspace_dir: Path) -> list[dict[str, Any]]:
     if path is None:
         raise UsageError(
             f"no screening file under {screening_dir}",
-            f"run `academia read search --topic {workspace_dir.name}`, then "
+            remedy=f"run `academia read search --topic {workspace_dir.name}`, then "
             "`academia read import-screening`",
         )
     rows = read_jsonl(path, tolerant=True)

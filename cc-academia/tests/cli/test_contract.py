@@ -21,7 +21,7 @@ def test_a_usage_error_names_its_cause_and_its_fix(data_root, capsys):
     assert main(["read", "packets", "--topic", "no-such-topic"]) == EXIT_USAGE
     err = capsys.readouterr().err.splitlines()
     assert err[0].startswith("error: workspace not found")
-    assert err[1] == "fix: run `academia read init <topic>`"
+    assert err[1].startswith("fix: run `academia read init <topic>`")
 
 
 def test_an_external_failure_exits_3_with_its_cause(tmp_path, monkeypatch, capsys):
@@ -29,7 +29,7 @@ def test_an_external_failure_exits_3_with_its_cause(tmp_path, monkeypatch, capsy
     from academia.documents import office_pdf
 
     def refuse(source, pdf=None):
-        raise office_pdf.OfficeError("no renderer", "install LibreOffice")
+        raise office_pdf.OfficeError("no renderer", remedy="install LibreOffice")
 
     monkeypatch.setattr(office_pdf, "export_pdf", refuse)
     assert main(["docx", "pdf", str(tmp_path / "a.docx")]) == EXIT_SOURCE

@@ -73,7 +73,9 @@ def export_pdf(source, pdf=None):
     source = Path(source).resolve()
     app = _APP_OF_SUFFIX.get(source.suffix.lower())
     if app is None:
-        raise OfficeError(f"{source.name}: export a .docx or .pptx")
+        raise OfficeError(
+            f"{source.name}: not a .docx or .pptx", remedy="pass a .docx or .pptx file"
+        )
     pdf = Path(pdf).resolve() if pdf else source.with_suffix(".pdf")
     pdf.parent.mkdir(parents=True, exist_ok=True)
     system = platform.system()
@@ -85,9 +87,15 @@ def export_pdf(source, pdf=None):
         else:
             _export_soffice(source, pdf)
     except subprocess.SubprocessError as error:
-        raise OfficeError(f"{source.name}: PDF export failed: {error}") from error
+        raise OfficeError(
+            f"{source.name}: PDF export failed: {error}",
+            remedy="close the file in Word/PowerPoint, check it opens there, then retry",
+        ) from error
     if not pdf.exists():
-        raise OfficeError(f"export produced no file: {pdf}")
+        raise OfficeError(
+            f"export produced no file: {pdf}",
+            remedy="check the output directory is writable, then retry the export",
+        )
     return pdf
 
 
@@ -97,7 +105,11 @@ def export_pdf(source, pdf=None):
 def osascript(script, timeout=SAVE_TIMEOUT):
     r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=timeout)
     if r.returncode:
-        raise OfficeError(r.stderr.strip() or "osascript failed")
+        raise OfficeError(
+            r.stderr.strip() or "osascript failed",
+            remedy="allow the terminal to control Word/PowerPoint in System Settings > "
+            "Privacy & Security > Automation, then retry",
+        )
     return r.stdout.strip()
 
 
@@ -111,7 +123,10 @@ def _wait_for(predicate, timeout, what):
         if predicate():
             return
         time.sleep(0.5)
-    raise OfficeError(f"timed out waiting for {what}")
+    raise OfficeError(
+        f"timed out waiting for {what}",
+        remedy="dismiss any open dialog in the Office app, close the document, then retry",
+    )
 
 
 def _stable_file(path):
@@ -173,7 +188,9 @@ def win32_client():
     try:
         import win32com.client  # type: ignore
     except ImportError as e:  # pragma: no cover
-        raise OfficeError("pywin32 is required on Windows: pip install pywin32") from e
+        raise OfficeError(
+            "pywin32 is not installed", remedy="install it: uv pip install pywin32"
+        ) from e
     return win32com.client
 
 
@@ -203,7 +220,10 @@ def _export_powerpoint_windows(source, pdf):
 def _export_soffice(source, pdf):
     exe = shutil.which("soffice") or shutil.which("libreoffice")
     if not exe:
-        raise OfficeError("no renderer: install Microsoft Office (macOS/Windows) or LibreOffice")
+        raise OfficeError(
+            "no Office renderer found",
+            remedy="install Microsoft Office (macOS/Windows) or LibreOffice (soffice on PATH)",
+        )
     subprocess.run(
         [exe, "--headless", "--convert-to", "pdf", "--outdir", str(pdf.parent), str(source)],
         check=True,

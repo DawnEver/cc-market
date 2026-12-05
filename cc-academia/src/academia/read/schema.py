@@ -25,12 +25,15 @@ def load_table(path: Path) -> dict[str, Any]:
     stops here and names the one-time repair."""
     data = load_data(path)
     if not isinstance(data, dict):
-        raise UsageError(f"{path} must contain a TOML table")
+        raise UsageError(
+            f"{path} must contain a TOML table",
+            remedy=f"rewrite {path.name} as key = value tables, or run `academia read repair --topic {path.parent.name}`",
+        )
     retired = retired_fields(path.name, data)
     if retired:
         raise UsageError(
             f"{path} still has retired field(s): {', '.join(retired)}",
-            f"run once: academia read repair --topic {path.parent.name}",
+            remedy=f"run once: academia read repair --topic {path.parent.name}",
         )
     return data
 
@@ -40,7 +43,9 @@ def load_model[T](cls: type[T], path: Path) -> T:
     try:
         return cls.from_dict(load_table(path))  # type: ignore[attr-defined]
     except ValueError as error:
-        raise UsageError(f"{path}: {error}") from error
+        raise UsageError(
+            f"{path}: {error}", remedy=f"correct that field in {path.name} and rerun"
+        ) from error
 
 
 def require_keys(data: dict, *keys: str) -> list[str]:

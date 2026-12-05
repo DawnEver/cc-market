@@ -12,10 +12,11 @@ The whole policy lives here and nowhere else:
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from academia.core.errors import UsageError
+from academia.core.models import utcnow
 from academia.documents.acquire import ledger as ledger_mod
 from academia.documents.acquire.options import HARD_LIMIT
 from academia.documents.acquire.transport import Transport, default_transports
@@ -29,10 +30,6 @@ from academia.documents.acquire.types import (
 from academia.documents.acquire.verify import safe_filename, sha256_file, validate_pdf
 
 DEFAULT_LIMIT = 10
-
-
-def _now() -> str:
-    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 class _CallableTransport:
@@ -59,9 +56,12 @@ def select_pending(
 ) -> list[dict[str, Any]]:
     """Approved items that still need a PDF, capped at *limit*."""
     if limit < 1:
-        raise ValueError("limit must be positive")
+        raise UsageError(f"limit {limit} is not positive", remedy="pass --limit 1 or more")
     if limit > HARD_LIMIT:
-        raise ValueError(f"limit exceeds hard limit of {HARD_LIMIT}")
+        raise UsageError(
+            f"limit {limit} exceeds the hard limit of {HARD_LIMIT}",
+            remedy=f"pass --limit {HARD_LIMIT} or less and run again for the rest",
+        )
     completed_ids = completed_ids or set()
     return [
         item
@@ -83,7 +83,7 @@ def download_one(
         candidate_id=str(item.get("candidate_id") or ""),
         title=str(item.get("title") or ""),
         outcome=Outcome.NOT_FOUND,
-        timestamp=_now(),
+        timestamp=utcnow(),
     )
 
     for source in sources:

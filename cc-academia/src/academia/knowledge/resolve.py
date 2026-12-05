@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from academia.core import paths
+from academia.core.errors import UsageError
 
 #: What a manuscript is made of: each source has one folder per object it speaks about.
 OBJECTS = ["prose", "figure", "table", "data", "equation", "reference", "caption"]
@@ -934,13 +935,15 @@ def context_index(
     the dimension values of the scope's objects. Details: ``explain <id>``.
     """
     if scope not in SCOPE_OBJECTS:
-        raise ValueError(f"scope {scope!r} is not one of {', '.join(INDEX_SCOPES)}")
+        raise UsageError(
+            f"unknown scope {scope!r}", remedy=f"pass --scope as one of {', '.join(INDEX_SCOPES)}"
+        )
     if task not in ("write", "review"):
-        raise ValueError(f"task {task!r} is not write or review")
+        raise UsageError(f"unknown task {task!r}", remedy="pass --task write or --task review")
     if task == "write" and scope == "manuscript":
-        raise ValueError(
-            "write works on one part at a time: give the part being edited as --scope "
-            "(manuscript is for review, one angle at a time)"
+        raise UsageError(
+            "write works on one part at a time; manuscript scope is for review, one angle at a time",
+            remedy="give the part being edited as --scope",
         )
     out = [
         f"{r['id']} — {_first_sentence(r['statement'])}"

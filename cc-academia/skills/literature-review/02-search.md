@@ -23,9 +23,7 @@ AI generates queries → the CLI runs the search → AI screens the abstracts in
    ```
    Shows hit counts per query and provider. Adjust queries if needed, then re-run.
 
-5. **Full search** — probe → search → dedupe → existing references set aside → screening packets
-   (to debug one stage alone: `academia read probe --queries <file> --out <dir> [--provider <name>]`,
-   `academia read dedupe-rank --input <jsonl> --out <dir>`):
+5. **Full search** — probe → search → dedupe → existing references set aside → screening packets:
    ```bash
    uv run --project "<plugin-root>" academia read search --topic <slug> [--packet-size 100]
    ```
@@ -35,6 +33,11 @@ AI generates queries → the CLI runs the search → AI screens the abstracts in
      is reported with a `fix:` line — the key variable to set (e.g. `S2_API_KEY`), a retry
      with a longer `--delay`, or `--provider` to leave it out. Relay it to the user; never
      present the remaining providers' results as the whole literature without saying so.
+   - Options the user can choose instead of the whole pipeline, each one stage on its own:
+     - probe one query file against one provider (default `openalex`), optionally one query:
+       `academia read probe --queries <file> --out <dir> [--provider <name>] [--query-id <id>]`
+     - deduplicate and rank candidate JSONL files the user already has (repeat `--input`):
+       `academia read dedupe-rank --input <jsonl> [--input <jsonl> ...] --out <dir>`
 
 6. **AI screens every packet** using the canonical prompt in
    `<plugin-root>/claude-agents/literature-abstract-screener.md`:

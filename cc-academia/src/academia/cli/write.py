@@ -181,7 +181,7 @@ def _config(root: Path | None) -> Config:
     if cfg.errors:
         raise UsageError(
             "the knowledge sources break jurisdiction:\n  " + "\n  ".join(cfg.errors),
-            "move each item to the source that owns it; `academia write resolve` lists them",
+            remedy="move each item to the source that owns it; `academia write resolve` lists them",
         )
     return cfg
 
@@ -205,7 +205,7 @@ def run_resolve(args: argparse.Namespace) -> int:
         if not root.joinpath(*PROJECT_DIR, "profile.tsv").exists():
             raise UsageError(
                 f"resolve: {root} has no .academia/profile.tsv",
-                "create one (kind id value evidence) naming venues, fields and the preset",
+                remedy="create one (kind id value evidence) naming venues, fields and the preset",
             )
     else:
         root = find_project()
@@ -215,12 +215,10 @@ def run_resolve(args: argparse.Namespace) -> int:
     elif args.task:
         if not args.scope:
             raise UsageError(
-                "resolve: --task needs --scope", f"add --scope, one of {', '.join(INDEX_SCOPES)}"
+                "resolve: --task needs --scope",
+                remedy=f"add --scope, one of {', '.join(INDEX_SCOPES)}",
             )
-        try:
-            lines = context_index(cfg, args.task, args.scope, args.applies, args.angle)
-        except ValueError as e:
-            raise UsageError(f"resolve: {e}") from e
+        lines = context_index(cfg, args.task, args.scope, args.applies, args.angle)
         print(f"# {args.task} / {args.scope}; sources: {source_list(cfg)}; details: explain <id>")
         print("\n".join(lines))
     elif args.md:
@@ -253,7 +251,7 @@ def run_explain(args: argparse.Namespace) -> int:
     except KeyError as e:
         raise UsageError(
             f"explain: {e.args[0]}",
-            "list the ids with `academia write resolve --task write --scope <part>`",
+            remedy="list the ids with `academia write resolve --task write --scope <part>`",
         ) from e
     if args.json:
         log.emit({"id": args.id, "explanation": text})
@@ -270,7 +268,9 @@ def run_lint_prose(args: argparse.Namespace) -> int:
     from academia.knowledge.resolve import defaults_note, source_list
 
     if args.min not in prose.RANK:
-        raise UsageError(f"lint-prose: unknown --min {args.min!r}", "pass error, warn or info")
+        raise UsageError(
+            f"lint-prose: unknown --min {args.min!r}", remedy="pass error, warn or info"
+        )
     files, root = _files_and_root(args)
     cfg = _config(root)
     files = files or manuscript(root or Path(".")).files
@@ -278,7 +278,7 @@ def run_lint_prose(args: argparse.Namespace) -> int:
         raise UsageError(
             "lint-prose: no manuscript files (.tex under Sections/ or the project root, else .md "
             "in the project root)",
-            "name the files to lint",
+            remedy="name the files to lint",
         )
     res = prose.lint_files(cfg, files, args.min)
     hits, skipped = res["hits"], res["skipped"]
@@ -345,7 +345,7 @@ def run_check_data(args: argparse.Namespace) -> int:
     except FileNotFoundError as e:
         raise UsageError(
             "check-data: no .academia/numbers.tsv",
-            "create it with columns id value unit expr source round (workflow data)",
+            remedy="create it with columns id value unit expr source round (workflow data)",
         ) from e
     results, typed = res["results"], res["handTyped"]
     if args.json:
@@ -386,7 +386,7 @@ def run_page_budget(args: argparse.Namespace) -> int:
     root = Path(args.project).resolve() if args.project else find_project()
     pdf = Path(args.pdf).resolve() if args.pdf else (root or Path(".")).resolve() / "main.pdf"
     if not pdf.exists():
-        raise UsageError(f"page-budget: {pdf} not found", "compile the manuscript first")
+        raise UsageError(f"page-budget: {pdf} not found", remedy="compile the manuscript first")
     cfg = _config(root)
     res = pages.page_budget(cfg, pdf)
     limit, count, stale = res["limit"], res["pages"], res["staleAgainst"]
@@ -428,7 +428,9 @@ def run_word_count(args: argparse.Namespace) -> int:
     try:
         res = words.count_words(args.root, command)
     except (ValueError, FileNotFoundError) as e:
-        raise UsageError(f"word-count: {e}", "name the project dir, main.tex or .md file") from e
+        raise UsageError(
+            f"word-count: {e}", remedy="name the project dir, main.tex or .md file"
+        ) from e
     if args.json:
         log.emit({**res, "target": args.target})
     else:
@@ -453,7 +455,9 @@ def run_check_figure(args: argparse.Namespace) -> int:
 
     script = Path(args.script).resolve()
     if not script.exists():
-        raise UsageError(f"check-figure: {script} not found", "name the figure script's path")
+        raise UsageError(
+            f"check-figure: {script} not found", remedy="name the figure script's path"
+        )
     spec = importlib.util.spec_from_file_location(script.stem, script)
     module = importlib.util.module_from_spec(spec)
     sys.path.insert(0, str(script.parent))
@@ -462,14 +466,14 @@ def run_check_figure(args: argparse.Namespace) -> int:
     if fn is None:
         raise UsageError(
             f"check-figure: {script.name} defines no function {args.function}",
-            "name a function the script defines",
+            remedy="name a function the script defines",
         )
     kwargs = {}
     for a in args.arg:
         name, sep, value = a.partition("=")
         if not sep or not name:
             raise UsageError(
-                f'check-figure: --arg "{a}" is not name=value', "write --arg NAME=VALUE"
+                f'check-figure: --arg "{a}" is not name=value', remedy="write --arg NAME=VALUE"
             )
         kwargs[name] = value
     missing = [
@@ -483,7 +487,7 @@ def run_check_figure(args: argparse.Namespace) -> int:
         doors = " ".join(f"--arg {n}=<value>" for n in missing)
         raise UsageError(
             f"check-figure: {args.function} needs argument {', '.join(missing)}",
-            f"pass {doors} (the project's .academia/figures.tsv data column names the usual value)",
+            remedy=f"pass {doors} (the project's .academia/figures.tsv data column names the usual value)",
         )
     fig = fn(**kwargs) or plt.gcf()
     root = Path(args.project).resolve() if args.project else find_project(script.parent)

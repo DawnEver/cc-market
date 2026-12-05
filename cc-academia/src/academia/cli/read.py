@@ -280,9 +280,12 @@ def register(sub) -> None:
         "--dry-run", action="store_true", help="Report what would be done without making changes."
     )
 
-    # === Micro-commands (kept for debugging / advanced use) ===
+    # === Single stages: probe one provider, dedupe-rank existing candidates ===
     p = add_command(
-        commands, "probe", _handle_probe, help="[Advanced] Probe queries against a provider."
+        commands,
+        "probe",
+        _handle_probe,
+        help="Probe a query file against one provider (one search stage on its own).",
     )
     p.add_argument("--queries", required=True)
     p.add_argument("--out", required=True)
@@ -293,7 +296,7 @@ def register(sub) -> None:
         commands,
         "dedupe-rank",
         _handle_dedupe_rank,
-        help="[Advanced] Deduplicate and rank candidate JSONL files.",
+        help="Deduplicate and rank candidate JSONL files (one search stage on its own).",
     )
     p.add_argument("--input", required=True, action="append")
     p.add_argument("--out", required=True)
@@ -301,15 +304,12 @@ def register(sub) -> None:
 
 def _zotero_credentials(required: bool = True) -> tuple[str, str, str]:
     """(api_key, library_id, library_type) from the environment; UsageError when *required* and unset."""
-    from academia.read.zotero import zotero_maintenance as zm
-
-    zm.load_dotenv()
     api_key = environment.text("ZOTERO_API_KEY")
     library_id = environment.text("ZOTERO_LIBRARY_ID")
     if required and (not api_key or not library_id):
         raise UsageError(
             "ZOTERO_API_KEY / ZOTERO_LIBRARY_ID not set",
-            "set both in the research tree's .env (zotero.org/settings/keys)",
+            remedy="set both in the research tree's .env (zotero.org/settings/keys)",
         )
     return api_key, library_id, environment.text("ZOTERO_LIBRARY_TYPE", "user")
 
@@ -317,7 +317,7 @@ def _zotero_credentials(required: bool = True) -> tuple[str, str, str]:
 def _collection_not_found(name: str) -> UsageError:
     return UsageError(
         f"Zotero collection not found: {name!r}",
-        "create it in Zotero, or name another with --collection (or [zotero] in workspace.toml)",
+        remedy="create it in Zotero, or name another with --collection (or [zotero] in workspace.toml)",
     )
 
 
@@ -449,7 +449,8 @@ def _handle_import_screening(args: argparse.Namespace) -> int:
     candidates_path = td / "search" / "candidates_ranked.jsonl"
     if not candidates_path.exists():
         raise UsageError(
-            f"{candidates_path} not found", f"run `academia read search --topic {args.topic}` first"
+            f"{candidates_path} not found",
+            remedy=f"run `academia read search --topic {args.topic}` first",
         )
     n = import_agent_screening(candidates_path, [Path(p) for p in args.batch], td / "screening")
     report(args, {"merged": n}, f"import-screening: merged={n}")

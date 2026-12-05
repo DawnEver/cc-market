@@ -84,7 +84,10 @@ def parse_texcount(output: str) -> dict:
         if t:
             total = int(t.group(1))
     if total is None:
-        raise ValueError('could not parse texcount output: no "Sum count" line found')
+        raise TexcountError(
+            'could not parse texcount output: no "Sum count" line found',
+            remedy="run texcount by hand on the main file to see its output; upgrade texcount (tlmgr update texcount) if it is not the standard format",
+        )
     return {"sections": sections or files, "total": total}
 
 
@@ -146,14 +149,11 @@ def count_words(root: Path | str, command: str) -> dict:
     except OSError as e:
         raise TexcountError(
             f"texcount not found: {command}",
-            "install it (tlmgr install texcount), or name it with --texcount or $TEXCOUNT",
+            remedy="install it (tlmgr install texcount), or name it with --texcount or $TEXCOUNT",
         ) from e
     if r.returncode != 0:
         raise TexcountError(
-            f"texcount failed (exit {r.returncode}):\n{(r.stderr or r.stdout).strip()}"
+            f"texcount failed (exit {r.returncode}):\n{(r.stderr or r.stdout).strip()}",
+            remedy="fix the LaTeX error texcount reports above, or pass the right project dir or main.tex",
         )
-    try:
-        parsed = parse_texcount(r.stdout)
-    except ValueError as e:
-        raise TexcountError(str(e)) from e
-    return {"root": str(found.root), "main": found.main.name, **parsed}
+    return {"root": str(found.root), "main": found.main.name, **parse_texcount(r.stdout)}

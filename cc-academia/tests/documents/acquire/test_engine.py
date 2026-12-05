@@ -8,6 +8,7 @@ from conftest import extra
 
 pytest.importorskip(**extra("acquire"))
 
+from academia.core.errors import UsageError
 from academia.documents.acquire import ledger
 from academia.documents.acquire.engine import download_one, select_pending
 from academia.documents.acquire.transport import (
@@ -390,9 +391,9 @@ def test_select_pending_skips_unapproved_and_completed():
 
 
 def test_select_pending_enforces_the_hard_limit():
-    with pytest.raises(ValueError):
+    with pytest.raises(UsageError):
         select_pending([], limit=999)
-    with pytest.raises(ValueError):
+    with pytest.raises(UsageError):
         select_pending([], limit=0)
 
 

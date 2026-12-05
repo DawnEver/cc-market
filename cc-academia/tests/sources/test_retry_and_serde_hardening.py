@@ -58,14 +58,14 @@ def test_permanent_errors_fail_fast():
 
 
 def test_source_error_with_transient_status_is_retried():
-    error = SourceError("rate limited", "scripted", {"status": 429})
+    error = SourceError("rate limited", "scripted", {"status": 429}, remedy="rerun")
     source = ScriptedSource([error, None])
     assert source.search_pages("x", "q1", max_pages=1)[0].total_count == 1
     assert source.calls == 2
 
 
 def test_source_error_with_permanent_status_fails_fast():
-    error = SourceError("bad key", "scripted", {"status": 403})
+    error = SourceError("bad key", "scripted", {"status": 403}, remedy="rerun")
     source = ScriptedSource([error, None])
     with pytest.raises(SourceError):
         source.search_pages("x", "q1", max_pages=1)
@@ -74,7 +74,7 @@ def test_source_error_with_permanent_status_fails_fast():
 
 def test_probe_reports_a_failure_instead_of_raising():
     """A probe exists to judge a query; a dead source is an answer, not a crash."""
-    source = ScriptedSource([SourceError("http_429", "scripted", {"status": 429})])
+    source = ScriptedSource([SourceError("http_429", "scripted", {"status": 429}, remedy="rerun")])
     probe = source.probe("x", "q1")
     assert probe.failure_reason == "http_429"
     assert probe.total_count == 0

@@ -108,8 +108,8 @@ def ingest_pdf(pdf: Path) -> Sanitized:
         from academia.documents.pdf import extract_front_matter
     except ImportError as exc:  # pragma: no cover - depends on optional extra
         raise UsageError(
-            "PDF ingest requires the 'pdf' extra: uv sync --extra pdf\n"
-            "Alternatively supply --title/--abstract directly."
+            "PDF ingest needs the 'pdf' extra, which is not installed",
+            remedy="run `uv sync --extra pdf`, or pass --title/--abstract to `academia referee init`",
         ) from exc
     return extract_front_matter(pdf)
 
@@ -235,7 +235,8 @@ def assert_no_body_text(payload: dict[str, Any]) -> None:
     if extra:
         raise UsageError(
             "sanitized record contains fields that must not leave the manuscript: "
-            + ", ".join(sorted(extra))
+            + ", ".join(sorted(extra)),
+            remedy="remove those fields from the sanitized record and rerun",
         )
 
 
@@ -264,12 +265,12 @@ def require_approved_queries(slug: str, state, profile: Profile) -> None:
     current = queries_fingerprint(profile.queries)
     if not state.approved_queries:
         raise UsageError(
-            f"the search queries have not been reviewed.\n"
-            f"  Read {slug}'s 1-manuscript/paper_profile.json, edit if needed, then:\n"
-            f"  academia referee profile --slug {slug} --approve"
+            "the search queries have not been reviewed",
+            remedy=f"read {slug}'s 1-manuscript/paper_profile.json, edit if needed, then run "
+            f"`academia referee profile --slug {slug} --approve`",
         )
     if state.approved_queries != current:
         raise UsageError(
-            f"the queries have changed since they were approved.\n"
-            f"  Re-read them, then: academia referee profile --slug {slug} --approve"
+            "the queries have changed since they were approved",
+            remedy=f"re-read them, then run `academia referee profile --slug {slug} --approve`",
         )

@@ -241,7 +241,7 @@ def test_orcid_peer_reviews_of_an_unknown_record_are_unknown(monkeypatch):
     from academia.core.errors import SourceError
 
     def missing(*args, **kwargs):
-        raise SourceError("http_404", "orcid", details={"status": 404})
+        raise SourceError("http_404", "orcid", details={"status": 404}, remedy="rerun")
 
     monkeypatch.setattr(orcid, "get_json", missing)
     assert orcid.Orcid().get_peer_reviews("0000-0000-0000-0001") is None

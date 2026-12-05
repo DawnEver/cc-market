@@ -89,7 +89,9 @@ def parse_feed(xml_text: str) -> tuple[list[Paper], int]:
     try:
         root = ElementTree.fromstring(xml_text)  # noqa: S314 -- expat (>=2.4.1) caps entity expansion and ElementTree resolves no external entities; defusedxml is not a dependency
     except ElementTree.ParseError as error:
-        raise SourceError("malformed_xml", SOURCE) from error
+        raise SourceError(
+            "malformed_xml", SOURCE, remedy="arXiv returned a broken feed (outage): rerun later"
+        ) from error
 
     total_element = root.find(f"{{{OPENSEARCH_NS}}}totalResults")
     total = optional_int(total_element.text) if total_element is not None else None

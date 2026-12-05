@@ -76,14 +76,18 @@ def load_content(path: str | Path) -> Content:
     unknown = set(data) - {"title", "kept_headings", "items"}
     if unknown:
         raise UsageError(
-            f"{path}: unknown key(s) {sorted(unknown)}; use title, kept_headings, items"
+            f"{path}: unknown key(s) {sorted(unknown)}",
+            remedy="keep only the keys title, kept_headings and items",
         )
     title = data.get("title")
     if not isinstance(title, str) or not title:
-        raise UsageError(f"{path}: needs a string `title`")
+        raise UsageError(f"{path}: needs a string `title`", remedy="add a non-empty `title` string")
     kept = data.get("kept_headings", [])
     if not isinstance(kept, list) or not all(isinstance(h, str) for h in kept):
-        raise UsageError(f"{path}: `kept_headings` must be a list of strings")
+        raise UsageError(
+            f"{path}: `kept_headings` must be a list of strings",
+            remedy='write `kept_headings` as a list of heading strings, e.g. ["Introduction"]',
+        )
     items = tuple(_item(path, n, raw) for n, raw in enumerate(data.get("items", []), 1))
     return Content(title, items, tuple(kept))
 
@@ -92,21 +96,34 @@ def _item(path, n: int, raw: dict) -> Item:
     where = f"{path}: item {n}"
     kind = raw.get("kind")
     if kind not in KINDS:
-        raise UsageError(f"{where}: unknown kind {kind!r}; use one of {', '.join(KINDS)}")
+        raise UsageError(
+            f"{where}: unknown kind {kind!r}", remedy=f"set `kind` to one of {', '.join(KINDS)}"
+        )
     field = "rows" if kind == "table" else "text"
     extra = set(raw) - {"kind", field}
     if extra:
-        raise UsageError(f"{where}: unknown key(s) {sorted(extra)} for kind {kind!r}")
+        raise UsageError(
+            f"{where}: unknown key(s) {sorted(extra)} for kind {kind!r}",
+            remedy=f"a {kind!r} item takes only `kind` and `{field}`",
+        )
     if kind == "table":
         rows = raw.get("rows")
         if not rows or not all(isinstance(r, list) and r for r in rows):
-            raise UsageError(f"{where}: table needs rows, a non-empty list of non-empty lists")
+            raise UsageError(
+                f"{where}: table has no rows or an empty row",
+                remedy="give `rows` as a non-empty list of non-empty lists of cells",
+            )
         if len({len(r) for r in rows}) != 1:
-            raise UsageError(f"{where}: table rows differ in length")
+            raise UsageError(
+                f"{where}: table rows differ in length",
+                remedy='give every row the same number of cells (use "" for a blank cell)',
+            )
         return Item(kind, rows=tuple(tuple(str(c) for c in r) for r in rows))
     text = raw.get("text")
     if not isinstance(text, str) or not text:
-        raise UsageError(f"{where}: kind {kind!r} needs text")
+        raise UsageError(
+            f"{where}: kind {kind!r} has no text", remedy="add a non-empty `text` string"
+        )
     return Item(kind, text=text)
 
 

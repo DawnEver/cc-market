@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from academia.core.errors import UsageError
 from academia.knowledge import resolve as R
 from knowledge_tree import PRESET_ID, cleanup, profile, tmp_tree
 
@@ -55,11 +56,11 @@ def test_review_task_lists_criteria_of_one_angle_only():
     own = [line.split(" ")[0] for line in _items("review", "body", "self", ["cohesion"])]
     assert own == ["review.links"]
     assert "cohesion.hook-previous" not in own  # rules belong to the write index
-    with pytest.raises(ValueError):
+    with pytest.raises(UsageError):
         R.context_index(FULL, "draft", "body")
-    with pytest.raises(ValueError):
+    with pytest.raises(UsageError):
         R.context_index(FULL, "write", "results")
-    with pytest.raises(ValueError, match="one part at a time"):
+    with pytest.raises(UsageError, match="one part at a time"):
         R.context_index(FULL, "write", "manuscript")
 
 

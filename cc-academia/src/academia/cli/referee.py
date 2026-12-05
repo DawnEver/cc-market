@@ -287,11 +287,13 @@ def run_init(args: argparse.Namespace) -> int:
     if args.pdf:
         pdf = Path(args.pdf).expanduser().resolve()
         if not pdf.exists():
-            raise UsageError(f"file not found: {pdf}")
+            raise UsageError(f"file not found: {pdf}", remedy="check the manuscript PDF path")
         slug = slugify(args.slug or pdf.stem)
     else:
         if not args.title:
-            raise UsageError("provide a PDF path, or --title with --abstract")
+            raise UsageError(
+                "no manuscript given", remedy="pass a PDF path, or --title with --abstract"
+            )
         pdf = None
         slug = slugify(args.slug or args.title)
 
@@ -322,7 +324,7 @@ def run_init(args: argparse.Namespace) -> int:
     if existing := find_workspace_for(title_hash(sanitized.title), excluding=slug):
         raise UsageError(
             f"this manuscript already has a workspace: {existing}",
-            f"continue it with `academia referee status --slug {existing}`, or remove that "
+            remedy=f"continue it with `academia referee status --slug {existing}`, or remove that "
             "workspace first if you meant to start over",
         )
 
@@ -618,7 +620,10 @@ def _homepage_overrides(values: list[str] | None) -> dict[str, list[str]]:
     for value in values or []:
         person_id, separator, url = value.partition("=")
         if not separator or not url.strip():
-            raise UsageError(f"--homepage expects <person_id>=<url>, got {value!r}")
+            raise UsageError(
+                f"malformed --homepage value {value!r}",
+                remedy="write it as --homepage <person_id>=<url>",
+            )
         overrides.setdefault(person_id.strip(), []).append(url.strip())
     return overrides
 
@@ -826,7 +831,7 @@ def run_coi(args: argparse.Namespace) -> int:
             "no submitting authors are declared, so every conflict rule that "
             "matters would pass vacuously — including the one that stops a "
             "submitting author from reviewing their own paper",
-            f"add them to {workspace.sanitized_path} under 'authors', then run "
+            remedy=f"add them to {workspace.sanitized_path} under 'authors', then run "
             f"`academia referee profile --slug {args.slug}` and "
             f"`academia referee profile --slug {args.slug} --approve`",
         )
@@ -1007,7 +1012,7 @@ def run_report(args: argparse.Namespace) -> int:
             # rather than surfacing errno 13 against a path the user has open.
             raise UsageError(
                 f"cannot write {deliverable}: it is open in another program",
-                "close it and re-run `academia referee report`",
+                remedy="close it and re-run `academia referee report`",
             ) from error
         # Earlier versions left the workbook beside its CSV, where it read as
         # another working file. Two copies of one deliverable is one too many.
@@ -1091,15 +1096,21 @@ def run_import_scholarone(args: argparse.Namespace) -> int:
     if not state.ms_id:
         raise UsageError(
             f"no workspace {args.slug!r}",
-            f"run `academia referee init --slug {args.slug}` before importing a page",
+            remedy=f"run `academia referee init --slug {args.slug}` before importing a page",
         )
     source = Path(args.html).expanduser()
     if not source.exists():
-        raise UsageError(f"file not found: {source}")
+        raise UsageError(
+            f"file not found: {source}",
+            remedy="save the editorial system's assign page as HTML and pass its path",
+        )
     try:
         page = scholarone.parse(source.read_text(encoding="utf-8", errors="replace"))
     except scholarone.NotAnAssignPage as error:
-        raise UsageError(str(error)) from error
+        raise UsageError(
+            str(error),
+            remedy="save the ScholarOne reviewer-assignment page (not another page) as HTML and pass it",
+        ) from error
 
     candidates_path = workspace.candidate_dir / "candidates.jsonl"
     rows = workspace.read_jsonl(candidates_path) if candidates_path.exists() else []
@@ -1160,8 +1171,8 @@ def run_invite(args: argparse.Namespace) -> int:
         person = repo.load_person(conn, args.person)
         if person is None:
             raise UsageError(
-                f"no candidate '{args.person}' in the store. Use the person_id "
-                f"column from {workspace.shortlist_dir / 'shortlist.csv'}."
+                f"no candidate '{args.person}' in the store",
+                remedy=f"use the person_id column from {workspace.shortlist_dir / 'shortlist.csv'}",
             )
         repo.record_invitation(
             conn,
@@ -1193,7 +1204,7 @@ def run_facts(args: argparse.Namespace) -> int:
     if directory is None:
         raise UsageError(
             "no facts folder",
-            "set ACADEMIA_FACTS_DIR, or run this from inside the data root with "
+            remedy="set ACADEMIA_FACTS_DIR, or run this from inside the data root with "
             "ACADEMIA_FACTS_SYNC=1, or pass --dir",
         )
     with db.session() as conn:

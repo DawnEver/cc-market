@@ -36,18 +36,6 @@ class ModelSpec:
             return self.model_name
         return f"{self.provider}/{self.model_name}"
 
-    def to_dict(self) -> dict:
-        """Return the dict format used by legacy ReviewAgent chat_response."""
-        result: dict[str, Any] = {
-            "provider": self.provider,
-            "model_name": self.model_name,
-            "options": {"temperature": self.temperature, **self.extra_options},
-            "context_length": self.context_length,
-        }
-        if self.think is not None:
-            result["think"] = self.think
-        return result
-
 
 # ---------------------------------------------------------------------------
 # Model resolution

@@ -62,7 +62,10 @@ def _read_screening(path: Path) -> list[dict[str, Any]]:
                 continue
             value = json.loads(line)
             if not isinstance(value, dict):
-                raise UsageError(f"{path}:{line_number} must contain a JSON object")
+                raise UsageError(
+                    f"{path}:{line_number} must contain a JSON object",
+                    remedy="rerun `academia read import-screening --topic <slug> --batch <file>` to rewrite it",
+                )
             rows.append(value)
         return rows
     # CSV
@@ -71,7 +74,11 @@ def _read_screening(path: Path) -> list[dict[str, Any]]:
         required = {"candidate_id", "decision"}
         missing = required - set(reader.fieldnames or [])
         if missing:
-            raise UsageError(f"{path} missing required columns: {', '.join(sorted(missing))}")
+            raise UsageError(
+                f"{path} missing required columns: {', '.join(sorted(missing))}",
+                remedy="add candidate_id and decision columns, or rerun "
+                "`academia read import-screening --topic <slug> --batch <file>`",
+            )
         return [{k: _normalize_cell(v) for k, v in row.items()} for row in reader]
 
 
@@ -186,7 +193,7 @@ def write_download_queue(
 def approve_download_queue(queue_path: Path, candidate_ids: list[str], approved_by: str) -> int:
     """Approve selected queue entries and record the approver identity."""
     if not approved_by.strip():
-        raise UsageError("approved_by is required", "pass --approved-by <name> to acquire")
+        raise UsageError("approved_by is required", remedy="pass --approved-by <name> to acquire")
 
     artifact = json.loads(queue_path.read_text(encoding="utf-8"))
     requested = set(candidate_ids)
@@ -196,7 +203,7 @@ def approve_download_queue(queue_path: Path, candidate_ids: list[str], approved_
         raise UsageError(
             f"unknown candidate ids: {', '.join(sorted(missing))}; --candidate-id must name "
             "a candidate in the download queue",
-            "rerun acquire with --rebuild-queue to refresh the queue",
+            remedy="rerun acquire with --rebuild-queue to refresh the queue",
         )
 
     timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -342,17 +349,33 @@ def _build_papers(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         title = str(row.get("title") or "").strip()
         raw_path = str(row.get("pdf_path") or "").strip()
         if not cid or not title or not raw_path:
-            raise UsageError("each match requires candidate_id, title, and pdf_path")
+            raise UsageError(
+                "a manifest row lacks candidate_id, title or pdf_path",
+                remedy="rerun `academia read acquire --topic <slug> --rebuild-queue` to rebuild the rows",
+            )
         if cid in seen:
-            raise UsageError(f"duplicate candidate_id: {cid}")
+            raise UsageError(
+                f"duplicate candidate_id: {cid}",
+                remedy="rerun `academia read acquire --topic <slug> --rebuild-queue` to rebuild the rows",
+            )
         seen.add(cid)
 
         pdf_path = Path(raw_path).expanduser().resolve()
-        validate_pdf(pdf_path)
+        try:
+            validate_pdf(pdf_path)
+        except ValueError as exc:
+            raise UsageError(
+                str(exc),
+                remedy=f"replace the PDF for {cid} with a valid one, then rerun "
+                "`academia read acquire --topic <slug>`",
+            ) from exc
 
         questions = row.get("reading_questions") or []
         if not isinstance(questions, list) or not all(isinstance(q, str) for q in questions):
-            raise UsageError(f"reading_questions must be a string array for {cid}")
+            raise UsageError(
+                f"reading_questions is not a string array for {cid}",
+                remedy="make reading_questions a JSON array of strings in that screening row",
+            )
 
         papers.append(
             {

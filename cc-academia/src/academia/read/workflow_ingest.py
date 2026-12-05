@@ -36,7 +36,7 @@ def run_ingest(
 
     if not manifest_path.exists():
         raise UsageError(
-            f"{manifest_path} not found", "run `academia read acquire --topic <slug>` first"
+            f"{manifest_path} not found", remedy="run `academia read acquire --topic <slug>` first"
         )
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

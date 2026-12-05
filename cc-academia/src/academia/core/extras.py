@@ -38,7 +38,7 @@ def require(extra: str, what: str) -> None:
     if not installed(extra):
         raise UsageError(
             f"{what} requires the '{extra}' extra",
-            f'uv sync --project "{paths.plugin_root()}" --extra {extra}',
+            remedy=f'uv sync --project "{paths.plugin_root()}" --extra {extra}',
         )
 
 

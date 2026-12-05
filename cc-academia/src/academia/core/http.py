@@ -20,7 +20,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from academia.core.errors import SourceError
+from academia.core.errors import SourceError, UsageError
 from academia.core.paths import contact_email
 
 #: Timeouts, rate limits and server hiccups are worth another attempt.
@@ -65,12 +65,48 @@ def open_web(
     method: str | None = None,
     timeout: float,
 ):
-    """``urlopen`` for an ``http(s)`` URL only; any other scheme raises ``ValueError``."""
+    """``urlopen`` for an ``http(s)`` URL only; any other scheme raises ``UsageError``."""
     scheme = urllib.parse.urlsplit(url).scheme.lower()
     if scheme not in WEB_SCHEMES:
-        raise ValueError(f"refusing to open a {scheme or 'scheme-less'} URL: {url!r}")
+        raise UsageError(
+            f"refusing to open a {scheme or 'scheme-less'} URL: {url!r}",
+            remedy="give a full http:// or https:// URL",
+        )
     request = Request(url, data=data, headers=headers or {}, method=method)  # noqa: S310 -- scheme checked to http(s) above
     return urlopen(request, timeout=timeout)  # noqa: S310 -- scheme checked to http(s) above
+
+
+def remedy_for(reason: str) -> str:
+    """The action that gets past a source failure, keyed by its ``reason`` token."""
+    if reason == "http_429":
+        return "the source is rate limiting: wait a minute and rerun, or slow the run with --delay"
+    if reason in ("http_401", "http_403"):
+        return (
+            "the source refused access: check its API key in .env "
+            "(e.g. OPENALEX_API_KEY, S2_API_KEY, SCOPUS_API_KEY) or open the URL in a browser"
+        )
+    if reason == "http_404":
+        return "the resource does not exist: check the identifier or URL"
+    if reason.startswith("http_5") or reason in ("http_408", "http_425"):
+        return "the source is failing on its side: rerun later"
+    if reason.startswith("http_"):
+        return "check the query or identifier the request was built from, then rerun"
+    if reason.startswith(("network_error", "timeout")):
+        return "check the network connection (VPN, proxy, firewall) and rerun"
+    if reason.startswith("bad_url"):
+        return "fix the URL: it must be a well-formed http:// or https:// address"
+    if reason == "curl_unavailable":
+        return "install curl and put it on PATH, or fetch the page in a browser"
+    if reason.startswith("curl_"):
+        return "rerun later, or fetch the URL in a browser and save the file by hand"
+    if reason in ("non_json_response", "unexpected_json_shape"):
+        return "the source answered with an unexpected page (outage or block): rerun later"
+    return "rerun later; if it persists, fetch the URL in a browser to see what the source returns"
+
+
+def _failure(reason: str, source: str, details: dict[str, Any] | None = None) -> SourceError:
+    """A ``SourceError`` for ``reason`` carrying its remedy from :func:`remedy_for`."""
+    return SourceError(reason, source, details, remedy=remedy_for(reason))
 
 
 def polite_user_agent() -> str:
@@ -128,16 +164,16 @@ def _request_resolved(
             )
     except HTTPError as exc:
         text = exc.read().decode("utf-8", errors="replace")
-        raise SourceError(
+        raise _failure(
             f"http_{exc.code}", source, {"status": exc.code, "body": text[:500]}
         ) from exc
     except URLError as exc:
-        raise SourceError(f"network_error: {exc.reason}", source) from exc
-    except ValueError as exc:
+        raise _failure(f"network_error: {exc.reason}", source) from exc
+    except (ValueError, UsageError) as exc:
         # A non-http(s) scheme ``open_web`` refused, or a URL urllib cannot parse.
-        raise SourceError(f"bad_url: {exc}", source) from exc
+        raise _failure(f"bad_url: {exc}", source) from exc
     except TimeoutError as exc:
-        raise SourceError("timeout", source) from exc
+        raise _failure("timeout", source) from exc
     except OSError as exc:
         # Everything the socket layer does that urllib does not wrap. A
         # connection reset mid-body (WinError 10054) arrives as a bare
@@ -149,16 +185,16 @@ def _request_resolved(
         #
         # URLError and TimeoutError are OSError subclasses, so this arm is
         # reached only by what the three above do not already claim.
-        raise SourceError(f"network_error: {exc}", source) from exc
+        raise _failure(f"network_error: {exc}", source) from exc
 
 
 def _parse_json(text: str, source: str) -> dict[str, Any]:
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise SourceError("non_json_response", source) from exc
+        raise _failure("non_json_response", source) from exc
     if not isinstance(data, dict):
-        raise SourceError("unexpected_json_shape", source)
+        raise _failure("unexpected_json_shape", source)
     return data
 
 
@@ -229,14 +265,14 @@ def get_body_resolved(
                 getattr(response, "url", url) or url,
             )
     except HTTPError as exc:
-        raise SourceError(f"http_{exc.code}", source, {"status": exc.code}) from exc
+        raise _failure(f"http_{exc.code}", source, {"status": exc.code}) from exc
     except URLError as exc:
-        raise SourceError(f"network_error: {exc.reason}", source) from exc
-    except ValueError as exc:
+        raise _failure(f"network_error: {exc.reason}", source) from exc
+    except (ValueError, UsageError) as exc:
         # A non-http(s) scheme ``open_web`` refused, or a URL urllib cannot parse.
-        raise SourceError(f"bad_url: {exc}", source) from exc
+        raise _failure(f"bad_url: {exc}", source) from exc
     except TimeoutError as exc:
-        raise SourceError("timeout", source) from exc
+        raise _failure("timeout", source) from exc
     except OSError as exc:
         # Everything the socket layer does that urllib does not wrap. A
         # connection reset mid-body (WinError 10054) arrives as a bare
@@ -248,7 +284,7 @@ def get_body_resolved(
         #
         # URLError and TimeoutError are OSError subclasses, so this arm is
         # reached only by what the three above do not already claim.
-        raise SourceError(f"network_error: {exc}", source) from exc
+        raise _failure(f"network_error: {exc}", source) from exc
 
 
 def get_body_via_curl(
@@ -265,7 +301,7 @@ def get_body_via_curl(
     """
     executable = shutil.which("curl")
     if not executable:
-        raise SourceError("curl_unavailable", source)
+        raise _failure("curl_unavailable", source)
     with TemporaryDirectory(prefix="academia-curl-") as temporary:
         target = Path(temporary) / "body"
         try:
@@ -292,14 +328,14 @@ def get_body_via_curl(
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
-            raise SourceError("curl_failed", source) from exc
+            raise _failure("curl_failed", source) from exc
         if result.returncode or not target.is_file():
             detail = result.stderr.decode("utf-8", errors="replace")[:500]
-            raise SourceError("curl_failed", source, {"body": detail})
+            raise _failure("curl_failed", source, {"body": detail})
         try:
             metadata = json.loads(result.stdout.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise SourceError("curl_metadata_invalid", source) from exc
+            raise _failure("curl_metadata_invalid", source) from exc
         return (
             target.read_bytes(),
             str(metadata.get("content_type") or ""),
@@ -363,9 +399,9 @@ def post_json_list(
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise SourceError("non_json_response", source) from exc
+        raise _failure("non_json_response", source) from exc
     if not isinstance(data, list):
-        raise SourceError("unexpected_json_shape", source)
+        raise _failure("unexpected_json_shape", source)
     return data
 
 

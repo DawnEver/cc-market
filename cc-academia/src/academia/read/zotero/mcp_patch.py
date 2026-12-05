@@ -45,7 +45,7 @@ def _guard(Zotero, Zupload) -> None:
         raise ExternalError(
             "zotero_mcp_patch: pyzotero internals changed — the attachment_both "
             "patch no longer applies: " + "; ".join(problems),
-            "pin pyzotero to the version cc-academia's lock file names (uv sync --extra zotero)",
+            remedy="pin pyzotero to the version cc-academia's lock file names (uv sync --extra zotero)",
         )
     print(
         "zotero_mcp_patch: pyzotero attachment_both patched "
@@ -79,7 +79,13 @@ def apply() -> None:
 
         if result["failure"]:
             names = [t.get("filename", "?") for t in result["failure"]]
-            raise SourceError("attachment_upload_failed", "zotero", {"files": names})
+            raise SourceError(
+                "attachment_upload_failed",
+                "zotero",
+                {"files": names},
+                remedy="check the files exist and Zotero storage has room, then rerun "
+                "`academia read zotero-sync --topic <slug> --force`",
+            )
         return result
 
     Zotero.attachment_both = attachment_both

@@ -10,7 +10,7 @@ from typing import Any
 import rtoml
 
 from academia.core.errors import UsageError
-from academia.core.paths import legacy_workspaces_root, ongoing_root
+from academia.core.paths import ongoing_root
 from academia.read.models import (
     Concept,
     OutputSettings,
@@ -90,16 +90,12 @@ def load_workspace(topic_dir: Path) -> Workspace:
 
 
 def topic_dir(slug: str) -> Path:
-    """The workspace directory of a topic slug; UsageError naming the fix when it is missing or still
-    under the old layout."""
+    """The workspace directory of a topic slug; UsageError naming the fix when it is missing."""
     d = ongoing_root("literature-review") / slug
     if d.exists():
         return d
-    legacy = legacy_workspaces_root("literature-review")
-    if legacy is not None and (legacy / slug).exists():
-        raise UsageError(
-            f"this topic is still under the old layout: {legacy / slug} "
-            "(literature review uses ongoing/ and archive/)",
-            f'rename it: mv "{legacy}" "{legacy.parent / "ongoing"}"',
-        )
-    raise UsageError(f"workspace not found: {d}", "run `academia read init <topic>`")
+    raise UsageError(
+        f"workspace not found: {d}",
+        remedy="run `academia read init <topic>`; a topic made under the old workspaces/ "
+        f"layout moves here with `academia read repair --topic {slug}`",
+    )

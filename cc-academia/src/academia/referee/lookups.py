@@ -135,9 +135,15 @@ def read_lookups(path) -> Lookups:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
-        raise UsageError(f"could not read {path}: {error}") from error
+        raise UsageError(
+            f"could not read {path}: {error}",
+            remedy="fix that entry in the --homepages file and rerun `academia referee enrich --slug <slug> --homepages <file>`",
+        ) from error
     if not isinstance(data, dict):
-        raise UsageError(f"{path} must hold an object mapping person_id to a URL or list")
+        raise UsageError(
+            f"{path} is not an object mapping person_id to a URL or list",
+            remedy="fix that entry in the --homepages file and rerun `academia referee enrich --slug <slug> --homepages <file>`",
+        )
 
     lookups = Lookups()
     for person_id, value in data.items():
@@ -148,13 +154,14 @@ def read_lookups(path) -> Lookups:
             if rank:
                 if rank not in KNOWN_RANKS:
                     raise UsageError(
-                        f"{key}: unrecognised rank {rank!r}. "
-                        f"Expected one of: {', '.join(sorted(KNOWN_RANKS))}"
+                        f"{key}: unrecognised rank {rank!r}",
+                        remedy=f"use one of: {', '.join(sorted(KNOWN_RANKS))}",
                     )
                 source = as_text_or_empty(value.get("rank_source"))
                 if not source:
                     raise UsageError(
-                        f"{key}: a rank needs rank_source — the URL of the page stating it"
+                        f"{key}: a rank has no rank_source",
+                        remedy="add rank_source: the URL of the page stating the rank",
                     )
                 lookups.ranks[key] = (rank, source)
 
@@ -164,8 +171,9 @@ def read_lookups(path) -> Lookups:
                 doctorate_source = as_text_or_empty(value.get("doctorate_source"))
                 if not doctorate_source:
                     raise UsageError(
-                        f"{key}: a doctorate year needs doctorate_source — the URL of "
-                        "the page or author biography stating it"
+                        f"{key}: a doctorate year has no doctorate_source",
+                        remedy="add doctorate_source: the URL of the page or author "
+                        "biography stating it",
                     )
                 lookups.doctorates[key] = (
                     as_text_or_empty(value.get("doctorate_institution")),
@@ -178,13 +186,15 @@ def read_lookups(path) -> Lookups:
                 institution_source = as_text_or_empty(value.get("institution_source"))
                 if not institution_source:
                     raise UsageError(
-                        f"{key}: an institution needs institution_source — the URL of "
-                        "the page stating where they work now"
+                        f"{key}: an institution has no institution_source",
+                        remedy="add institution_source: the URL of the page stating "
+                        "where they work now",
                     )
                 country = as_text_or_empty(value.get("institution_country")).upper()
                 if country and len(country) != 2:
                     raise UsageError(
-                        f"{key}: institution_country must be a two-letter code, got {country!r}"
+                        f"{key}: institution_country {country!r} is not a two-letter code",
+                        remedy="use the ISO 3166 two-letter code, e.g. GB, CN, US",
                     )
                 lookups.affiliations[key] = (institution, country, institution_source)
         else:
@@ -197,8 +207,8 @@ def read_lookups(path) -> Lookups:
         outcome = as_text_or_empty(value.get("outcome")) if isinstance(value, dict) else ""
         if outcome and outcome not in LOOKUP_OUTCOMES:
             raise UsageError(
-                f"{key}: unrecognised lookup outcome {outcome!r}. "
-                f"Expected one of: {', '.join(sorted(LOOKUP_OUTCOMES))}"
+                f"{key}: unrecognised lookup outcome {outcome!r}",
+                remedy=f"use one of: {', '.join(sorted(LOOKUP_OUTCOMES))}",
             )
         if not outcome:
             outcome = "found"
@@ -281,9 +291,15 @@ def _year_or_none(key: str, field_name: str, value) -> int | None:
     try:
         year = int(value)
     except (TypeError, ValueError):
-        raise UsageError(f"{key}: {field_name} must be a year, got {value!r}") from None
+        raise UsageError(
+            f"{key}: {field_name} {value!r} is not a year",
+            remedy=f"write {field_name} as a four-digit year",
+        ) from None
     if not 1900 <= year <= 2100:
-        raise UsageError(f"{key}: {field_name} {year} is not a plausible year")
+        raise UsageError(
+            f"{key}: {field_name} {year} is not a plausible year",
+            remedy=f"correct {field_name} to a year between 1900 and 2100",
+        )
     return year
 
 
@@ -301,9 +317,15 @@ def read_homepage_file(path) -> dict[str, list[str]]:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
-        raise UsageError(f"could not read {path}: {error}") from error
+        raise UsageError(
+            f"could not read {path}: {error}",
+            remedy="fix that entry in the --homepages file and rerun `academia referee enrich --slug <slug> --homepages <file>`",
+        ) from error
     if not isinstance(data, dict):
-        raise UsageError(f"{path} must hold an object mapping person_id to a URL or list")
+        raise UsageError(
+            f"{path} is not an object mapping person_id to a URL or list",
+            remedy="fix that entry in the --homepages file and rerun `academia referee enrich --slug <slug> --homepages <file>`",
+        )
 
     resolved: dict[str, list[str]] = {}
     for person_id, value in data.items():

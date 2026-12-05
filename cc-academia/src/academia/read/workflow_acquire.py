@@ -54,7 +54,7 @@ def run_acquire(
     if not screening_path.exists():
         raise UsageError(
             f"{screening_path} not found",
-            "run `academia read search` and `academia read import-screening` first",
+            remedy="run `academia read search` and `academia read import-screening` first",
         )
 
     result: dict[str, Any] = {

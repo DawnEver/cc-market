@@ -12,6 +12,8 @@ import unicodedata
 from collections.abc import Iterable
 from typing import Any
 
+from academia.core.errors import UsageError
+
 _DOI_PREFIX = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.IGNORECASE)
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 _WORD = re.compile(r"[a-z0-9][a-z0-9\-']*")
@@ -335,3 +337,12 @@ def dedupe_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def title_hash(title: str) -> str:
     """Manuscripts are keyed by hash so the database never stores their titles."""
     return hashlib.sha256((title or "").strip().lower().encode("utf-8")).hexdigest()[:32]
+
+
+def slug(value: str, *, max_len: int = 80, remedy: str) -> str:
+    """*value* lowercased with every non-alphanumeric run turned into one ``-``, at most *max_len*
+    characters; UsageError carrying *remedy* when nothing alphanumeric is left."""
+    out = _NON_ALNUM.sub("-", (value or "").lower()).strip("-")[:max_len].rstrip("-")
+    if not out:
+        raise UsageError(f"cannot derive a name from {value!r}", remedy=remedy)
+    return out

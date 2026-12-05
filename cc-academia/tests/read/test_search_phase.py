@@ -165,7 +165,7 @@ def test_a_rate_limited_provider_names_its_key_and_the_retry(tmp_path, sources, 
     monkeypatch.delenv("S2_API_KEY", raising=False)
     refused = SemanticScholar()
     refused.search = lambda *a, **k: (_ for _ in ()).throw(  # type: ignore[method-assign]
-        SourceError("http_429", "semantic_scholar", {"status": 429})
+        SourceError("http_429", "semantic_scholar", {"status": 429}, remedy="retry later")
     )
     refused.request_delay = 0.0
     sources("canned", refused)

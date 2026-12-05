@@ -141,10 +141,6 @@ DEFAULT_DATA_DIRNAME = "cc-academia-data"
 #: the name. Committed, so they survive a fresh clone where `ongoing/` does not.
 PROJECT_MARKERS = ("AGENTS.md", "README.md")
 
-#: Legacy name, kept only so the CLI can say what to rename rather than looking
-#: at an empty directory and reporting no work.
-LEGACY_DIRS = {"literature-review": "workspaces"}
-
 
 def find_data_root(start: Path | None = None) -> Path | None:
     """Walk up from ``start`` for a directory holding the workflow projects.
@@ -168,7 +164,7 @@ def find_data_root(start: Path | None = None) -> Path | None:
                 continue
             if any((base / marker).exists() for marker in PROJECT_MARKERS):
                 return candidate
-            if (base / ONGOING).is_dir() or (base / LEGACY_DIRS.get(workflow, ONGOING)).is_dir():
+            if (base / ONGOING).is_dir():
                 return candidate
     return None
 
@@ -196,19 +192,6 @@ def ongoing_root(workflow: str) -> Path:
 def archive_root(workflow: str) -> Path:
     """Where this workflow keeps finished work."""
     return data_root() / workflow / ARCHIVE_DIRS.get(workflow, DEFAULT_ARCHIVE_DIR)
-
-
-def legacy_workspaces_root(workflow: str) -> Path | None:
-    """A pre-unification directory that still holds data, if one exists.
-
-    Returned so a command can name the rename instead of silently reporting an
-    empty workspace, which looks identical to having done no work.
-    """
-    legacy = LEGACY_DIRS.get(workflow)
-    if legacy is None:
-        return None
-    path = data_root() / workflow / legacy
-    return path if path.is_dir() else None
 
 
 def local_state_dir() -> Path:

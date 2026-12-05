@@ -19,12 +19,14 @@ from academia.documents.slides import lib
 
 def restyle(deck, pattern_slide, slides, out):
     if Path(out).resolve() == Path(deck).resolve():
-        raise UsageError("refusing to write over the input deck; choose another output path")
+        raise UsageError("output path is the input deck", remedy="choose another output path")
     prs = Presentation(deck)
     n = len(prs.slides)
     for k in [pattern_slide, *slides]:
         if not 1 <= k <= n:
-            raise UsageError(f"slide {k} out of range 1..{n}")
+            raise UsageError(
+                f"slide {k} out of range 1..{n}", remedy=f"use slide numbers from 1 to {n}"
+            )
     source = lib.first_table(prs.slides[pattern_slide - 1])
     count = 0
     for k in slides:
@@ -33,6 +35,6 @@ def restyle(deck, pattern_slide, slides, out):
                 lib.apply_table_style(shape._element, source)
                 count += 1
     if not count:
-        raise UsageError(f"no table on slides {slides}")
+        raise UsageError(f"no table on slides {slides}", remedy="name slides that hold a table")
     prs.save(out)
     return count

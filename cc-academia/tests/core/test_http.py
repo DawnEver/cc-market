@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from academia.core import http
-from academia.core.errors import SourceError
+from academia.core.errors import SourceError, UsageError
 
 
 def test_build_url_drops_empty_params():
@@ -19,14 +19,14 @@ def test_build_url_appends_to_existing_query():
 
 @pytest.mark.parametrize("status,expected", [(429, True), (503, True), (404, False), (401, False)])
 def test_is_transient_follows_status(status, expected):
-    err = SourceError(f"http_{status}", "test", {"status": status})
+    err = SourceError(f"http_{status}", "test", {"status": status}, remedy="rerun")
     assert http.is_transient(err) is expected
 
 
 def test_network_errors_are_transient():
-    assert http.is_transient(SourceError("network_error: timed out", "test"))
-    assert http.is_transient(SourceError("timeout", "test"))
-    assert not http.is_transient(SourceError("non_json_response", "test"))
+    assert http.is_transient(SourceError("network_error: timed out", "test", remedy="rerun"))
+    assert http.is_transient(SourceError("timeout", "test", remedy="rerun"))
+    assert not http.is_transient(SourceError("non_json_response", "test", remedy="rerun"))
 
 
 @pytest.mark.parametrize(
@@ -70,7 +70,7 @@ def test_with_retries_gives_up_immediately_on_permanent_failure(monkeypatch):
 
     def always_404():
         calls.append(1)
-        raise SourceError("http_404", "test", {"status": 404})
+        raise SourceError("http_404", "test", {"status": 404}, remedy="rerun")
 
     monkeypatch.setattr(http.time, "sleep", lambda _: None)
     with pytest.raises(SourceError):
@@ -84,7 +84,7 @@ def test_with_retries_recovers_from_a_transient_failure(monkeypatch):
     def flaky():
         calls.append(1)
         if len(calls) < 3:
-            raise SourceError("http_429", "test", {"status": 429})
+            raise SourceError("http_429", "test", {"status": 429}, remedy="rerun")
         return "ok"
 
     monkeypatch.setattr(http.time, "sleep", lambda _: None)
@@ -149,6 +149,6 @@ def test_a_fetch_refuses_any_scheme_but_http(monkeypatch, url):
 
     with pytest.raises(SourceError, match="bad_url"):
         http.get_text_resolved(url, "probe")
-    with pytest.raises(ValueError, match="refusing"):
+    with pytest.raises(UsageError, match="refusing"):
         http.open_web(url, timeout=1)
     assert opened == []

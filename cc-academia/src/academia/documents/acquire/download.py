@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from academia.core.errors import UsageError
 from academia.documents.acquire import oa_resolve, researchgate
 from academia.documents.acquire.options import (
     DEFAULT_BROWSER_CHANNEL,
@@ -48,10 +49,11 @@ def _launch_options(channel: str = "chromium", network_mode: str = "direct"):
 def _validate_dedicated_profile(profile: Path) -> None:
     marker = profile / PROFILE_MARKER
     if not marker.is_file() and any(profile.iterdir()):
-        raise ValueError(
-            f"profile exists but is not a recognized browser profile: {profile} lacks the "
-            f"{PROFILE_MARKER} marker. Point --profile at an empty directory, or, if this is "
-            f"a login profile made by browser-login, create an empty {PROFILE_MARKER} file in it."
+        raise UsageError(
+            f"not a recognized browser profile: {profile} is non-empty and lacks the "
+            f"{PROFILE_MARKER} marker",
+            remedy=f"point --profile at an empty directory, or, if it is a login profile made "
+            f"by `academia read login`, create an empty {PROFILE_MARKER} file in it",
         )
 
 
@@ -170,7 +172,10 @@ def playwright_page(
     if profile is not None:
         _validate_dedicated_profile(profile)
         if not (profile / PROFILE_MARKER).exists():
-            raise ValueError("run browser-login first to create the dedicated profile")
+            raise UsageError(
+                f"the dedicated browser profile does not exist yet: {profile}",
+                remedy="run `academia read login --profile <name>` first to create it",
+            )
         try:
             context = playwright.chromium.launch_persistent_context(
                 str(profile.resolve()),

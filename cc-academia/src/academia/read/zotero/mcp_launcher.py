@@ -10,21 +10,17 @@ attachment-filename patch.
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 from academia.core import environment, paths
 
 
-def load_env() -> Path | None:
-    """Read ``.env`` from the user's config directory, then the plugin root.
+def load_env() -> None:
+    """Read the ``.env`` files the CLI reads (:func:`academia.core.paths.env_file_candidates`).
 
-    Stdlib only, and deliberately non-overriding: a value already exported by the
-    host wins over the file.
+    Stdlib only, and non-overriding: a value already exported by the host wins over the file.
     """
-    override = environment.path(paths.ENV_CONFIG_DIR)
-    candidates = [override / ".env"] if override is not None else []
-    candidates.append(paths.plugin_root() / ".env")
-    return next((path for path in candidates if environment.load_file(path)), None)
+    for candidate in paths.env_file_candidates():
+        environment.load_file(candidate)
 
 
 def main() -> int:

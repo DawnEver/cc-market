@@ -214,19 +214,6 @@ def _request(
         return e.code, e.read()
 
 
-def load_dotenv(path: Path | None = None) -> None:
-    """Fold the project .env into the environment (like the MCP launcher).
-
-    The parsing lives in :func:`academia.core.environment.load_file` so this
-    module and the CLI cannot disagree about what a ``.env`` means. The default
-    path is kept for callers that predate it; the CLI reads the wider set from
-    :func:`academia.core.paths.env_file_candidates`.
-    """
-    from academia.core.environment import load_file
-
-    load_file(path or Path(__file__).resolve().parent.parent.parent / ".env")
-
-
 def _library_base(library_id: str, library_type: str) -> str:
     kind = "groups" if library_type == "group" else "users"
     return f"{ZOTERO_API}/{kind}/{library_id}"
@@ -251,7 +238,13 @@ def iter_items(
         qs = urllib.parse.urlencode(params)
         status, raw = _request(f"{base}/items?{qs}", api_key)
         if status != 200:
-            raise SourceError(f"http_{status}", "zotero", {"status": status, "body": raw[:200]})
+            raise SourceError(
+                f"http_{status}",
+                "zotero",
+                {"status": status, "body": raw[:200]},
+                remedy="check ZOTERO_API_KEY / ZOTERO_LIBRARY_ID in the research tree's .env "
+                "(zotero.org/settings/keys); on http_429 or 5xx wait and retry",
+            )
         batch = json.loads(raw)
         if not batch:
             return out

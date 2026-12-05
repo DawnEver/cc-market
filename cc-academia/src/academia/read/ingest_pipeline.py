@@ -5,13 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shutil
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from academia.core import text
 from academia.core.errors import UsageError
 from academia.documents.acquire.verify import sha256_file, validate_pdf
 from academia.read.schema import require_keys
@@ -21,8 +21,7 @@ ARTIFACT_VERSION = 1
 
 def ingest_slug(candidate_id: str) -> str:
     """Directory name of a candidate's decomposition: its ID, slugified."""
-    component = re.sub(r"[^a-z0-9]+", "-", str(candidate_id).lower()).strip("-")
-    return component[:80] or "paper"
+    return text.slug(candidate_id, remedy="give the candidate an id with letters or digits")
 
 
 def ingest_output_dir(topic_dir: Path, candidate_id: str) -> Path:
@@ -131,7 +130,7 @@ def decompose_pdfs(
     if not confirmed_by_user:
         raise UsageError(
             "PDF decomposition requires the user's confirmation (confirmed_by_user=True)",
-            "run `academia read ingest --topic <slug>`, whose --dry-run lists what it will decompose",
+            remedy="run `academia read ingest --topic <slug>`, whose --dry-run lists what it will decompose",
         )
 
     manifest_path = manifest_path.expanduser().resolve()
@@ -141,7 +140,10 @@ def decompose_pdfs(
     # Validate manifest has required shape
     manifest_errors = require_keys(manifest, "papers", "manifest_id")
     if manifest_errors:
-        raise UsageError(f"invalid manifest — missing: {manifest_errors}")
+        raise UsageError(
+            f"invalid manifest — missing: {manifest_errors}",
+            remedy="rebuild it with `academia read acquire --topic <slug>`",
+        )
 
     run_dir = run_dir.expanduser().resolve()
     ingest_root = run_dir / "ingest"
@@ -152,7 +154,7 @@ def decompose_pdfs(
     if len(all_ids) != len(set(all_ids)):
         raise UsageError(
             "download manifest contains duplicate candidate_id values",
-            "rebuild it with `academia read acquire --topic <slug>` or "
+            remedy="rebuild it with `academia read acquire --topic <slug>` or "
             "`academia read repair --topic <slug>`",
         )
 
@@ -189,11 +191,18 @@ def decompose_pdfs(
             temp_dir = Path(tempfile.mkdtemp(prefix=f".{output_dir.name}-", dir=ingest_root))
             staged = temp_dir / ".source.pdf"
             shutil.copy2(pdf_path, staged)
-            validate_pdf(staged)
+            try:
+                validate_pdf(staged)
+            except ValueError as exc:
+                raise UsageError(
+                    str(exc),
+                    remedy="replace that PDF with a valid one, then rerun "
+                    "`academia read acquire --topic <slug>` and `academia read ingest`",
+                ) from exc
             if sha256_file(staged) != str(paper["sha256"]):
                 raise UsageError(
                     f"PDF SHA-256 changed since the manifest was written: {pdf_path}",
-                    "rebuild the manifest with `academia read repair --topic <slug>`",
+                    remedy="rebuild the manifest with `academia read repair --topic <slug>`",
                 )
 
             _ingest_one(staged, temp_dir)

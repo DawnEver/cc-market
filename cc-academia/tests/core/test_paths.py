@@ -48,17 +48,6 @@ def test_every_workflow_uses_the_same_two_directories(tmp_path, monkeypatch):
         assert paths.archive_root(workflow) == tmp_path / workflow / expected
 
 
-def test_a_legacy_directory_is_reported_so_it_can_be_renamed(tmp_path, monkeypatch):
-    """An empty new directory looks exactly like having done no work."""
-    monkeypatch.setenv(paths.ENV_DATA_ROOT, str(tmp_path))
-    assert paths.legacy_workspaces_root("literature-review") is None
-
-    (tmp_path / "literature-review" / "workspaces").mkdir(parents=True)
-    legacy = paths.legacy_workspaces_root("literature-review")
-    assert legacy == tmp_path / "literature-review" / "workspaces"
-    assert paths.legacy_workspaces_root("manuscript-review") is None
-
-
 def test_data_root_is_discovered_by_walking_up(tmp_path, monkeypatch):
     """No absolute path belongs in a settings file that syncs across machines."""
     monkeypatch.delenv(paths.ENV_DATA_ROOT, raising=False)

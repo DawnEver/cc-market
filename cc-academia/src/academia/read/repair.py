@@ -22,6 +22,32 @@ from academia.documents.acquire.verify import safe_filename, sha256_file, valida
 from academia.read.ingest_pipeline import ingest_slug
 
 # ---------------------------------------------------------------------------
+# Layout migration: the pre-unification directory name
+# ---------------------------------------------------------------------------
+
+#: The directory literature review used before it adopted ongoing/ and archive/.
+_OLD_ONGOING = "workspaces"
+
+
+def migrate_layout(review_root: Path, dry_run: bool = False) -> list[str]:
+    """Rename ``<review_root>/workspaces`` to ``ongoing`` once. Returns one line per action."""
+    old, new = review_root / _OLD_ONGOING, review_root / "ongoing"
+    if not old.is_dir():
+        return []
+    if new.exists():
+        raise UsageError(
+            f"both {old} and {new} exist",
+            remedy=f"move the topics you keep from {old} into {new}, delete {old}, then rerun "
+            "`academia read repair`",
+        )
+    action = f"{review_root.name}: renamed {_OLD_ONGOING}/ to ongoing/"
+    if dry_run:
+        return [f"[dry-run] {action}"]
+    old.rename(new)
+    return [action]
+
+
+# ---------------------------------------------------------------------------
 # Ledger repair: scan PDFs on disk
 # ---------------------------------------------------------------------------
 
@@ -168,7 +194,7 @@ def migrate_files(topic_dir: Path, dry_run: bool = False) -> list[str]:
         if not nested.is_file():
             raise UsageError(
                 f"{stale} is a directory with no screening_stage1.jsonl inside",
-                f"remove it, then rerun `academia read import-screening --topic {topic_dir.name}`",
+                remedy=f"remove it, then rerun `academia read import-screening --topic {topic_dir.name}`",
             )
         actions.append("screening: hoisted screening_stage1.jsonl out of its stale directory")
         if not dry_run:

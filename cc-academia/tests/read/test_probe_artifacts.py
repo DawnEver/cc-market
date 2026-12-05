@@ -67,7 +67,7 @@ class ScriptedSource(PaperSource):
 
 
 def quota_error() -> SourceError:
-    return SourceError("http_429", "scripted", {"status": 429})
+    return SourceError("http_429", "scripted", {"status": 429}, remedy="retry later")
 
 
 def write_plan(topic_dir: Path, qids: list[str]) -> Path:
@@ -162,7 +162,12 @@ def test_status_is_one_vocabulary_across_the_two_paths(tmp_path):
     filter the artifact without knowing which branch had produced each row.
     """
     write_plan(tmp_path, ["Q1"])
-    probe(tmp_path, ScriptedSource("scripted", [SourceError("non_json_response", "s", {})]))
+    probe(
+        tmp_path,
+        ScriptedSource(
+            "scripted", [SourceError("non_json_response", "s", {}, remedy="retry later")]
+        ),
+    )
 
     statuses = {r["status"] for r in artifacts(tmp_path, "scripted")["audit"]}
     assert statuses == {"failed"}
@@ -190,7 +195,9 @@ def test_an_account_failure_aborts_instead_of_probing_every_query(tmp_path):
 def test_a_query_level_failure_does_not_abort_the_run(tmp_path):
     """Only account failures stop a run — a malformed response is one query's problem."""
     write_plan(tmp_path, ["Q1", "Q2"])
-    source = ScriptedSource("scripted", [SourceError("non_json_response", "s", {}), None])
+    source = ScriptedSource(
+        "scripted", [SourceError("non_json_response", "s", {}, remedy="retry later"), None]
+    )
 
     assert probe(tmp_path, source) == 1
     assert source.calls == 2
@@ -203,7 +210,9 @@ def test_a_query_level_failure_does_not_abort_the_run(tmp_path):
 def test_a_forbidden_response_also_aborts(tmp_path):
     """A rejected key is the same class of failure as a spent budget."""
     write_plan(tmp_path, ["Q1", "Q2"])
-    source = ScriptedSource("scripted", [SourceError("http_403", "s", {"status": 403})])
+    source = ScriptedSource(
+        "scripted", [SourceError("http_403", "s", {"status": 403}, remedy="retry later")]
+    )
 
     assert probe(tmp_path, source) == EXIT_SOURCE
     assert source.calls == 1

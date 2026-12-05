@@ -24,7 +24,7 @@ def known_keys(topic_dir: Path, refs: ExistingReferences) -> dict[str, str]:
         if not path.is_file():
             raise UsageError(
                 f"existing_references.bibtex: {path} not found",
-                "fix the path in research_brief.toml (relative to the workspace directory)",
+                remedy="fix the path in research_brief.toml (relative to the workspace directory)",
             )
         for entry in bibtex_entries(path.read_text(encoding="utf-8")):
             label = entry["key"]

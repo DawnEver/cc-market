@@ -35,7 +35,9 @@ def write_screening_packets(
     ``.csv``) and split into ``packets/packet_NNN.jsonl`` of *packet_size* candidates, one
     per screener; return the packet paths."""
     if packet_size < 1:
-        raise UsageError("--packet-size must be at least 1")
+        raise UsageError(
+            f"--packet-size is {packet_size}, below 1", remedy="pass --packet-size 1 or more"
+        )
     rows = [{k: v for k, v in r.items() if k not in _SKIP} for r in read_jsonl(candidates_path)]
     out_dir.mkdir(parents=True, exist_ok=True)
     write_jsonl(out_dir / "screening_packet.jsonl", rows)
@@ -74,10 +76,14 @@ def _index(path: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
         cid = str(r.get("candidate_id", "")).strip()
         if not cid:
             raise UsageError(
-                f"{path}: a row has no candidate_id", "rerun `academia read search` to rebuild it"
+                f"{path}: a row has no candidate_id",
+                remedy="rerun `academia read search` to rebuild it",
             )
         if cid in idx:
-            raise UsageError(f"duplicate candidate id: {cid}")
+            raise UsageError(
+                f"{path}: duplicate candidate id: {cid}",
+                remedy="rerun `academia read search --topic <slug>` to rebuild it",
+            )
         order.append(cid)
         idx[cid] = r
     return order, idx
@@ -87,24 +93,42 @@ def _validate(row: dict[str, Any], has_abstract: bool) -> dict[str, Any]:
     cid = str(row.get("candidate_id", "")).strip()
     d = str(row.get("decision", "")).strip().lower()
     if d not in _DECISIONS:
-        raise UsageError(f"{cid}: decision must be include, maybe, or exclude")
+        raise UsageError(
+            f"{cid}: decision {d!r} is not include, maybe or exclude",
+            remedy="fix the row in the batch and rerun `academia read import-screening`",
+        )
     cf = row.get("confidence")
     if not isinstance(cf, (int, float)) or isinstance(cf, bool) or not 0 <= cf <= 1:
-        raise UsageError(f"{cid}: confidence must be 0-1")
+        raise UsageError(
+            f"{cid}: confidence {cf!r} is not a number in 0-1",
+            remedy="fix the row in the batch and rerun `academia read import-screening`",
+        )
     p = str(row.get("download_priority", "")).strip().lower()
     if p not in _PRIORITIES:
-        raise UsageError(f"{cid}: download_priority must be none, low, medium, or high")
+        raise UsageError(
+            f"{cid}: download_priority {p!r} is not none, low, medium or high",
+            remedy="fix the row in the batch and rerun `academia read import-screening`",
+        )
     lists: dict[str, list[str]] = {}
     for f in _LISTS:
         vals = row.get(f)
         if not isinstance(vals, list) or any(not isinstance(v, str) or not v.strip() for v in vals):
-            raise UsageError(f"{cid}: {f} must be an array of non-empty strings")
+            raise UsageError(
+                f"{cid}: {f} is not an array of non-empty strings",
+                remedy="fix the row in the batch and rerun `academia read import-screening`",
+            )
         lists[f] = [v.strip() for v in vals]
     if not has_abstract:
         if d == "include":
-            raise UsageError(f"{cid}: missing abstract cannot be included")
+            raise UsageError(
+                f"{cid}: has no abstract but is marked include",
+                remedy="mark it maybe or exclude with an uncertainty, then rerun `academia read import-screening`",
+            )
         if not lists["uncertainties"]:
-            raise UsageError(f"{cid}: missing abstract requires at least one uncertainty")
+            raise UsageError(
+                f"{cid}: has no abstract and lists no uncertainty",
+                remedy="add an uncertainties entry to the row, then rerun `academia read import-screening`",
+            )
     decision = ScreeningDecision(
         candidate_id=cid,
         decision=d,
@@ -119,7 +143,9 @@ def _validate(row: dict[str, Any], has_abstract: bool) -> dict[str, Any]:
 def import_agent_screening(candidates_path: Path, batch_paths: list[Path], out_dir: Path) -> int:
     """Validate and merge agent-authored screening batches."""
     if not batch_paths:
-        raise UsageError("at least one batch is required")
+        raise UsageError(
+            "no screening batch given", remedy="pass --batch <file.jsonl> (repeatable)"
+        )
     order, candidates = _index(candidates_path)
     decisions: dict[str, dict[str, Any]] = {}
     for bp in batch_paths:
@@ -127,23 +153,27 @@ def import_agent_screening(candidates_path: Path, batch_paths: list[Path], out_d
             cid = str(row.get("candidate_id", "")).strip()
             if not cid:
                 raise UsageError(
-                    f"{bp}: a row has no candidate_id", "fix the batch and rerun import-screening"
+                    f"{bp}: a row has no candidate_id",
+                    remedy="fix the batch and rerun import-screening",
                 )
             if cid in decisions:
-                raise UsageError(f"duplicate candidate id: {cid}")
+                raise UsageError(
+                    f"{bp}: duplicate candidate id: {cid}",
+                    remedy="fix the row in the batch and rerun `academia read import-screening`",
+                )
             decisions[cid] = row
     unknown = sorted(set(decisions) - set(candidates))
     if unknown:
         raise UsageError(
             f"unknown candidate ids: {', '.join(unknown)}; batches may only decide candidates "
             f"in {candidates_path.name}",
-            "fix the batch and rerun import-screening",
+            remedy="fix the batch and rerun import-screening",
         )
     missing = sorted(set(candidates) - set(decisions))
     if missing:
         raise UsageError(
             f"missing screening decisions: {', '.join(missing)}",
-            "add them to a batch (another --batch) and rerun import-screening",
+            remedy="add them to a batch (another --batch) and rerun import-screening",
         )
     merged: list[dict[str, Any]] = []
     for cid in order:

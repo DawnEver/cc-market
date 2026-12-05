@@ -126,7 +126,8 @@ def get_source(name: str) -> PaperSource:
     factory = SOURCE_FACTORIES.get(_canonical(name))
     if factory is None:
         raise UsageError(
-            f"unknown source '{name}'. Available: {', '.join(sorted(SOURCE_FACTORIES))}"
+            f"unknown source '{name}'",
+            remedy=f"pick one of: {', '.join(sorted(SOURCE_FACTORIES))}",
         )
     return factory()
 
@@ -135,7 +136,7 @@ def get_author_source(name: str) -> AuthorSource:
     factory = AUTHOR_SOURCE_FACTORIES.get(_canonical(name))
     if factory is None:
         raise UsageError(
-            f"unknown author source '{name}'. "
-            f"Available: {', '.join(sorted(AUTHOR_SOURCE_FACTORIES))}"
+            f"unknown author source '{name}'",
+            remedy=f"pick one of: {', '.join(sorted(AUTHOR_SOURCE_FACTORIES))}",
         )
     return factory()

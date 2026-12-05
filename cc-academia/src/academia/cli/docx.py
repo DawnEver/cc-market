@@ -143,7 +143,7 @@ def run_render(args: argparse.Namespace) -> int:
         if not author:
             raise UsageError(
                 "render: no revision author",
-                'pass --author NAME, or set one with git config --global user.name "NAME"',
+                remedy='pass --author NAME, or set one with git config --global user.name "NAME"',
             )
         revision = revisions.Revision.now(
             author, args.revision_granularity, tuple(args.block_section)

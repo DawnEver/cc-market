@@ -232,3 +232,16 @@ def test_word_count_is_one_definition_for_every_counter():
 
     assert word_count("Don't stop - the high-speed motor's 75 kW, ok?") == 8
     assert word_count("  — | ") == 0
+
+
+def test_slug_bounds_and_names_its_door():
+    import pytest
+
+    from academia.core.errors import UsageError
+    from academia.core.text import slug
+
+    assert slug("Hairpin  Windings!", remedy="r") == "hairpin-windings"
+    assert slug("a b c", max_len=3, remedy="r") == "a-b"
+    with pytest.raises(UsageError) as raised:
+        slug("!!", remedy="pass --slug")
+    assert raised.value.remedy == "pass --slug"

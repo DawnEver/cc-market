@@ -2,6 +2,7 @@
 
 import pytest
 
+from academia.core.errors import UsageError
 from academia.documents.source import manuscript
 
 
@@ -27,7 +28,7 @@ def test_main_tex_in_the_single_depth_1_subdirectory(tmp_path):
 def test_ambiguous_main_tex_lists_the_candidates(tmp_path):
     for d in ("a", "b"):
         touch(tmp_path / d / "main.tex")
-    with pytest.raises(ValueError, match=r"(?s)multiple main\.tex.*a.*b"):
+    with pytest.raises(UsageError, match=r"(?s)multiple main\.tex.*a.*b"):
         manuscript(tmp_path)
 
 

@@ -182,7 +182,9 @@ def _insert_images(doc, body_elm, cursor, paths, rev):
     cursor.addnext(p._p)
     for n, path in enumerate(paths, 1):
         if not os.path.isfile(path):
-            raise UsageError(f"image not found: {path}")
+            raise UsageError(
+                f"image not found: {path}", remedy="fix the image path or create the file"
+            )
         run = p.add_run()
         run.add_picture(path, width=width)
         if n < len(paths):

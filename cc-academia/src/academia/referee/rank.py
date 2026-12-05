@@ -271,7 +271,7 @@ def take(ordered: list[Candidate], top: int) -> list[Candidate]:
     they never saw. ``top`` bounds the invitable list, not the audit trail.
     """
     if top < 0:
-        raise UsageError(f"--top must not be negative (got {top})")
+        raise UsageError(f"--top is negative ({top})", remedy="pass --top 0 or more (0 = all)")
     if not top:
         return ordered
     invitable = [c for c in ordered if not c.blocked]

@@ -51,3 +51,31 @@ def test_repair_dry_run_renames_nothing(tmp_path):
 
     assert old.exists()
     assert result["renamed"] == {"a-title-slug": "s2-abc123"}
+
+
+def test_repair_renames_the_pre_unification_workspaces_directory_once(tmp_path):
+    from academia.read.repair import migrate_layout
+
+    review = tmp_path / "literature-review"
+    (review / "workspaces" / "t").mkdir(parents=True)
+    assert migrate_layout(review, dry_run=True) == [
+        "[dry-run] literature-review: renamed workspaces/ to ongoing/"
+    ]
+    assert (review / "workspaces").is_dir()
+    assert migrate_layout(review) == ["literature-review: renamed workspaces/ to ongoing/"]
+    assert (review / "ongoing" / "t").is_dir() and not (review / "workspaces").exists()
+    assert migrate_layout(review) == []
+
+
+def test_repair_refuses_to_merge_two_layouts(tmp_path):
+    import pytest
+
+    from academia.core.errors import UsageError
+    from academia.read.repair import migrate_layout
+
+    review = tmp_path / "literature-review"
+    (review / "workspaces").mkdir(parents=True)
+    (review / "ongoing").mkdir()
+    with pytest.raises(UsageError) as raised:
+        migrate_layout(review)
+    assert "workspaces" in raised.value.remedy

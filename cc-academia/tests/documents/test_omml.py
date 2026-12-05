@@ -6,6 +6,7 @@ from conftest import extra
 
 pytest.importorskip(**extra("docx"))
 
+from academia.core.errors import UsageError
 from academia.documents import omml
 from academia.documents.ooxml import qn
 
@@ -24,7 +25,7 @@ def test_split_math_inline_display_and_escaped_dollar():
         ("text", " costs $5"),
     ]
     assert omml.split_math("$$E=mc^2$$") == [("display", "E=mc^2")]
-    with pytest.raises(ValueError, match="unbalanced"):
+    with pytest.raises(UsageError, match="unbalanced"):
         omml.split_math("a $x")
 
 

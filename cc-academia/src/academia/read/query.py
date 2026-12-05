@@ -20,18 +20,28 @@ def load_queries(queries_path: Path, query_id: str | None = None) -> list[QueryI
     """The plan's enabled queries (only *query_id* when given); a UsageError when none is left."""
     if not queries_path.is_file():
         raise UsageError(
-            f"{queries_path} not found", "write it first (literature-review skill, step 02 search)"
+            f"{queries_path} not found",
+            remedy="write it first (literature-review skill, step 02 search)",
         )
     queries = [q for q in load_model(QueryPlan, queries_path).queries if q.enabled]
     if query_id:
         queries = [q for q in queries if q.query_id == query_id]
         if not queries:
-            raise UsageError(f"enabled query id not found: {query_id}")
+            raise UsageError(
+                f"enabled query id not found: {query_id}",
+                remedy=f"pass an enabled query_id from {queries_path.name} or set enabled = true on it",
+            )
     if not queries:
-        raise UsageError(f"{queries_path} does not contain any enabled queries")
+        raise UsageError(
+            f"{queries_path} does not contain any enabled queries",
+            remedy="add a query or set enabled = true on one, then rerun",
+        )
     missing = [q.query_id for q in queries if not q.expression.strip()]
     if missing:
-        raise UsageError(f"{queries_path}: query {', '.join(missing)} has no expression")
+        raise UsageError(
+            f"{queries_path}: query {', '.join(missing)} has no expression",
+            remedy="write the expression for that query, or set enabled = false on it",
+        )
     return queries
 
 

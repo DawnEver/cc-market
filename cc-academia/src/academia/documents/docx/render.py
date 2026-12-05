@@ -41,7 +41,9 @@ def render(md_path, docx_path, out_path, revision):
     if not same_file and os.path.exists(out_path):
         same_file = os.path.samefile(docx_path, out_path)
     if same_file:
-        raise UsageError("output path must not overwrite the template docx")
+        raise UsageError(
+            "output path is the template docx", remedy="choose a different output path"
+        )
 
     with open(md_path, encoding="utf-8") as f:
         md_text = f.read()
@@ -75,7 +77,10 @@ def render(md_path, docx_path, out_path, revision):
                 f"{anchor}: markdown expects {expected_kind}, template contains {actual_kind}"
             )
     if anchor_errors:
-        raise UsageError("invalid markdown anchors: " + "; ".join(anchor_errors))
+        raise UsageError(
+            "invalid markdown anchors: " + "; ".join(anchor_errors),
+            remedy="restore the anchors exactly as the exported markdown wrote them",
+        )
 
     kept = {block["anchor"] for block in blocks if block["anchor"]}
     for name, (kind, elm) in found.items():
