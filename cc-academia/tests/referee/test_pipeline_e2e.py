@@ -80,7 +80,7 @@ def _corpus():
 @pytest.fixture()
 def stub_sources(monkeypatch):
     source = StubSource()
-    monkeypatch.setattr("academia.cli.referee._sources", lambda names: [source])
+    monkeypatch.setattr("academia.cli.referee.common.sources", lambda names: [source])
     return source
 
 
@@ -89,9 +89,9 @@ def run(*argv) -> int:
 
 
 def test_reviewer_search_registry_includes_semantic_scholar():
-    from academia.cli import referee
+    from academia.cli.referee import common
 
-    assert [source.name for source in referee._sources(None)] == [
+    assert [source.name for source in common.sources(None)] == [
         "openalex",
         "ieee",
         "semantic_scholar",
@@ -99,11 +99,11 @@ def test_reviewer_search_registry_includes_semantic_scholar():
 
 
 def test_unknown_reviewer_search_source_is_a_usage_error():
-    from academia.cli import referee
+    from academia.cli.referee import common
     from academia.core.errors import UsageError
 
     with pytest.raises(UsageError, match="unknown source"):
-        referee._sources(["not-a-source"])
+        common.sources(["not-a-source"])
 
 
 def test_full_pipeline_produces_an_evidenced_shortlist(tmp_path, stub_sources, capsys):
@@ -904,7 +904,7 @@ def test_search_window_years_bounds_the_search(tmp_path, monkeypatch):
             seen.setdefault("year_from", kwargs.get("year_from"))
             return super().search_pages(expression, query_id, **kwargs)
 
-    monkeypatch.setattr("academia.cli.referee._sources", lambda names: [Recording()])
+    monkeypatch.setattr("academia.cli.referee.common.sources", lambda names: [Recording()])
     overlay = tmp_path / "config"
     (overlay / "journals").mkdir(parents=True)
     (overlay / "journals" / "tie.toml").write_text(
@@ -913,6 +913,6 @@ def test_search_window_years_bounds_the_search(tmp_path, monkeypatch):
         encoding="utf-8",
     )
     monkeypatch.setenv("ACADEMIA_CONFIG_DIR", str(overlay))
-    monkeypatch.setattr("academia.cli.referee._now_year", lambda: 2026)
+    monkeypatch.setattr("academia.cli.referee.common.now_year", lambda: 2026)
     _through_candidates()
     assert seen["year_from"] == 2022

@@ -166,14 +166,23 @@ def test_office_formats_do_not_import_each_other():
     assert violations == [], "\n".join(violations)
 
 
+def _within_task(module: str, target: str) -> bool:
+    """True when *target* lies in the same ``academia.cli.<task>`` package as *module*."""
+    task = ".".join(module.split(".")[:3])
+    return target == task or target.startswith(task + ".")
+
+
 def test_cli_task_modules_share_only_cli_common():
-    """A task's CLI module builds on cli.common; only dispatch (and the package entry) gathers them."""
+    """A task's CLI module (or package) builds on cli.common and its own package; only dispatch
+    (and the package entry) gathers tasks."""
     gatherers = {"academia.cli", "academia.cli.dispatch"}
     violations = [
         f"{_module(path)}:{line} -> {target}"
         for path in sorted((SRC / "cli").rglob("*.py"))
         if _module(path) not in gatherers
         for line, target in _module_imports(path)
-        if target.startswith("academia.cli") and not target.startswith("academia.cli.common")
+        if target.startswith("academia.cli")
+        and not target.startswith("academia.cli.common")
+        and not _within_task(_module(path), target)
     ]
     assert violations == [], "\n".join(violations)
