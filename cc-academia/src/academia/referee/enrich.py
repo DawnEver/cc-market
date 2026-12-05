@@ -590,7 +590,9 @@ class PageFetcher:
         return (text or "")[: self._max_bytes]
 
 
-def _page_fetcher_as_text(result, url: str, *, pdf_front_pages: int = PDF_FRONT_PAGES) -> tuple[str, str]:
+def _page_fetcher_as_text(
+    result, url: str, *, pdf_front_pages: int = PDF_FRONT_PAGES
+) -> tuple[str, str]:
     """Normalise a getter's return value to ``(text, final_url)``.
 
     Bytes are the real fetch: an address printed only in a paper's PDF is
