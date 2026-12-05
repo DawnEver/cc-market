@@ -165,7 +165,7 @@ Each rule's audit columns are named after it — `seniority_years`,
 `related_journals_count` — so the workbook groups them by the rule that produced
 them instead of by a table of prefixes that goes stale. The *set* of columns is
 derived from the rules that ran; what each is *called* is a table in
-`reviewer/workbook.py`, and tests run every rule over every branch to refuse a
+`referee/workbook_columns.py`, and tests run every rule over every branch to refuse a
 column with no heading, no explanation, or a heading left behind by a deleted
 rule.
 

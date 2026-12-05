@@ -14,7 +14,7 @@ import pytest
 
 from academia.core.errors import UsageError
 from academia.core.models import Author, Education, Paper, Person
-from academia.referee import eligibility, rank, report
+from academia.referee import contacts, eligibility, rank, shortlist
 from academia.referee.policy import Constraint, Policy, load_policy
 from academia.referee.record import CandidateRecord
 from academia.store import db, manuscript_store, paper_store, person_store
@@ -195,7 +195,9 @@ def test_exactly_one_rule_measures_a_career_length(conn, policy):
     measured = [
         o
         for o in outcomes
-        if any(k.endswith("_years") and not k.endswith(report.THRESHOLD_SUFFIXES) for k in o.facts)
+        if any(
+            k.endswith("_years") and not k.endswith(contacts.THRESHOLD_SUFFIXES) for k in o.facts
+        )
     ]
 
     assert [o.rule for o in measured] == ["seniority"]
@@ -533,7 +535,7 @@ def test_a_verified_affiliation_outranks_a_bibliographic_guess(conn, policy):
 def test_contact_list_marks_every_candidate_and_explains_rejections(conn, policy):
     """The one export whose only job is to address invitations."""
     from academia.core.models import Affiliation
-    from academia.referee import report
+    from academia.referee import contacts
     from academia.referee.emails import EmailFinding
 
     def row(rank, name, blocked, email):
@@ -542,7 +544,7 @@ def test_contact_list_marks_every_candidate_and_explains_rejections(conn, policy
             Affiliation(inst_id="i1", institution="Some Uni", is_current=True, source="openalex")
         )
         candidate = rank_module_candidate(person, blocked)
-        return report.Row(rank=rank, candidate=candidate, email=email)
+        return shortlist.Row(rank=rank, candidate=candidate, email=email)
 
     def rank_module_candidate(person, blocked):
         candidate = rank.Candidate(person=person)
@@ -556,7 +558,7 @@ def test_contact_list_marks_every_candidate_and_explains_rejections(conn, policy
         row(3, "Conflicted", True, EmailFinding(email="c@uni.edu.example", source="orcid_public")),
     ]
 
-    lines = report.render_contact_list(rows, load_policy()).strip().split("\n")
+    lines = contacts.render_contact_list(rows, load_policy()).strip().split("\n")
     assert lines[0] == "reviewer,institution,email,status,decision_reason"
     assert lines[1].startswith("Invitable,Some Uni,a@uni.edu.example,manual_review,")
     # A missing address asks for a human, and never excludes: the editorial

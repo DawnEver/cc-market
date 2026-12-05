@@ -14,7 +14,7 @@ from pathlib import Path
 import openpyxl
 import pytest
 
-from academia.referee import reviewing
+from academia.referee import contacts, reviewing, workbook_columns
 from academia.referee import workbook as script
 
 #: The audit CSV as a run writes it: identity, the decision, then one verdict
@@ -319,10 +319,12 @@ def test_every_rule_is_named_and_explained():
     from academia.referee.eligibility import RULE_NAMES
 
     for rule in RULE_NAMES:
-        assert rule in script.RULE_DIMENSIONS, f"{rule} belongs to no block"
-        assert rule in script.LABELS, f"{rule} has no heading"
-        assert rule in script.GLOSSARY, f"{rule} is undocumented"
-        assert rule in script.BLOCKING_REASONS, f"{rule} can exclude with no stated reason"
+        assert rule in workbook_columns.RULE_DIMENSIONS, f"{rule} belongs to no block"
+        assert rule in workbook_columns.LABELS, f"{rule} has no heading"
+        assert rule in workbook_columns.GLOSSARY, f"{rule} is undocumented"
+        assert rule in workbook_columns.BLOCKING_REASONS, (
+            f"{rule} can exclude with no stated reason"
+        )
 
 
 def test_every_fact_a_rule_emits_is_named_and_explained():
@@ -334,10 +336,10 @@ def test_every_fact_a_rule_emits_is_named_and_explained():
     and the glossary says where the number came from.
     """
     for key in sorted(every_fact_key()):
-        assert key in script.LABELS, f"{key} would print as a field name"
-        if key.endswith(script.THRESHOLD_SUFFIXES):
+        assert key in workbook_columns.LABELS, f"{key} would print as a field name"
+        if key.endswith(contacts.THRESHOLD_SUFFIXES):
             continue
-        assert key in script.GLOSSARY, f"{key} would print as (undocumented)"
+        assert key in workbook_columns.GLOSSARY, f"{key} would print as (undocumented)"
 
 
 def test_nothing_is_labelled_that_no_rule_produces():
@@ -348,8 +350,8 @@ def test_nothing_is_labelled_that_no_rule_produces():
     """
     from academia.referee.eligibility import RULE_NAMES
 
-    produced = every_fact_key() | set(RULE_NAMES) | set(script.IDENTITY_COLUMNS)
-    produced |= set(script.DECISION_BLOCK) | {"reasoning"}
+    produced = every_fact_key() | set(RULE_NAMES) | set(workbook_columns.IDENTITY_COLUMNS)
+    produced |= set(workbook_columns.DECISION_BLOCK) | {"reasoning"}
     # The conflict engine and the geography preference are not eligibility
     # rules; they reach the audit from the report rather than from RULES.
     produced |= {"coi", "coi_severity", "coi_finding_count"}
@@ -357,8 +359,8 @@ def test_nothing_is_labelled_that_no_rule_produces():
     # Reviewing signals describe a candidate; they reach the audit from report.
     produced |= set(reviewing.COLUMNS)
 
-    assert not set(script.LABELS) - produced
-    assert not set(script.GLOSSARY) - produced
+    assert not set(workbook_columns.LABELS) - produced
+    assert not set(workbook_columns.GLOSSARY) - produced
 
 
 @pytest.mark.parametrize(
@@ -377,7 +379,7 @@ def test_the_seniority_heading_states_the_bounds_actually_in_force(floor, ceilin
     got a column headed "at least 3 years" — true, inherited from the default,
     and not what the run applied.
     """
-    assert script.seniority_band(floor, ceiling) == f"{expected}"
+    assert workbook_columns.seniority_band(floor, ceiling) == f"{expected}"
 
 
 def test_the_workbook_follows_the_policy_rather_than_restating_it(tmp_path):
@@ -398,7 +400,7 @@ def test_the_workbook_follows_the_policy_rather_than_restating_it(tmp_path):
 
 def test_every_reviewing_column_is_named_and_explained():
     for column in reviewing.COLUMNS:
-        assert column in script.LABELS, f"{column} would print as a field name"
-        assert script.dimension_of(column), f"{column} belongs to no block"
-        if not column.endswith(script.THRESHOLD_SUFFIXES):
-            assert column in script.GLOSSARY, f"{column} would print as (undocumented)"
+        assert column in workbook_columns.LABELS, f"{column} would print as a field name"
+        assert workbook_columns.dimension_of(column), f"{column} belongs to no block"
+        if not column.endswith(contacts.THRESHOLD_SUFFIXES):
+            assert column in workbook_columns.GLOSSARY, f"{column} would print as (undocumented)"

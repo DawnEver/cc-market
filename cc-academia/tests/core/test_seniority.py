@@ -159,14 +159,14 @@ def test_a_supplied_rank_overrides_whatever_the_career_record_says(tmp_path):
 
 def test_the_shortlist_shows_the_academic_position(tmp_path):
     from academia.core.models import Person
+    from academia.referee import export, shortlist
     from academia.referee import rank as rank_module
-    from academia.referee import report as report_module
 
     person = Person(person_id="p1", display_name="Ada Prof", stated_rank="associate_professor")
     candidate = rank_module.Candidate(person=person)
-    rows = report_module.build_rows([candidate])
+    rows = shortlist.build_rows([candidate])
 
-    assert "position" in report_module.EXPORT_COLUMNS
+    assert "position" in export.EXPORT_COLUMNS
     assert "Associate Professor" in rows[0].as_list()
 
 

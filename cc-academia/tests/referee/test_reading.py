@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from academia.core.models import Author, Paper
-from academia.referee import discover, report
+from academia.referee import discover, report, shortlist
 from academia.store import db, paper_store
 
 
@@ -54,7 +54,7 @@ def test_evidence_without_a_doi_has_no_invented_link(conn):
 def test_the_dossier_renders_evidence_as_a_link(conn):
     _store(conn, "p1", doi="10.1109/z", landing_page_url="https://publisher/z")
     candidates = discover.build_candidates(conn, {"p1": 0.9}, min_evidence=1)
-    rows = report.build_rows(candidates)
+    rows = shortlist.build_rows(candidates)
 
     dossier = report.render_dossier(conn, rows[0])
 
@@ -64,7 +64,7 @@ def test_the_dossier_renders_evidence_as_a_link(conn):
 def test_the_shortlist_points_at_the_dossier_holding_the_papers(conn):
     _store(conn, "p1", doi="10.1109/z")
     candidates = discover.build_candidates(conn, {"p1": 0.9}, min_evidence=1)
-    rows = report.build_rows(candidates)
+    rows = shortlist.build_rows(candidates)
 
     assert "dossiers/" in rows[0].evidence_text
 
@@ -74,7 +74,7 @@ def test_a_reading_list_collects_the_papers_behind_the_shortlist(conn):
     _store(conn, "p1", doi="10.1109/a", landing_page_url="https://a")
     _store(conn, "p2", doi="10.1109/b")
     candidates = discover.build_candidates(conn, {"p1": 0.9, "p2": 0.5}, min_evidence=1)
-    rows = report.build_rows(candidates)
+    rows = shortlist.build_rows(candidates)
 
     markdown = report.render_reading_list(rows)
 

@@ -1,5 +1,5 @@
 from academia.core.models import Affiliation, Education, Person
-from academia.referee import rank, report, trajectory
+from academia.referee import rank, report, shortlist, trajectory
 from academia.store import db
 
 
@@ -54,7 +54,7 @@ def test_an_implausibly_broad_bibliographic_history_is_flagged():
 
 def test_dossier_renders_ordinary_trajectory_without_requiring_a_warning(tmp_path):
     person = person_with_history()
-    row = report.build_rows([rank.Candidate(person=person)])[0]
+    row = shortlist.build_rows([rank.Candidate(person=person)])[0]
     with db.connect(tmp_path / "report.db") as conn:
         dossier = report.render_dossier(conn, row)
     assert "**current**: University B, GB" in dossier
