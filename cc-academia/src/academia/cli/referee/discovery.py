@@ -23,7 +23,7 @@ from academia.referee.profile import (
     write_sanitized,
 )
 from academia.referee.workspace import find_workspace_for, open_workspace, slugify
-from academia.store import repository as repo
+from academia.store import manuscript_store, profile_store
 
 # --------------------------------------------------------------------- init
 
@@ -141,7 +141,7 @@ def run_profile(args: argparse.Namespace) -> int:
     state.approved_queries = ""
 
     with common.session(args) as conn:
-        repo.create_manuscript(
+        manuscript_store.create_manuscript(
             conn,
             ms_id=profile.manuscript_id,
             journal=profile.journal,
@@ -149,7 +149,7 @@ def run_profile(args: argparse.Namespace) -> int:
             origin_countries=profile.origin_countries,
         )
         for author in sanitized.authors:
-            repo.add_manuscript_author(
+            manuscript_store.add_manuscript_author(
                 conn,
                 profile.manuscript_id,
                 name=author.name,
@@ -309,7 +309,7 @@ def run_candidates(args: argparse.Namespace) -> int:
         fetched = {
             pid: discover.fetch_own_works(conn, person)
             for pid in missing
-            if (person := repo.load_person(conn, pid)) is not None
+            if (person := profile_store.load_person(conn, pid)) is not None
         }
         if own := frozenset(p for ids in fetched.values() for p in ids):
             scores, rows = harvest(conn, own)

@@ -79,15 +79,18 @@ def test_verdict_from_dict_replays_the_audited_findings():
 
 def test_report_emails_prefer_audit_then_store_and_list_an_alternate(tmp_path):
     from academia.core.models import Author
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store
 
     conn = db.connect(tmp_path / "r.db")
     try:
-        a = repo.upsert_person(conn, Author(name="Ann Example", idx=0, orcid="0000-0001-0000-0001"))
-        b = repo.upsert_person(conn, Author(name="Bo Example", idx=0, orcid="0000-0001-0000-0002"))
-        repo.record_email(conn, b, "bo@uni.example", source="orcid", confidence=0.9)
-        repo.record_email(conn, b, "bo2@uni.example", source="page", confidence=0.5)
+        a = person_store.upsert_person(
+            conn, Author(name="Ann Example", idx=0, orcid="0000-0001-0000-0001")
+        )
+        b = person_store.upsert_person(
+            conn, Author(name="Bo Example", idx=0, orcid="0000-0001-0000-0002")
+        )
+        person_store.record_email(conn, b, "bo@uni.example", source="orcid", confidence=0.9)
+        person_store.record_email(conn, b, "bo2@uni.example", source="page", confidence=0.5)
         audit = {a: {"email": {"email": "ann@uni.example", "source": "orcid", "confidence": 0.8}}}
         emails, alternates = email_module.report_emails(conn, [a, b], audit)
         assert emails[a].email == "ann@uni.example"

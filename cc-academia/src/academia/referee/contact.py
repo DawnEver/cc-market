@@ -55,7 +55,7 @@ from academia.referee.lookups import (
     read_lookup_attempts,
     read_lookups,
 )
-from academia.store import repository as repo
+from academia.store import paper_store, person_store
 
 __all__ = (
     "BrowserGetter",
@@ -258,7 +258,7 @@ def _given_name_id_match(
     given = parts[0]
     author_givens = [
         (re.findall(r"[^\W\d_]+", (row["display_name"] or "").lower()) or [""])[0]
-        for row in repo.authors_of_paper(conn, paper_id)
+        for row in paper_store.authors_of_paper(conn, paper_id)
     ]
     if author_givens.count(given) != 1:
         return ""
@@ -287,7 +287,7 @@ def _unique_full_name_typo_match(
     person: Person,
 ) -> str:
     """Accept one obvious full-name typo only when unique among paper authors."""
-    rows = repo.authors_of_paper(conn, paper_id)
+    rows = paper_store.authors_of_paper(conn, paper_id)
     forms: dict[str, set[str]] = {}
     for row in rows:
         parts = re.findall(r"[^\W\d_]+", (row["display_name"] or "").lower())
@@ -335,7 +335,7 @@ def hydrate_open_access_pdfs(
     resolver=None,
 ) -> int:
     """Batch-resolve OA PDF URLs for candidate papers that only carry a DOI."""
-    dois = repo.dois_of_people(conn, person_ids)
+    dois = paper_store.dois_of_people(conn, person_ids)
     if not dois:
         return 0
     if resolver is None:
@@ -343,7 +343,7 @@ def hydrate_open_access_pdfs(
     resolved = resolver(dois)
     changed = 0
     for doi, url in resolved.items():
-        changed += repo.set_pdf_url_for_doi(conn, doi, url)
+        changed += paper_store.set_pdf_url_for_doi(conn, doi, url)
     return changed
 
 
@@ -359,7 +359,7 @@ def hydrate_recent_publications(
     unresolved = [
         person
         for person in people
-        if person.openalex_id and not repo.emails_of(conn, person.person_id)
+        if person.openalex_id and not person_store.emails_of(conn, person.person_id)
     ]
     added = 0
     if loader is None:
@@ -370,7 +370,7 @@ def hydrate_recent_publications(
         # clocks. Recent works below prove activity; older papers are still
         # useful when OpenAlex explicitly marks this person as corresponding.
         for paper in recent_corresponding_works([person.openalex_id for person in unresolved]):
-            repo.ingest_paper(conn, paper)
+            paper_store.ingest_paper(conn, paper)
             added += 1
     for person in unresolved:
         try:
@@ -379,7 +379,7 @@ def hydrate_recent_publications(
             log.detail(f"recent works skipped for {person.display_name}: {error}")
             continue
         for paper in papers:
-            repo.ingest_paper(conn, paper)
+            paper_store.ingest_paper(conn, paper)
             added += 1
     return added
 
@@ -404,7 +404,7 @@ def email_from_publications(
         return EmailFinding()
 
     cache = seen_pages if seen_pages is not None else {}
-    for row in repo.papers_with_pages(conn, person.person_id)[:max_papers]:
+    for row in paper_store.papers_with_pages(conn, person.person_id)[:max_papers]:
         # The landing page first: it is HTML, it is cheap, and a publisher that
         # blocks the PDF often renders the same footnote as text. The PDF is the
         # fallback, because for most papers that is the only place the address

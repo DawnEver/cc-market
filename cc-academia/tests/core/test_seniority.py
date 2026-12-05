@@ -87,13 +87,14 @@ def test_an_orcid_role_title_reaches_the_store(tmp_path):
     affiliations carried an empty role and rank was unavailable for anybody.
     """
     from academia.core.models import Author
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store, profile_store
 
     conn = db.connect(tmp_path / "s.db")
     try:
-        person_id = repo.upsert_person(conn, Author(name="Ada Prof", idx=0, openalex_id="A1"))
-        repo.store_institution_for(
+        person_id = person_store.upsert_person(
+            conn, Author(name="Ada Prof", idx=0, openalex_id="A1")
+        )
+        profile_store.store_institution_for(
             conn,
             person_id,
             name="University of Kentucky",
@@ -102,7 +103,7 @@ def test_an_orcid_role_title_reaches_the_store(tmp_path):
             is_current=True,
             source="orcid",
         )
-        person = repo.load_person(conn, person_id)
+        person = profile_store.load_person(conn, person_id)
         assert person is not None
         assert person.affiliations[0].role == "Associate Professor"
         assert person.rank == "associate_professor"
@@ -112,16 +113,17 @@ def test_an_orcid_role_title_reaches_the_store(tmp_path):
 
 def test_rank_is_unknown_without_any_stated_role(tmp_path):
     from academia.core.models import Author
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store, profile_store
 
     conn = db.connect(tmp_path / "s2.db")
     try:
-        person_id = repo.upsert_person(conn, Author(name="Bo Quiet", idx=0, openalex_id="A2"))
-        repo.store_institution_for(
+        person_id = person_store.upsert_person(
+            conn, Author(name="Bo Quiet", idx=0, openalex_id="A2")
+        )
+        profile_store.store_institution_for(
             conn, person_id, name="Somewhere", country_code="US", is_current=True
         )
-        person = repo.load_person(conn, person_id)
+        person = profile_store.load_person(conn, person_id)
         assert person.rank == "unknown"
     finally:
         conn.close()
@@ -136,17 +138,20 @@ def test_a_supplied_rank_overrides_whatever_the_career_record_says(tmp_path):
     post and that scored higher.
     """
     from academia.core.models import Author
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store, profile_store
 
     conn = db.connect(tmp_path / "s4.db")
     try:
-        person_id = repo.upsert_person(conn, Author(name="Ada Chair", idx=0, openalex_id="A4"))
-        repo.store_institution_for(
+        person_id = person_store.upsert_person(
+            conn, Author(name="Ada Chair", idx=0, openalex_id="A4")
+        )
+        profile_store.store_institution_for(
             conn, person_id, name="Spinoff", role="VP Engineering", is_current=True
         )
-        repo.set_stated_rank(conn, person_id, "phd_student", source_url="https://lab.edu/people")
-        person = repo.load_person(conn, person_id)
+        profile_store.set_stated_rank(
+            conn, person_id, "phd_student", source_url="https://lab.edu/people"
+        )
+        person = profile_store.load_person(conn, person_id)
         assert person.rank == "phd_student"
     finally:
         conn.close()
@@ -197,16 +202,17 @@ def test_a_role_is_not_lost_when_openalex_wrote_the_affiliation_first(tmp_path):
     affiliations carried one.
     """
     from academia.core.models import Author
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store, profile_store
 
     conn = db.connect(tmp_path / "s5.db")
     try:
-        person_id = repo.upsert_person(conn, Author(name="Ada Prof", idx=0, openalex_id="A5"))
-        repo.store_institution_for(
+        person_id = person_store.upsert_person(
+            conn, Author(name="Ada Prof", idx=0, openalex_id="A5")
+        )
+        profile_store.store_institution_for(
             conn, person_id, name="Uni", year_from=2015, is_current=True, source="openalex"
         )
-        repo.store_institution_for(
+        profile_store.store_institution_for(
             conn,
             person_id,
             name="Uni",
@@ -215,7 +221,7 @@ def test_a_role_is_not_lost_when_openalex_wrote_the_affiliation_first(tmp_path):
             is_current=True,
             source="orcid",
         )
-        person = repo.load_person(conn, person_id)
+        person = profile_store.load_person(conn, person_id)
         assert person.rank == "professor"
     finally:
         conn.close()
@@ -228,16 +234,15 @@ def test_a_stated_title_is_shown_even_when_it_maps_to_no_standard_rank(tmp_path)
     bucket for what they stated.
     """
     from academia.core.models import Author
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store, profile_store
 
     conn = db.connect(tmp_path / "t.db")
     try:
-        person_id = repo.upsert_person(conn, Author(name="Ada RA", idx=0, openalex_id="A6"))
-        repo.store_institution_for(
+        person_id = person_store.upsert_person(conn, Author(name="Ada RA", idx=0, openalex_id="A6"))
+        profile_store.store_institution_for(
             conn, person_id, name="Uni", role="Research Assistant", is_current=True
         )
-        person = repo.load_person(conn, person_id)
+        person = profile_store.load_person(conn, person_id)
         assert person.rank == "unknown"
         assert person.stated_title == "Research Assistant"
     finally:
@@ -260,13 +265,14 @@ def test_an_academic_role_outranks_an_industry_one(tmp_path):
     also in the record tells an editor the opposite of what they need.
     """
     from academia.core.models import Author
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store, profile_store
 
     conn = db.connect(tmp_path / "u.db")
     try:
-        person_id = repo.upsert_person(conn, Author(name="Ada Both", idx=0, openalex_id="A7"))
-        repo.store_institution_for(
+        person_id = person_store.upsert_person(
+            conn, Author(name="Ada Both", idx=0, openalex_id="A7")
+        )
+        profile_store.store_institution_for(
             conn,
             person_id,
             name="Spinoff Inc",
@@ -275,7 +281,7 @@ def test_an_academic_role_outranks_an_industry_one(tmp_path):
             year_from=2018,
             is_current=True,
         )
-        repo.store_institution_for(
+        profile_store.store_institution_for(
             conn,
             person_id,
             name="McMaster University",
@@ -284,7 +290,7 @@ def test_an_academic_role_outranks_an_industry_one(tmp_path):
             year_from=2016,
             is_current=True,
         )
-        person = repo.load_person(conn, person_id)
+        person = profile_store.load_person(conn, person_id)
         assert person.rank == "associate_professor"
         assert person.stated_title == "Associate Professor"
     finally:

@@ -239,13 +239,13 @@ def _resolve_person(conn: sqlite3.Connection, record: dict[str, Any]) -> str | N
     cannot land the fact on a namesake, which is the only thing the gate exists
     to prevent.
     """
-    from academia.store import repository
+    from academia.store import profile_store
 
     orcid = (record.get("orcid") or "").strip()
     openalex_id = (record.get("openalex_id") or "").strip()
     person_id = (record.get("person_id") or "").strip()
     profile_id = str(record.get("profile_id") or "").strip()
-    column = repository.PROFILE_COLUMNS.get((record.get("system") or "").strip().lower())
+    column = profile_store.PROFILE_COLUMNS.get((record.get("system") or "").strip().lower())
 
     lookups = [("orcid", orcid), ("openalex_id", openalex_id)]
     if column and profile_id:
@@ -370,15 +370,15 @@ def _apply(conn: sqlite3.Connection, table: str, record: dict[str, Any], person_
         )
     elif table == "affiliations":
         from academia.core.models import Affiliation
-        from academia.store import repository
+        from academia.store import profile_store
 
         inst_id = _institution_id(
             conn, record.get("institution", ""), record.get("country_code", "")
         )
-        # Through the repository rather than a second copy of the SQL: an
+        # Through profile_store rather than a second copy of the SQL: an
         # undated affiliation cannot be upserted by ON CONFLICT, and one bug of
         # that shape is enough.
-        repository.record_affiliation(
+        profile_store.record_affiliation(
             conn,
             person_id,
             Affiliation(
@@ -393,11 +393,11 @@ def _apply(conn: sqlite3.Connection, table: str, record: dict[str, Any], person_
             ),
         )
     elif table == "profiles":
-        from academia.store import repository
+        from academia.store import profile_store
 
         system = (record.get("system") or "").strip().lower()
         profile_id = str(record.get("profile_id") or "").strip()
-        column = repository.PROFILE_COLUMNS.get(system)
+        column = profile_store.PROFILE_COLUMNS.get(system)
         if not column or not profile_id:
             # A KeyError here is the import's existing "skip and count" path,
             # which is right: a correction the store cannot apply must not be
@@ -425,7 +425,7 @@ def _apply(conn: sqlite3.Connection, table: str, record: dict[str, Any], person_
         # The provenance row is what makes the fact portable; this is what makes
         # it take effect, because every identity lookup reads `persons`.
         conn.execute(
-            f"UPDATE persons SET {column} = ? WHERE person_id = ?",  # noqa: S608 -- column is a repository.PROFILE_COLUMNS value; the values are bound as ?
+            f"UPDATE persons SET {column} = ? WHERE person_id = ?",  # noqa: S608 -- column is a profile_store.PROFILE_COLUMNS value; the values are bound as ?
             (profile_id, person_id),
         )
     elif table == "education":

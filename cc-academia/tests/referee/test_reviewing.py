@@ -14,8 +14,7 @@ from academia.core.models import Affiliation, Author
 from academia.referee import reviewing
 from academia.referee.policy import load_policy
 from academia.referee.rank import Candidate, Evidence
-from academia.store import db
-from academia.store import repository as repo
+from academia.store import db, manuscript_store, paper_store, person_store, profile_store
 
 TODAY = date(2026, 11, 11)
 
@@ -32,12 +31,12 @@ def policy():
 
 
 def _candidate(conn, name="Erin Imaginary", orcid="0000-0000-0000-0001", evidence=()):
-    pid = repo.upsert_person(conn, Author(name=name, idx=0, orcid=orcid))
-    return Candidate(person=repo.load_person(conn, pid), evidence=list(evidence))
+    pid = person_store.upsert_person(conn, Author(name=name, idx=0, orcid=orcid))
+    return Candidate(person=profile_store.load_person(conn, pid), evidence=list(evidence))
 
 
 def _reviews(conn, person_id, items):
-    repo.set_review_record(
+    manuscript_store.set_review_record(
         conn,
         person_id,
         [
@@ -74,10 +73,10 @@ def test_public_record_counts_and_target_journal(conn, policy):
             ("issn:1234-5678", "Journal of Examples", "2019"),
         ],
     )
-    repo.record_output(
+    paper_store.record_output(
         conn, candidate.person.person_id, {2026: 4, 2023: 3, 2015: 9}, source="openalex"
     )
-    candidate.person = repo.load_person(conn, candidate.person.person_id)
+    candidate.person = profile_store.load_person(conn, candidate.person.person_id)
 
     out = reviewing.signals(conn, candidate, policy, ms_id="ms-1", today=TODAY, harvested=True)
     assert out["found_by"] == "ours"
@@ -106,11 +105,13 @@ def test_checked_but_empty_record_reads_zero_public(conn, policy):
 def test_invitation_load_and_status(conn, policy):
     candidate = _candidate(conn)
     pid = candidate.person.person_id
-    repo.record_invitation(conn, pid, "ms-old", invited_at="2026-03-01", responded=None)
-    repo.record_invitation(
+    manuscript_store.record_invitation(conn, pid, "ms-old", invited_at="2026-03-01", responded=None)
+    manuscript_store.record_invitation(
         conn, pid, "ms-1", invited_at="2026-10-01", responded=True, accepted=False
     )
-    repo.record_invitation(conn, pid, "ms-ancient", invited_at="2020-01-01", responded=True)
+    manuscript_store.record_invitation(
+        conn, pid, "ms-ancient", invited_at="2020-01-01", responded=True
+    )
     out = reviewing.signals(conn, candidate, policy, ms_id="ms-1", today=TODAY, harvested=True)
     assert out["invitation_status"] == "declined"
     assert out["invitations_last_12_months"] == 2
@@ -120,11 +121,11 @@ def test_invitation_load_and_status(conn, policy):
 def test_returned_review_status_comes_from_the_editorial_import(conn, policy):
     candidate = _candidate(conn)
     pid = candidate.person.person_id
-    repo.record_invitation(
+    manuscript_store.record_invitation(
         conn, pid, "ms-1", invited_at="2026-10-01", responded=True, accepted=True
     )
     assert reviewing.invitation_status(conn, pid, "ms-1") == "agreed"
-    repo.replace_editorial_invitations(
+    manuscript_store.replace_editorial_invitations(
         conn,
         "ms-1",
         [
@@ -143,8 +144,8 @@ def test_suspicious_record_is_a_hint_only(conn, policy):
     candidate = _candidate(conn)
     pid = candidate.person.person_id
     _reviews(conn, pid, [("issn:1", "J", "2026-01-01")] * 1)
-    repo.record_email(conn, pid, "someone@" + "gmail.com", source="reviewer_locator")
-    repo.replace_locator_suggestions(
+    person_store.record_email(conn, pid, "someone@" + "gmail.com", source="reviewer_locator")
+    manuscript_store.replace_locator_suggestions(
         conn,
         "ms-1",
         [
@@ -181,9 +182,9 @@ def test_many_countries_also_trip_the_hint(conn, policy):
     candidate = _candidate(conn)
     pid = candidate.person.person_id
     _reviews(conn, pid, [("issn:1", "J", "2026-01-01")] * 30)
-    repo.record_output(conn, pid, {2025: 5}, source="openalex")
-    repo.record_email(conn, pid, "x@uni.example.edu", source="institutional_profile")
-    person = repo.load_person(conn, pid)
+    paper_store.record_output(conn, pid, {2025: 5}, source="openalex")
+    person_store.record_email(conn, pid, "x@uni.example.edu", source="institutional_profile")
+    person = profile_store.load_person(conn, pid)
     person.affiliations = [
         Affiliation(inst_id=f"i{c}", institution=c, country_code=c, is_current=True)
         for c in ("AA", "BB", "CC")

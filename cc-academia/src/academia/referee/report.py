@@ -30,7 +30,7 @@ from academia.referee.emails import EmailFinding
 from academia.referee.policy import Policy
 from academia.referee.profile import Profile
 from academia.referee.rank import Candidate
-from academia.store import repository as repo
+from academia.store import manuscript_store, person_store
 
 EXPORT_COLUMNS = (
     "rank",
@@ -287,7 +287,7 @@ def _export_record(conn: sqlite3.Connection, row: Row) -> dict[str, object]:
     years = [item.year for item in candidate.evidence if item.year]
     verdict = candidate.verdict
     findings = verdict.findings if verdict else []
-    invitations = repo.invitation_history(conn, person.person_id)
+    invitations = manuscript_store.invitation_history(conn, person.person_id)
     education = person.education
     components = candidate.components
     institutions = [
@@ -324,7 +324,7 @@ def _export_record(conn: sqlite3.Connection, row: Row) -> dict[str, object]:
             "selected": item["email"] == row.email.email,
             "affiliation_domain": email_affiliation_domain(person, item["email"]),
         }
-        for item in repo.emails_of(conn, person.person_id)
+        for item in person_store.emails_of(conn, person.person_id)
     ]
     evidence_records = [
         {
@@ -833,7 +833,7 @@ def render_dossier(conn: sqlite3.Connection, row: Row) -> str:
             out.append(f"- {note}")
         out.append("")
 
-    history = repo.invitation_history(conn, person.person_id)
+    history = manuscript_store.invitation_history(conn, person.person_id)
     if history:
         out.append("## Previous invitations")
         out.append("")
@@ -877,8 +877,8 @@ def render_editorial(
     ``None`` when no page was imported: the editorial system is the only
     source of these, and an empty sheet would read as "nobody invited".
     """
-    invitations = repo.editorial_invitations(conn, ms_id)
-    imported = repo.editorial_import(conn, ms_id)
+    invitations = manuscript_store.editorial_invitations(conn, ms_id)
+    imported = manuscript_store.editorial_import(conn, ms_id)
     if not invitations and not imported:
         return None
     pool = {row.candidate.person.person_id for row in rows}
@@ -921,7 +921,10 @@ def render_editorial(
 
 def render_works(conn: sqlite3.Connection, ms_id: str, rows: list[Row]) -> str:
     """The works behind each candidate: this run's closest first, then the Locator's."""
-    locator = {item["person_id"]: item["data"] for item in repo.locator_suggestions(conn, ms_id)}
+    locator = {
+        item["person_id"]: item["data"]
+        for item in manuscript_store.locator_suggestions(conn, ms_id)
+    }
     records = []
     for row in rows:
         person = row.candidate.person

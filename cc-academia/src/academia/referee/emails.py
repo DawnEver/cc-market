@@ -22,7 +22,7 @@ from typing import Any
 
 from academia.core import log
 from academia.core.models import Person
-from academia.store import repository as repo
+from academia.store import person_store
 
 EMAIL_SOURCES = (
     "published_corresponding",
@@ -323,7 +323,7 @@ def report_emails(
     }
     alternates: dict[str, EmailFinding] = {}
     for pid in person_ids:
-        stored = repo.emails_of(conn, pid)
+        stored = person_store.emails_of(conn, pid)
         if not emails.get(pid, EmailFinding()).email and stored:
             emails[pid] = _stored_finding(stored[0])
         chosen = emails.get(pid, EmailFinding()).email

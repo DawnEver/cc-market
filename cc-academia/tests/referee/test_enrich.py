@@ -10,8 +10,7 @@ from academia.core import extras
 from academia.core.models import Author, Person
 from academia.documents import pdf as ingest_pdf
 from academia.referee import enrich
-from academia.store import db
-from academia.store import repository as repo
+from academia.store import db, manuscript_store, person_store, profile_store
 
 FIRST_PAGE = """
 IEEE TRANSACTIONS ON INDUSTRIAL ELECTRONICS, VOL. 73, NO. 4, APRIL 2026
@@ -381,10 +380,10 @@ class _Reviews:
 
 
 def _reviewer(conn) -> Person:
-    pid = repo.upsert_person(
+    pid = person_store.upsert_person(
         conn, Author(name="Erin Imaginary", idx=0, orcid="0000-0000-0000-0001")
     )
-    return repo.load_person(conn, pid)
+    return profile_store.load_person(conn, pid)
 
 
 def test_public_reviews_are_stored_with_journal_names(conn, monkeypatch):
@@ -400,7 +399,7 @@ def test_public_reviews_are_stored_with_journal_names(conn, monkeypatch):
         ]
     )
     enrich.enrich_reviews(conn, person, source=client)
-    check, rows = repo.review_record(conn, person.person_id)
+    check, rows = manuscript_store.review_record(conn, person.person_id)
     assert check["source"] == "orcid"
     assert check["source_url"] == "https://orcid.org/0000-0000-0000-0001"
     assert [(r["journal"], r["completed"]) for r in rows] == [
@@ -412,17 +411,19 @@ def test_public_reviews_are_stored_with_journal_names(conn, monkeypatch):
 def test_reviews_are_unknown_without_a_readable_record(conn):
     person = _reviewer(conn)
     enrich.enrich_reviews(conn, person, source=_Reviews(None))
-    assert repo.review_record(conn, person.person_id) == (None, [])
+    assert manuscript_store.review_record(conn, person.person_id) == (None, [])
 
-    nameless = repo.load_person(conn, repo.upsert_person(conn, Author(name="No Orcid", idx=0)))
+    nameless = profile_store.load_person(
+        conn, person_store.upsert_person(conn, Author(name="No Orcid", idx=0))
+    )
     client = _Reviews([])
     enrich.enrich_reviews(conn, nameless, source=client)
     assert client.calls == 0
-    assert repo.review_record(conn, nameless.person_id)[0] is None
+    assert manuscript_store.review_record(conn, nameless.person_id)[0] is None
 
 
 def test_an_empty_public_record_is_recorded_as_checked(conn):
     person = _reviewer(conn)
     enrich.enrich_reviews(conn, person, source=_Reviews([]))
-    check, rows = repo.review_record(conn, person.person_id)
+    check, rows = manuscript_store.review_record(conn, person.person_id)
     assert check is not None and rows == []

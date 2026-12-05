@@ -27,7 +27,7 @@ from academia.core.models import Person
 from academia.core.text import normalize_name, normalize_title
 from academia.referee.policy import Policy, excluded_names
 from academia.referee.profile import Profile
-from academia.store import repository as repo
+from academia.store import manuscript_store, paper_store, person_store
 
 BLOCK = "BLOCK"
 REVIEW = "REVIEW"
@@ -174,13 +174,13 @@ def identify_authors(
     identities: list[AuthorIdentity] = []
     for name, orcid in authors:
         if orcid:
-            person_id = repo.person_by_orcid(conn, orcid)
+            person_id = person_store.person_by_orcid(conn, orcid)
             if person_id is not None:
                 identities.append(AuthorIdentity(name, person_id, "orcid"))
                 continue
         identities.extend(
             AuthorIdentity(name, row["person_id"], "name")
-            for row in repo.find_person_by_name(conn, name)
+            for row in person_store.find_person_by_name(conn, name)
         )
 
     # An identified author is not also a guess about the same person.
@@ -224,7 +224,7 @@ def _coauthorship(
     # Inclusive window: coauthor_years = 5 means the five years ending with the
     # submission year, not six.
     cutoff = (context.year or 0) - policy.coauthor_years + 1
-    edges = {row["other"]: row for row in repo.coauthors_of(conn, person.person_id)}
+    edges = {row["other"]: row for row in paper_store.coauthors_of(conn, person.person_id)}
 
     ordered = [(pid, "identity") for pid in context.author_person_ids]
     ordered += [(pid, "name") for pid in supposed]
@@ -374,7 +374,7 @@ def _citation_density(
     """
     if not context.referenced_paper_ids:
         return []
-    own = {row["paper_id"] for row in repo.papers_of(conn, person.person_id, limit=500)}
+    own = {row["paper_id"] for row in paper_store.papers_of(conn, person.person_id, limit=500)}
     hits = own & set(context.referenced_paper_ids)
     if len(hits) >= policy.heavy_citation_threshold:
         return [
@@ -430,7 +430,7 @@ def evaluate(
 def persist(conn: sqlite3.Connection, run_id: str, verdict: Verdict) -> None:
     """Record the audit trail, including a clean bill of health."""
     if not verdict.findings:
-        repo.record_coi(
+        manuscript_store.record_coi(
             conn,
             run_id,
             verdict.person_id,
@@ -440,7 +440,7 @@ def persist(conn: sqlite3.Connection, run_id: str, verdict: Verdict) -> None:
         )
         return
     for finding in verdict.findings:
-        repo.record_coi(
+        manuscript_store.record_coi(
             conn,
             run_id,
             verdict.person_id,
@@ -459,7 +459,7 @@ def manuscript_context(conn: sqlite3.Connection, profile: Profile, year: int) ->
     built. Identified authors are written back so a re-run and the dossiers
     agree on them.
     """
-    author_rows = repo.manuscript_authors(conn, profile.manuscript_id)
+    author_rows = manuscript_store.manuscript_authors(conn, profile.manuscript_id)
     names = [r["name"] for r in author_rows] or profile.author_names
     orcids = dict(zip(profile.author_names, profile.author_orcids, strict=False))
     recorded = [r["person_id"] for r in author_rows if r["person_id"]]
@@ -469,7 +469,7 @@ def manuscript_context(conn: sqlite3.Connection, profile: Profile, year: int) ->
     possible = [i.person_id for i in identities if not i.certain]
     for identity in identities:
         if identity.certain:
-            repo.add_manuscript_author(
+            manuscript_store.add_manuscript_author(
                 conn,
                 profile.manuscript_id,
                 name=identity.name,

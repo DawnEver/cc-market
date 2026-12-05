@@ -15,8 +15,7 @@ import pytest
 
 from academia.core import paths
 from academia.core.models import Author, Education, Institution
-from academia.store import db, facts
-from academia.store import repository as repo
+from academia.store import db, facts, manuscript_store, person_store, profile_store
 
 
 @pytest.fixture()
@@ -34,19 +33,19 @@ def other(tmp_path):
 
 
 def a_person(connection, *, name="Candidate", orcid="0000-0001-2345-6789") -> str:
-    return repo.upsert_person(
+    return person_store.upsert_person(
         connection, Author(name=name, idx=0, orcid=orcid, openalex_id="A" + orcid[-4:])
     )
 
 
 def with_facts(connection, person_id: str) -> None:
-    repo.record_invitation(
+    manuscript_store.record_invitation(
         connection, person_id, "ms-1", invited_at="2026-01-01", responded=True, accepted=False
     )
-    repo.set_stated_rank(
+    profile_store.set_stated_rank(
         connection, person_id, "professor", source_url="https://uni.example/staff/x"
     )
-    repo.record_email(
+    person_store.record_email(
         connection,
         person_id,
         email="x@uni.example",
@@ -54,7 +53,7 @@ def with_facts(connection, person_id: str) -> None:
         source_url="https://uni.example/staff/x",
         confidence=0.9,
     )
-    repo.store_institution_for(
+    profile_store.store_institution_for(
         connection,
         person_id,
         name="University of Somewhere",
@@ -63,7 +62,7 @@ def with_facts(connection, person_id: str) -> None:
         source="agent_lookup",
         source_url="https://uni.example/staff/x",
     )
-    repo.record_profile(
+    profile_store.record_profile(
         connection,
         person_id,
         "7001234567",
@@ -71,8 +70,8 @@ def with_facts(connection, person_id: str) -> None:
         source_url="https://www.scopus.com/authid/detail.uri?authorId=7001234567",
     )
     built = Institution.build(name="Doctorate Uni")
-    repo.upsert_institution(connection, built)
-    repo.record_education(
+    profile_store.upsert_institution(connection, built)
+    profile_store.record_education(
         connection,
         person_id,
         Education(
@@ -104,15 +103,15 @@ def test_a_second_machine_gains_every_non_derivable_fact(conn, other, tmp_path):
         "profiles": 1,
     }
 
-    person = repo.load_person(other, person_id)
+    person = profile_store.load_person(other, person_id)
     assert person is not None
     assert person.rank == "professor"
     assert person.rank_source.endswith("/staff/x")
     assert person.country_code == "GB"
     assert person.phd_year == 2015
     assert person.scopus_id == "7001234567"
-    assert repo.emails_of(other, person_id)[0]["email"] == "x@uni.example"
-    assert len(repo.invitation_history(other, person_id)) == 1
+    assert person_store.emails_of(other, person_id)[0]["email"] == "x@uni.example"
+    assert len(manuscript_store.invitation_history(other, person_id)) == 1
 
 
 def test_the_database_is_never_part_of_what_travels(conn, tmp_path):
@@ -127,7 +126,7 @@ def test_the_database_is_never_part_of_what_travels(conn, tmp_path):
 def test_only_verified_affiliations_travel(conn, tmp_path):
     """An OpenAlex affiliation comes back on its own; shipping it is noise."""
     person_id = a_person(conn)
-    repo.store_institution_for(
+    profile_store.store_institution_for(
         conn,
         person_id,
         name="Guessed University",
@@ -162,8 +161,8 @@ def test_importing_twice_changes_nothing_the_second_time(conn, other, tmp_path):
     facts.import_(other, tmp_path / "shared")
     facts.import_(other, tmp_path / "shared")
 
-    assert len(repo.invitation_history(other, person_id)) == 1
-    assert len(repo.emails_of(other, person_id)) == 1
+    assert len(manuscript_store.invitation_history(other, person_id)) == 1
+    assert len(person_store.emails_of(other, person_id)) == 1
 
 
 def test_a_conflicted_copy_is_read_rather_than_lost(conn, other, tmp_path):
@@ -181,7 +180,7 @@ def test_a_conflicted_copy_is_read_rather_than_lost(conn, other, tmp_path):
 
     facts.import_(other, shared)
 
-    assert {row["email"] for row in repo.emails_of(other, person_id)} == {
+    assert {row["email"] for row in person_store.emails_of(other, person_id)} == {
         "x@uni.example",
         "second@uni.example",
     }
@@ -217,13 +216,13 @@ def test_a_fact_about_an_unidentifiable_person_is_skipped_not_guessed(other, tmp
 def test_an_import_never_blanks_a_source_url(conn, other, tmp_path):
     """Importing an older export must not undo what this machine already knows."""
     person_id = a_person(conn)
-    repo.record_email(
+    person_store.record_email(
         conn, person_id, email="x@uni.example", source="orcid_public", source_url="", confidence=0.7
     )
     facts.export(conn, tmp_path / "shared")
 
     a_person(other)
-    repo.record_email(
+    person_store.record_email(
         other,
         person_id,
         email="x@uni.example",
@@ -233,7 +232,7 @@ def test_an_import_never_blanks_a_source_url(conn, other, tmp_path):
     )
     facts.import_(other, tmp_path / "shared")
 
-    row = repo.emails_of(other, person_id)[0]
+    row = person_store.emails_of(other, person_id)[0]
     assert row["source_url"] == "https://uni.example/staff/x"
     assert row["confidence"] == 0.9
 
@@ -265,10 +264,10 @@ def test_an_undated_affiliation_is_updated_not_duplicated(conn):
     from academia.core.models import Affiliation
 
     person_id = a_person(conn)
-    repo.upsert_institution(conn, Institution.build(name="Somewhere"))
+    profile_store.upsert_institution(conn, Institution.build(name="Somewhere"))
     inst_id = Institution.build(name="Somewhere").inst_id
     for _ in range(5):
-        repo.record_affiliation(
+        profile_store.record_affiliation(
             conn,
             person_id,
             Affiliation(
@@ -341,28 +340,32 @@ def test_a_matched_profile_does_not_travel_but_a_stated_one_does(conn, tmp_path)
     search settled has no provenance row and stays out of the portable set. Only
     a profile somebody decided travels — which is the whole point of the set.
     """
-    matched = repo.upsert_person(conn, Author(name="Matched", idx=0, scopus_id="111"))
-    stated = repo.upsert_person(conn, Author(name="Stated", idx=1, orcid="0000-0002-1825-0097"))
-    repo.record_profile(conn, stated, "222")
+    matched = person_store.upsert_person(conn, Author(name="Matched", idx=0, scopus_id="111"))
+    stated = person_store.upsert_person(
+        conn, Author(name="Stated", idx=1, orcid="0000-0002-1825-0097")
+    )
+    profile_store.record_profile(conn, stated, "222")
 
     facts.export(conn, tmp_path / "shared")
     written = (tmp_path / "shared" / paths.device_id() / "profiles.jsonl").read_text("utf-8")
 
     assert json.loads(written.strip())["profile_id"] == "222"
-    assert repo.load_person(conn, matched).scopus_id == "111"
+    assert profile_store.load_person(conn, matched).scopus_id == "111"
     assert "111" not in written
 
 
 def test_a_correction_overrides_a_profile_a_search_had_settled(conn, tmp_path):
-    person_id = repo.upsert_person(conn, Author(name="Person", idx=0, scopus_id="111"))
-    repo.record_profile(conn, person_id, "222", source_url="https://www.scopus.com/authid/222")
-    assert repo.load_person(conn, person_id).scopus_id == "222"
+    person_id = person_store.upsert_person(conn, Author(name="Person", idx=0, scopus_id="111"))
+    profile_store.record_profile(
+        conn, person_id, "222", source_url="https://www.scopus.com/authid/222"
+    )
+    assert profile_store.load_person(conn, person_id).scopus_id == "222"
 
     facts.export(conn, tmp_path / "shared")
     other = db.connect(tmp_path / "b.db")
     try:
         facts.import_(other, tmp_path / "shared")
-        assert repo.load_person(other, person_id).scopus_id == "222"
+        assert profile_store.load_person(other, person_id).scopus_id == "222"
     finally:
         other.close()
 

@@ -13,8 +13,7 @@ import pytest
 
 from academia.core.models import Author, Paper, Person
 from academia.referee import contact
-from academia.store import db
-from academia.store import repository as repo
+from academia.store import db, paper_store, person_store, profile_store
 from conftest import extra
 
 
@@ -151,7 +150,7 @@ def _paper_with_author(conn, paper_id, person_name, *, corresponding, landing):
     paper.authors = [
         Author(name=person_name, idx=0, orcid="0000-0002-1825-0097", is_corresponding=corresponding)
     ]
-    repo.ingest_paper(conn, paper)
+    paper_store.ingest_paper(conn, paper)
     return paper
 
 
@@ -159,9 +158,11 @@ def test_email_is_taken_from_the_candidates_own_paper(conn):
     _paper_with_author(
         conn, "p1", "Guohai Liu", corresponding=True, landing="https://doi.org/10.1/x"
     )
-    person = repo.load_person(
+    person = profile_store.load_person(
         conn,
-        repo.upsert_person(conn, Author(name="Guohai Liu", idx=0, orcid="0000-0002-1825-0097")),
+        person_store.upsert_person(
+            conn, Author(name="Guohai Liu", idx=0, orcid="0000-0002-1825-0097")
+        ),
     )
 
     finding = contact.email_from_publications(conn, person, fetcher=lambda url: SPRINGER_PAGE)
@@ -176,9 +177,11 @@ def test_a_co_authors_address_is_not_attributed_to_the_candidate(conn):
     _paper_with_author(
         conn, "p1", "Wenxiang Zhao", corresponding=False, landing="https://doi.org/10.1/x"
     )
-    person = repo.load_person(
+    person = profile_store.load_person(
         conn,
-        repo.upsert_person(conn, Author(name="Wenxiang Zhao", idx=0, orcid="0000-0002-1825-0097")),
+        person_store.upsert_person(
+            conn, Author(name="Wenxiang Zhao", idx=0, orcid="0000-0002-1825-0097")
+        ),
     )
 
     finding = contact.email_from_publications(conn, person, fetcher=lambda url: SPRINGER_PAGE)
@@ -190,8 +193,11 @@ def test_named_non_corresponding_author_address_has_its_own_source(conn):
     _paper_with_author(
         conn, "p1", "Yang Lu", corresponding=False, landing="https://example.edu/paper"
     )
-    person = repo.load_person(
-        conn, repo.upsert_person(conn, Author(name="Yang Lu", idx=0, orcid="0000-0002-1825-0097"))
+    person = profile_store.load_person(
+        conn,
+        person_store.upsert_person(
+            conn, Author(name="Yang Lu", idx=0, orcid="0000-0002-1825-0097")
+        ),
     )
 
     finding = contact.email_from_publications(
@@ -215,10 +221,12 @@ def test_unique_given_name_student_id_is_attributed_to_paper_author(conn):
             Author(name="Nura Haladu", idx=2),
         ],
     )
-    repo.ingest_paper(conn, paper)
-    person = repo.load_person(
+    paper_store.ingest_paper(conn, paper)
+    person = profile_store.load_person(
         conn,
-        repo.upsert_person(conn, Author(name="Isiaka Shuaibu", idx=1, orcid="0000-0002-1825-0097")),
+        person_store.upsert_person(
+            conn, Author(name="Isiaka Shuaibu", idx=1, orcid="0000-0002-1825-0097")
+        ),
     )
 
     finding = contact.email_from_publications(
@@ -242,10 +250,12 @@ def test_unique_one_character_full_name_typo_is_attributed(conn):
             Author(name="Yangyang Sun", idx=2),
         ],
     )
-    repo.ingest_paper(conn, paper)
-    person = repo.load_person(
+    paper_store.ingest_paper(conn, paper)
+    person = profile_store.load_person(
         conn,
-        repo.upsert_person(conn, Author(name="Wei Wang", idx=0, orcid="0000-0002-1825-0097")),
+        person_store.upsert_person(
+            conn, Author(name="Wei Wang", idx=0, orcid="0000-0002-1825-0097")
+        ),
     )
 
     finding = contact.email_from_publications(
@@ -269,13 +279,17 @@ def test_a_sole_address_is_not_assigned_to_the_wrong_co_corresponding_author(con
             Author(name="Chunhua Liu", idx=1, orcid="0000-0001-0000-0002", is_corresponding=True),
         ],
     )
-    repo.ingest_paper(conn, paper)
-    person_id = repo.upsert_person(
+    paper_store.ingest_paper(conn, paper)
+    person_id = person_store.upsert_person(
         conn, Author(name="Chunhua Liu", idx=1, orcid="0000-0001-0000-0002")
     )
-    repo.upsert_person(conn, Author(name="Chun Hua Liu", idx=1, orcid="0000-0001-0000-0002"))
-    repo.upsert_person(conn, Author(name="Chun-Hua Liu", idx=1, orcid="0000-0001-0000-0002"))
-    person = repo.load_person(conn, person_id)
+    person_store.upsert_person(
+        conn, Author(name="Chun Hua Liu", idx=1, orcid="0000-0001-0000-0002")
+    )
+    person_store.upsert_person(
+        conn, Author(name="Chun-Hua Liu", idx=1, orcid="0000-0001-0000-0002")
+    )
+    person = profile_store.load_person(conn, person_id)
 
     finding = contact.email_from_publications(
         conn,
@@ -290,8 +304,11 @@ def test_papers_where_the_candidate_corresponded_are_tried_first(conn):
     """Fetches cost a second each; the paper most likely to carry their address wins."""
     _paper_with_author(conn, "p1", "Ada Lead", corresponding=False, landing="https://a/1")
     _paper_with_author(conn, "p2", "Ada Lead", corresponding=True, landing="https://a/2")
-    person = repo.load_person(
-        conn, repo.upsert_person(conn, Author(name="Ada Lead", idx=0, orcid="0000-0002-1825-0097"))
+    person = profile_store.load_person(
+        conn,
+        person_store.upsert_person(
+            conn, Author(name="Ada Lead", idx=0, orcid="0000-0002-1825-0097")
+        ),
     )
 
     order = []
@@ -302,8 +319,11 @@ def test_papers_where_the_candidate_corresponded_are_tried_first(conn):
 
 def test_nothing_is_fetched_without_a_landing_page(conn):
     _paper_with_author(conn, "p1", "Ada Lead", corresponding=True, landing="")
-    person = repo.load_person(
-        conn, repo.upsert_person(conn, Author(name="Ada Lead", idx=0, orcid="0000-0002-1825-0097"))
+    person = profile_store.load_person(
+        conn,
+        person_store.upsert_person(
+            conn, Author(name="Ada Lead", idx=0, orcid="0000-0002-1825-0097")
+        ),
     )
 
     calls = []
@@ -327,11 +347,11 @@ def test_lookup_worklist_names_who_is_missing_and_where_they_work(conn):
     and the tool's job is to hand over an actionable list rather than a column
     of "not found".
     """
-    person_id = repo.upsert_person(conn, Author(name="Guohai Liu", idx=0, openalex_id="A9"))
-    repo.store_institution_for(
+    person_id = person_store.upsert_person(conn, Author(name="Guohai Liu", idx=0, openalex_id="A9"))
+    profile_store.store_institution_for(
         conn, person_id, name="Jiangsu University", country_code="CN", is_current=True
     )
-    person = repo.load_person(conn, person_id)
+    person = profile_store.load_person(conn, person_id)
 
     items = contact.lookup_worklist([person])
 
@@ -343,11 +363,11 @@ def test_lookup_worklist_names_who_is_missing_and_where_they_work(conn):
 
 
 def test_a_candidate_with_nothing_missing_drops_off_the_worklist(conn):
-    person_id = repo.upsert_person(conn, Author(name="Ada Found", idx=0, openalex_id="A1"))
-    repo.store_institution_for(
+    person_id = person_store.upsert_person(conn, Author(name="Ada Found", idx=0, openalex_id="A1"))
+    profile_store.store_institution_for(
         conn, person_id, name="Uni", role="Professor", is_current=True, source="orcid"
     )
-    person = repo.load_person(conn, person_id)
+    person = profile_store.load_person(conn, person_id)
 
     assert contact.lookup_worklist([person], resolved={person_id}) == []
 
@@ -665,9 +685,11 @@ def test_an_unrecognised_rank_is_refused_rather_than_ignored(tmp_path):
 
 
 def test_the_worklist_says_what_each_candidate_is_missing(conn):
-    person_id = repo.upsert_person(conn, Author(name="Ada Gap", idx=0, openalex_id="A8"))
-    repo.store_institution_for(conn, person_id, name="Uni", country_code="GB", is_current=True)
-    person = repo.load_person(conn, person_id)
+    person_id = person_store.upsert_person(conn, Author(name="Ada Gap", idx=0, openalex_id="A8"))
+    profile_store.store_institution_for(
+        conn, person_id, name="Uni", country_code="GB", is_current=True
+    )
+    person = profile_store.load_person(conn, person_id)
 
     items = contact.lookup_worklist([person])
 
@@ -675,8 +697,8 @@ def test_the_worklist_says_what_each_candidate_is_missing(conn):
 
 
 def test_a_candidate_needing_only_a_position_says_so(conn):
-    person_id = repo.upsert_person(conn, Author(name="Ada Mail", idx=0, openalex_id="A9"))
-    person = repo.load_person(conn, person_id)
+    person_id = person_store.upsert_person(conn, Author(name="Ada Mail", idx=0, openalex_id="A9"))
+    person = profile_store.load_person(conn, person_id)
 
     items = contact.lookup_worklist([person], resolved={person_id})
 
@@ -713,7 +735,9 @@ def test_a_footnote_printed_only_in_the_pdf_is_still_found():
 
 
 def test_publication_lookup_honours_the_configured_paper_budget(conn):
-    person_id = repo.upsert_person(conn, Author(name="Ada Budget", idx=0, openalex_id="A-budget"))
+    person_id = person_store.upsert_person(
+        conn, Author(name="Ada Budget", idx=0, openalex_id="A-budget")
+    )
     for index in range(2):
         paper = Paper.build(
             title=f"Paper {index}",
@@ -723,8 +747,8 @@ def test_publication_lookup_honours_the_configured_paper_budget(conn):
             year=2026 - index,
         )
         paper.authors = [Author(name="Ada Budget", idx=0, openalex_id="A-budget")]
-        repo.ingest_paper(conn, paper)
-    person = repo.load_person(conn, person_id)
+        paper_store.ingest_paper(conn, paper)
+    person = profile_store.load_person(conn, person_id)
     calls = []
 
     contact.email_from_publications(
@@ -738,7 +762,7 @@ def test_publication_lookup_honours_the_configured_paper_budget(conn):
 
 
 def test_corresponding_author_accepts_the_sole_opaque_address(conn):
-    person_id = repo.upsert_person(
+    person_id = person_store.upsert_person(
         conn, Author(name="Ada Researcher", idx=0, openalex_id="A-opaque")
     )
     paper = Paper.build(
@@ -750,8 +774,8 @@ def test_corresponding_author_accepts_the_sole_opaque_address(conn):
     paper.authors = [
         Author(name="Ada Researcher", idx=0, openalex_id="A-opaque", is_corresponding=True)
     ]
-    repo.ingest_paper(conn, paper)
-    person = repo.load_person(conn, person_id)
+    paper_store.ingest_paper(conn, paper)
+    person = profile_store.load_person(conn, person_id)
 
     finding = contact.email_from_publications(
         conn,
@@ -851,13 +875,12 @@ def test_a_package_version_is_not_an_address():
 def test_oa_pdf_urls_are_hydrated_in_one_batch(tmp_path):
     from academia.core.models import Author, Paper
     from academia.referee.contact import hydrate_open_access_pdfs
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, paper_store
 
     conn = db.connect(tmp_path / "oa.db")
     author = Author(name="Ada Researcher", idx=0, openalex_id="A1")
     paper = Paper.build(title="A paper", source="openalex", doi="10.1/A", authors=[author])
-    repo.ingest_paper(conn, paper)
+    paper_store.ingest_paper(conn, paper)
     person_id = conn.execute("SELECT person_id FROM authorships").fetchone()[0]
 
     changed = hydrate_open_access_pdfs(
@@ -867,12 +890,14 @@ def test_oa_pdf_urls_are_hydrated_in_one_batch(tmp_path):
     )
 
     assert changed == 1
-    assert repo.get_paper(conn, paper.paper_id)["pdf_url"] == "https://repo.example/a.pdf"
+    assert paper_store.get_paper(conn, paper.paper_id)["pdf_url"] == "https://repo.example/a.pdf"
 
 
 def test_recent_publications_are_loaded_by_stable_author_id(conn):
-    person_id = repo.upsert_person(conn, Author(name="Ada Researcher", idx=0, openalex_id="A123"))
-    person = repo.load_person(conn, person_id)
+    person_id = person_store.upsert_person(
+        conn, Author(name="Ada Researcher", idx=0, openalex_id="A123")
+    )
+    person = profile_store.load_person(conn, person_id)
     seen = {}
 
     def load(author_id, **kwargs):
@@ -899,15 +924,14 @@ def test_an_editor_supplied_url_is_read_even_when_an_address_is_already_stored(t
     """
     from academia.core.models import Author
     from academia.referee.email_discovery import discover_email
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store
 
     conn = db.connect(tmp_path / "e.db")
-    person_id = repo.upsert_person(
+    person_id = person_store.upsert_person(
         conn, Author(name="Zaixin Song", idx=0, orcid="0000-0002-0599-3350")
     )
     person = Person(person_id=person_id, display_name="Zaixin Song")
-    repo.record_email(
+    person_store.record_email(
         conn,
         person_id,
         "zaixisong2@cityu.edu.hk.example",
@@ -989,9 +1013,9 @@ def test_a_supplied_orcid_url_uses_the_public_contact_api(conn):
     from academia.core.models import Author
     from academia.referee.email_discovery import discover_email
     from academia.sources.orcid import Contact
-    from academia.store import repository as repo
+    from academia.store import person_store
 
-    person_id = repo.upsert_person(conn, Author(name="Eric Ho Tatt Wei", idx=0))
+    person_id = person_store.upsert_person(conn, Author(name="Eric Ho Tatt Wei", idx=0))
     person = Person(person_id=person_id, display_name="Eric Ho Tatt Wei")
 
     class PublicOrcid:
@@ -1013,9 +1037,9 @@ def test_a_supplied_orcid_url_uses_the_public_contact_api(conn):
 def test_an_opaque_email_is_attributed_from_a_unique_nearby_full_name(conn):
     from academia.core.models import Author
     from academia.referee.email_discovery import discover_email
-    from academia.store import repository as repo
+    from academia.store import person_store
 
-    person_id = repo.upsert_person(conn, Author(name="Lianjie Ma", idx=0))
+    person_id = person_store.upsert_person(conn, Author(name="Lianjie Ma", idx=0))
     person = Person(person_id=person_id, display_name="Lianjie Ma")
     page = "Contact: Lianjie Ma E-mail: mlj@mail.neu.edu.cn.example"
 
@@ -1049,11 +1073,10 @@ def test_every_address_found_is_kept_not_only_the_chosen_one(tmp_path):
     """
     from academia.core.models import Author
     from academia.referee.email_discovery import discover_email
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store
 
     conn = db.connect(tmp_path / "both.db")
-    person_id = repo.upsert_person(
+    person_id = person_store.upsert_person(
         conn, Author(name="Zaixin Song", idx=0, orcid="0000-0002-0599-3350")
     )
     person = Person(person_id=person_id, display_name="Zaixin Song")
@@ -1069,7 +1092,7 @@ def test_every_address_found_is_kept_not_only_the_chosen_one(tmp_path):
         extra_urls=list(pages),
     )
 
-    stored = {row["email"] for row in repo.emails_of(conn, person_id)}
+    stored = {row["email"] for row in person_store.emails_of(conn, person_id)}
     assert stored == {"zaixin.song@polyu.edu.hk.example", "zaixisong2@cityu.edu.hk.example"}
 
 
@@ -1083,15 +1106,14 @@ def test_a_settled_address_is_not_re_crawled_every_run(tmp_path, monkeypatch):
     from academia.core.models import Author
     from academia.referee import contact as contact_module
     from academia.referee.email_discovery import discover_email
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store
 
     conn = db.connect(tmp_path / "settled.db")
-    person_id = repo.upsert_person(
+    person_id = person_store.upsert_person(
         conn, Author(name="Ada Researcher", idx=0, orcid="0000-0002-1825-0097")
     )
     person = Person(person_id=person_id, display_name="Ada Researcher")
-    repo.record_email(
+    person_store.record_email(
         conn,
         person_id,
         "ada@uni.edu.example",
@@ -1115,15 +1137,14 @@ def test_a_supplied_url_still_reopens_a_settled_address(tmp_path, monkeypatch):
     from academia.core.models import Author
     from academia.referee import contact as contact_module
     from academia.referee.email_discovery import discover_email
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store
 
     conn = db.connect(tmp_path / "reopen.db")
-    person_id = repo.upsert_person(
+    person_id = person_store.upsert_person(
         conn, Author(name="Zaixin Song", idx=0, orcid="0000-0002-0599-3350")
     )
     person = Person(person_id=person_id, display_name="Zaixin Song")
-    repo.record_email(
+    person_store.record_email(
         conn,
         person_id,
         "zaixisong2@cityu.edu.hk.example",

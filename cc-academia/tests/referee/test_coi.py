@@ -9,8 +9,7 @@ import pytest
 from academia.core.models import Affiliation, Author, Education, Institution, Paper, Person
 from academia.referee import coi
 from academia.referee.policy import load_policy
-from academia.store import db
-from academia.store import repository as repo
+from academia.store import db, manuscript_store, paper_store, person_store
 
 
 @pytest.fixture()
@@ -99,7 +98,7 @@ def _coauthored(conn, year):
         title=f"Joint work {year}", source="openalex", doi=f"10.1/{year}", year=year
     )
     paper.authors = [a, b]
-    _, ids = repo.ingest_paper(conn, paper)
+    _, ids = paper_store.ingest_paper(conn, paper)
     return ids
 
 
@@ -275,7 +274,7 @@ def test_heavy_citation_flags_without_blocking(conn, policy):
     for i in range(4):
         paper = Paper.build(title=f"Prior work {i}", source="openalex", doi=f"10.9/{i}", year=2022)
         paper.authors = [Author(name="Candidate One", idx=0, openalex_id="A-cand")]
-        paper_id, ids = repo.ingest_paper(conn, paper)
+        paper_id, ids = paper_store.ingest_paper(conn, paper)
         referenced.append(paper_id)
         person_ids = ids
 
@@ -298,13 +297,13 @@ def test_every_rule_runs_even_after_the_first_block(conn, policy):
 
 
 def test_a_clean_verdict_still_leaves_an_audit_record(conn, policy):
-    repo.create_manuscript(
+    manuscript_store.create_manuscript(
         conn, ms_id="ms1", journal="tie", title_hash="h", origin_countries=["CN"]
     )
-    repo.create_run(conn, run_id="run1", ms_id="ms1")
-    repo.upsert_person(conn, Author(name="Candidate One", idx=0, openalex_id="A-cand"))
+    manuscript_store.create_run(conn, run_id="run1", ms_id="ms1")
+    person_store.upsert_person(conn, Author(name="Candidate One", idx=0, openalex_id="A-cand"))
     person = make_person(
-        person_id=repo.upsert_person(
+        person_id=person_store.upsert_person(
             conn, Author(name="Candidate One", idx=0, openalex_id="A-cand")
         )
     )
@@ -312,7 +311,7 @@ def test_a_clean_verdict_still_leaves_an_audit_record(conn, policy):
     verdict = coi.evaluate(conn, person, context(), policy)
     coi.persist(conn, "run1", verdict)
 
-    rows = repo.coi_for(conn, "run1", person.person_id)
+    rows = manuscript_store.coi_for(conn, "run1", person.person_id)
     assert len(rows) == 1
     assert rows[0]["status"] == "CLEAR"
     assert "no detected conflict" in rows[0]["evidence_json"]
@@ -446,7 +445,7 @@ def test_an_orcid_identifies_a_submitting_author(conn):
     author = Author(name="Lingyun Shao", idx=0, orcid="0000-0002-6072-0849")
     paper = Paper.build(title="Some work", source="openalex", doi="10.1/x", year=2024)
     paper.authors = [author]
-    repo.ingest_paper(conn, paper)
+    paper_store.ingest_paper(conn, paper)
 
     identities = coi.identify_authors(conn, [("Lingyun Shao", "0000-0002-6072-0849")])
     assert [(i.name, i.how) for i in identities] == [("Lingyun Shao", "orcid")]
@@ -483,12 +482,12 @@ def test_a_homonym_of_an_identified_author_is_not_guessed_at_again(conn):
     known = Author(name="Wei Hua", idx=0, orcid="0000-0001-0000-0001", openalex_id="A-1")
     paper = Paper.build(title="Known work", source="openalex", doi="10.1/k", year=2024)
     paper.authors = [known]
-    repo.ingest_paper(conn, paper)
+    paper_store.ingest_paper(conn, paper)
 
     other = Author(name="Wei Hua", idx=0, openalex_id="A-2")
     second = Paper.build(title="Different Wei Hua", source="openalex", doi="10.1/o", year=2024)
     second.authors = [other]
-    repo.ingest_paper(conn, second)
+    paper_store.ingest_paper(conn, second)
 
     identities = coi.identify_authors(conn, [("Wei Hua", "0000-0001-0000-0001")])
     assert [i.how for i in identities] == ["orcid"]

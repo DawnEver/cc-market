@@ -21,7 +21,7 @@ from academia.core.text import dedupe_records, recency_score, term_overlap, toke
 from academia.referee.profile import Profile
 from academia.referee.rank import Candidate, Evidence
 from academia.sources.base import PaperSource
-from academia.store import repository as repo
+from academia.store import paper_store, person_store, profile_store
 
 #: Relevance weights. Embedding similarity is optional; when it is unavailable
 #: the remaining weights are renormalised rather than silently scoring lower.
@@ -108,7 +108,7 @@ def search_profile(
 
 def store_papers(conn: sqlite3.Connection, papers: list[Paper]) -> int:
     for paper in papers:
-        repo.ingest_paper(conn, paper)
+        paper_store.ingest_paper(conn, paper)
     return len(papers)
 
 
@@ -170,7 +170,7 @@ def _bm25_scores(conn: sqlite3.Connection, profile: Profile, limit: int) -> dict
     if not terms:
         return {}
     try:
-        rows = repo.search_papers(conn, terms, limit=limit)
+        rows = paper_store.search_papers(conn, terms, limit=limit)
     except sqlite3.OperationalError as error:
         # An empty pool reads to an editor as "no reviewers exist". Say what
         # actually happened instead.
@@ -209,12 +209,12 @@ def relevance(
     profile_terms = [*profile.primary_topics, *profile.methods]
     scores: dict[str, float] = {}
     for paper_id, bm in bm25.items():
-        row = repo.get_paper(conn, paper_id)
+        row = paper_store.get_paper(conn, paper_id)
         if row is None:
             continue
         components = {
             "bm25": bm,
-            "terms": term_overlap(repo.paper_terms(conn, paper_id), profile_terms),
+            "terms": term_overlap(paper_store.paper_terms(conn, paper_id), profile_terms),
             "recency": recency_score(row["year"], now_year),
         }
         if embeddings:
@@ -264,7 +264,7 @@ def build_candidates(
     for person_id, evidence in by_person.items():
         if len(evidence) < min_evidence:
             continue
-        person = repo.load_person(conn, person_id)
+        person = profile_store.load_person(conn, person_id)
         if person is None:
             continue
         evidence.sort(key=lambda e: -e.similarity)
@@ -314,10 +314,10 @@ def _evidence_by_person(
     # Two passes over one loop: the top papers become the evidence an editor
     # reads, and every relevant paper becomes the record a counting rule needs.
     for paper_id, similarity in ranked:
-        row = repo.get_paper(conn, paper_id)
+        row = paper_store.get_paper(conn, paper_id)
         if row is None:
             continue
-        for authorship in repo.authors_of_paper(conn, paper_id):
+        for authorship in paper_store.authors_of_paper(conn, paper_id):
             if only is not None and authorship["person_id"] not in only:
                 continue
             item = Evidence(
@@ -358,11 +358,14 @@ def _openalex_id_for(person, client) -> tuple[str, bool]:
     affiliation = person.current_affiliation
     if affiliation is None or not affiliation.institution:
         return "", False
-    key = repo.normalize_institution_key(affiliation.institution)
+    key = profile_store.normalize_institution_key(affiliation.institution)
     agreeing = [
         profile
         for profile in client.search_authors(person.display_name)
-        if any(repo.normalize_institution_key(a.institution) == key for a in profile.affiliations)
+        if any(
+            profile_store.normalize_institution_key(a.institution) == key
+            for a in profile.affiliations
+        )
     ]
     return (agreeing[0].openalex_id if len(agreeing) == 1 else ""), False
 
@@ -383,30 +386,32 @@ def fetch_own_works(conn: sqlite3.Connection, person, client=None) -> list[str]:
         openalex_id, certain = _openalex_id_for(person, client)
         if not openalex_id:
             return []
-        holder = repo.person_by_openalex_id(conn, openalex_id)
+        holder = person_store.person_by_openalex_id(conn, openalex_id)
         if holder is not None and holder != person.person_id:
             log.warn(f"OpenAlex profile {openalex_id} already belongs to another person; skipped")
             return []
-        repo.set_openalex_id(conn, person.person_id, openalex_id)
+        person_store.set_openalex_id(conn, person.person_id, openalex_id)
         works = client.get_author_papers(openalex_id, limit=OWN_WORKS_LIMIT)
     except SourceError as error:
         log.warn(f"own works for {person.display_name} not fetched: {error}")
         return []
     for paper in works:
-        repo.ingest_paper(conn, paper)
+        paper_store.ingest_paper(conn, paper)
     if not certain:
         # Storing the works matched them to this person by the proposed id,
         # which the store reads as an identifier. A name proposed it, so the
         # identity keeps the confidence it had.
-        repo.set_resolution(conn, person.person_id, person.resolution_method, person.confidence)
+        person_store.set_resolution(
+            conn, person.person_id, person.resolution_method, person.confidence
+        )
     return [paper.paper_id for paper in works]
 
 
 def topics_for(conn: sqlite3.Connection, candidate: Candidate, limit: int = 10) -> list[str]:
     """Infer a candidate's research topics from the papers we hold for them."""
     counts: dict[str, int] = {}
-    for row in repo.papers_of(conn, candidate.person.person_id, limit=50):
-        for term in repo.paper_terms(conn, row["paper_id"]):
+    for row in paper_store.papers_of(conn, candidate.person.person_id, limit=50):
+        for term in paper_store.paper_terms(conn, row["paper_id"]):
             counts[term] = counts.get(term, 0) + 1
     ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     return [term for term, _ in ranked[:limit]]

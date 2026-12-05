@@ -23,7 +23,7 @@ from academia.referee.emails import (
     match_email_to_person,
 )
 from academia.sources.orcid import Contact, Orcid
-from academia.store import repository as repo
+from academia.store import person_store
 
 _ORCID_RECORD_URL = "https://orcid.org/{orcid}"
 _ORCID_URL_PATTERN = re.compile(
@@ -225,7 +225,7 @@ def discover_email(
     # a better URL is the documented way to correct an address, and returning
     # here made that impossible: the correction was fetched and matched, and
     # then thrown away because the answer had already been given.
-    for row in repo.emails_of(conn, person.person_id):
+    for row in person_store.emails_of(conn, person.person_id):
         if row["source"] in confidence:
             candidates.append(
                 EmailFinding(
@@ -305,7 +305,7 @@ def discover_email(
     # address and a current staff-page address, both real, and which of them
     # reaches them is a judgement the editor makes at the point of writing.
     for finding in candidates:
-        repo.record_email(
+        person_store.record_email(
             conn,
             person.person_id,
             finding.email,
@@ -329,7 +329,7 @@ def find_email(
     the crawl policy. Without one, only addresses already in the database are
     considered — the function never invents a pattern to fill the gap.
     """
-    stored = repo.emails_of(conn, person.person_id)
+    stored = person_store.emails_of(conn, person.person_id)
     if stored:
         row = stored[0]
         return EmailFinding(
@@ -358,7 +358,7 @@ def find_email(
             source_url=url,
             confidence=EMAIL_CONFIDENCE[source],
         )
-        repo.record_email(
+        person_store.record_email(
             conn,
             person.person_id,
             finding.email,

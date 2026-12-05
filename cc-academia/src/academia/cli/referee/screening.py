@@ -18,7 +18,7 @@ from academia.referee import enrich as enrich_module
 from academia.referee import lookups as lookup_module
 from academia.referee.policy import load_policy
 from academia.referee.workspace import open_workspace
-from academia.store import repository as repo
+from academia.store import manuscript_store, profile_store
 
 # ------------------------------------------------------------------ enrich
 
@@ -127,7 +127,7 @@ def run_enrich(args: argparse.Namespace) -> int:
                 people = [
                     person
                     for row in subset
-                    if (person := repo.load_person(conn, row["person_id"])) is not None
+                    if (person := profile_store.load_person(conn, row["person_id"])) is not None
                 ]
                 contact_module.hydrate_recent_publications(
                     conn,
@@ -139,19 +139,19 @@ def run_enrich(args: argparse.Namespace) -> int:
             except Exception as error:
                 log.warn(f"open-access PDF resolution failed: {error}")
         for row in subset:
-            person = repo.load_person(conn, row["person_id"])
+            person = profile_store.load_person(conn, row["person_id"])
             if person is None:
                 continue
             person = enrich_module.enrich(conn, person)
             if (supplied := supplied_ranks.get(person.person_id)) is not None:
                 rank, rank_source = supplied
-                repo.set_stated_rank(conn, person.person_id, rank, source_url=rank_source)
+                profile_store.set_stated_rank(conn, person.person_id, rank, source_url=rank_source)
                 person.stated_rank, person.rank_source = rank, rank_source
             if (doctorate := supplied_doctorates.get(person.person_id)) is not None:
                 enrich_module.record_doctorate(conn, person, doctorate)
             if (affiliation := supplied_affiliations.get(person.person_id)) is not None:
                 institution, country, source_url = affiliation
-                repo.store_institution_for(
+                profile_store.store_institution_for(
                     conn,
                     person.person_id,
                     name=institution,
@@ -160,7 +160,7 @@ def run_enrich(args: argparse.Namespace) -> int:
                     source="agent_lookup",
                     source_url=source_url,
                 )
-                person = repo.load_person(conn, person.person_id) or person
+                person = profile_store.load_person(conn, person.person_id) or person
             contact = (
                 enrich_module.Contact() if args.no_email else enrich_module.contact_for(person)
             )
@@ -266,24 +266,24 @@ def run_coi(args: argparse.Namespace) -> int:
         # database that is still on the other machine. The profile on disk
         # holds everything the manuscript row needs, and writing it again is a
         # no-op where it already exists.
-        repo.create_manuscript(
+        manuscript_store.create_manuscript(
             conn,
             ms_id=profile.manuscript_id,
             journal=profile.journal,
             title_hash=profile.title_hash,
             origin_countries=profile.origin_countries,
         )
-        repo.create_run(
+        manuscript_store.create_run(
             conn, run_id=run_id, ms_id=profile.manuscript_id, config_hash=policy.fingerprint()
         )
         context = coi_module.manuscript_context(conn, profile, common.now_year())
         manuscript_people = [
             p
-            for p in (repo.load_person(conn, pid) for pid in context.author_person_ids)
+            for p in (profile_store.load_person(conn, pid) for pid in context.author_person_ids)
             if p is not None
         ]
         for row in rows:
-            person = repo.load_person(conn, row["person_id"])
+            person = profile_store.load_person(conn, row["person_id"])
             if person is None:
                 continue
             verdict = coi_module.evaluate(

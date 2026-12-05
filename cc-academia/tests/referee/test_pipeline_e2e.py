@@ -617,8 +617,7 @@ def test_the_shortlist_shows_a_second_address_when_one_was_found(tmp_path, stub_
 
     from academia.core import paths
     from academia.referee.workspace import open_workspace
-    from academia.store import db
-    from academia.store import repository as repo
+    from academia.store import db, person_store, profile_store
 
     for argv in (
         (
@@ -651,7 +650,7 @@ def test_the_shortlist_shows_a_second_address_when_one_was_found(tmp_path, stub_
     person_id = rows[0]["person_id"]
 
     connection = db.connect(paths.database_path())
-    repo.record_email(
+    person_store.record_email(
         connection,
         person_id,
         "old.address@previous.edu.example",
@@ -659,7 +658,7 @@ def test_the_shortlist_shows_a_second_address_when_one_was_found(tmp_path, stub_
         source_url="https://doi.example/paper",
         confidence=0.95,
     )
-    repo.record_email(
+    person_store.record_email(
         connection,
         person_id,
         "current.address@now.edu.example",
@@ -667,7 +666,7 @@ def test_the_shortlist_shows_a_second_address_when_one_was_found(tmp_path, stub_
         source_url="https://now.edu.example/staff/x",
         confidence=0.9,
     )
-    repo.store_institution_for(
+    profile_store.store_institution_for(
         connection,
         person_id,
         name="Now University",

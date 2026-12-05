@@ -17,7 +17,7 @@ from academia.core.errors import SourceError
 from academia.core.models import Education, Institution, Person
 from academia.sources.openalex import OpenAlex
 from academia.sources.orcid import Contact, Orcid
-from academia.store import repository as repo
+from academia.store import manuscript_store, paper_store, person_store, profile_store
 
 
 def enrich_from_openalex(
@@ -36,7 +36,7 @@ def enrich_from_openalex(
         return person
 
     for affiliation in profile.affiliations:
-        repo.store_institution_for(
+        profile_store.store_institution_for(
             conn,
             person.person_id,
             name=affiliation.institution,
@@ -49,13 +49,13 @@ def enrich_from_openalex(
             source_url=affiliation.source_url,
         )
     if profile.names:
-        repo.add_name_variants(conn, person.person_id, profile.names)
+        person_store.add_name_variants(conn, person.person_id, profile.names)
     if profile.orcid and not person.orcid:
-        repo.adopt_orcid(conn, person.person_id, profile.orcid)
+        person_store.adopt_orcid(conn, person.person_id, profile.orcid)
     if profile.topics:
-        repo.set_person_topics(conn, person.person_id, profile.topics, source="openalex")
+        profile_store.set_person_topics(conn, person.person_id, profile.topics, source="openalex")
     if profile.works_by_year:
-        repo.record_output(
+        paper_store.record_output(
             conn,
             person.person_id,
             profile.works_by_year,
@@ -86,12 +86,12 @@ def enrich_from_orcid(
         from academia.core.models import Institution
 
         institution = Institution.build(name=education.institution, country_code="")
-        repo.upsert_institution(conn, institution)
+        profile_store.upsert_institution(conn, institution)
         education.inst_id = institution.inst_id
-        repo.record_education(conn, person.person_id, education)
+        profile_store.record_education(conn, person.person_id, education)
 
     for employment in record.affiliations:
-        repo.store_institution_for(
+        profile_store.store_institution_for(
             conn,
             person.person_id,
             name=employment.institution,
@@ -141,7 +141,7 @@ def enrich_reviews(conn: sqlite3.Connection, person: Person, *, source=None) -> 
         return person
     if reviews is None:
         return person
-    repo.set_review_record(
+    manuscript_store.set_review_record(
         conn,
         person.person_id,
         [
@@ -168,7 +168,7 @@ def enrich(
 ) -> Person:
     """One pass over every enrichment source for a single candidate."""
     person = enrich_from_openalex(conn, person, source=openalex)
-    refreshed = repo.load_person(conn, person.person_id) or person
+    refreshed = profile_store.load_person(conn, person.person_id) or person
     refreshed = enrich_from_orcid(conn, refreshed, source=orcid)
     return enrich_reviews(conn, refreshed, source=orcid)
 
@@ -212,8 +212,8 @@ def record_doctorate(conn, person, supplied: tuple[str, int | None, int | None, 
     # somebody whose only link to Beihang was a mis-parsed author index.
     name = institution or "institution unknown"
     built = Institution.build(name=name)
-    repo.upsert_institution(conn, built)
-    repo.record_education(
+    profile_store.upsert_institution(conn, built)
+    profile_store.record_education(
         conn,
         person.person_id,
         Education(

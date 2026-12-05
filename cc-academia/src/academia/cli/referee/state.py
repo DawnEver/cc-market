@@ -10,8 +10,7 @@ from academia.core import environment, log, paths
 from academia.core.errors import EXIT_OK, UsageError
 from academia.referee import lookups as lookup_module
 from academia.referee.workspace import open_workspace
-from academia.store import db, facts
-from academia.store import repository as repo
+from academia.store import db, facts, person_store, profile_store
 
 
 def run_facts(args: argparse.Namespace) -> int:
@@ -104,11 +103,11 @@ def run_contacts(args: argparse.Namespace) -> int:
         people = []
         resolved: set[str] = set()
         for row in rows:
-            person = repo.load_person(conn, row["person_id"])
+            person = profile_store.load_person(conn, row["person_id"])
             if person is None:
                 continue
             people.append(person)
-            if repo.emails_of(conn, person.person_id):
+            if person_store.emails_of(conn, person.person_id):
                 resolved.add(person.person_id)
         items = lookup_module.lookup_worklist(people, resolved=resolved)
 

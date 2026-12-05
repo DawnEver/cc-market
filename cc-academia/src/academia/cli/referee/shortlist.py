@@ -17,7 +17,7 @@ from academia.referee import lookups as lookup_module
 from academia.referee import workbook as workbook_module
 from academia.referee.policy import load_policy
 from academia.referee.workspace import open_workspace
-from academia.store import repository as repo
+from academia.store import manuscript_store, person_store, profile_store
 
 # ------------------------------------------------------------------ report
 
@@ -44,7 +44,7 @@ def run_report(args: argparse.Namespace) -> int:
     with common.session(args) as conn:
         candidates: list[rank.Candidate] = []
         for row in candidate_rows:
-            person = repo.load_person(conn, row["person_id"])
+            person = profile_store.load_person(conn, row["person_id"])
             if person is None:
                 continue
             candidate = rank.Candidate(person=person)
@@ -98,7 +98,7 @@ def run_report(args: argparse.Namespace) -> int:
         # block itself is audited in coi_evidence, so nothing is lost here.
         for candidate in ordered:
             if not candidate.blocked:
-                repo.record_score(
+                manuscript_store.record_score(
                     conn,
                     state.run_id,
                     candidate.person.person_id,
@@ -132,7 +132,9 @@ def run_report(args: argparse.Namespace) -> int:
         (workspace.shortlist_dir / "contact-list-audit.xlsx").unlink(missing_ok=True)
         all_people = [candidate.person for candidate in all_ordered]
         resolved = {
-            person.person_id for person in all_people if repo.emails_of(conn, person.person_id)
+            person.person_id
+            for person in all_people
+            if person_store.emails_of(conn, person.person_id)
         }
         missing = lookup_module.lookup_worklist(all_people, resolved=resolved)
         _, lookup_coverage = lookup_module.annotate_lookup_status(
@@ -281,13 +283,13 @@ def run_invite(args: argparse.Namespace) -> int:
         return None if not value else value == "yes"
 
     with common.session(args) as conn:
-        person = repo.load_person(conn, args.person)
+        person = profile_store.load_person(conn, args.person)
         if person is None:
             raise UsageError(
                 f"no candidate '{args.person}' in the store",
                 remedy=f"use the person_id column from {workspace.shortlist_dir / 'shortlist.csv'}",
             )
-        repo.record_invitation(
+        manuscript_store.record_invitation(
             conn,
             args.person,
             ms_id,
@@ -296,7 +298,7 @@ def run_invite(args: argparse.Namespace) -> int:
             accepted=tri(args.accepted),
             note=args.note,
         )
-        history = repo.invitation_history(conn, args.person)
+        history = manuscript_store.invitation_history(conn, args.person)
 
     payload = {
         "person_id": args.person,

@@ -11,8 +11,7 @@ from academia.core.errors import UsageError
 from academia.core.models import Affiliation, Author, Education, Person
 from academia.referee import coi, geo, rank
 from academia.referee.policy import Policy, load_policy
-from academia.store import db
-from academia.store import repository as repo
+from academia.store import db, manuscript_store, paper_store, person_store
 from conftest import neutral
 
 
@@ -256,9 +255,10 @@ def test_the_score_has_no_invitation_component(conn, policy):
     0.5 for anyone with no invitation history, which so far is everyone.
     """
     person = person_in(
-        "GB", person_id=repo.upsert_person(conn, Author(name="Silent", idx=0, openalex_id="A1"))
+        "GB",
+        person_id=person_store.upsert_person(conn, Author(name="Silent", idx=0, openalex_id="A1")),
     )
-    repo.record_invitation(conn, person.person_id, "ms-old", responded=False)
+    manuscript_store.record_invitation(conn, person.person_id, "ms-old", responded=False)
 
     scored = rank.score_candidate(
         conn,
@@ -373,7 +373,7 @@ def test_candidate_vocabulary_is_bounded_by_the_strongest_evidence(tmp_path):
         candidate = rank.Candidate(person=Person(person_id="p1", display_name="Broad Author"))
         for index in range(10):
             paper_id = f"paper-{index}"
-            repo.ingest_paper(
+            paper_store.ingest_paper(
                 conn, Paper(paper_id=paper_id, source="openalex", title=f"Work {index}", year=2024)
             )
             conn.execute(

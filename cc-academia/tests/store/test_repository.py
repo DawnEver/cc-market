@@ -7,8 +7,7 @@ import sqlite3
 import pytest
 
 from academia.core.models import Author, Paper, position_label, position_weight
-from academia.store import db
-from academia.store import repository as repo
+from academia.store import db, manuscript_store, paper_store, person_store, profile_store
 
 
 @pytest.fixture()
@@ -44,13 +43,13 @@ def test_schema_is_idempotent(tmp_path):
 
 def test_upsert_paper_enriches_instead_of_overwriting(conn):
     rich = make_paper()
-    repo.upsert_paper(conn, rich)
+    paper_store.upsert_paper(conn, rich)
 
     thin = make_paper(abstract="", venue="")
     thin.citation_count = 42
-    repo.upsert_paper(conn, thin)
+    paper_store.upsert_paper(conn, thin)
 
-    row = repo.get_paper(conn, rich.paper_id)
+    row = paper_store.get_paper(conn, rich.paper_id)
     assert row["abstract"] == "A method for suppressing torque ripple."
     assert row["venue"] == "IEEE TIE"
     assert row["citation_count"] == 42
@@ -59,43 +58,43 @@ def test_upsert_paper_enriches_instead_of_overwriting(conn):
 def test_same_doi_in_different_forms_is_one_paper(conn):
     a = make_paper(doi="10.1109/TIE.2024.0001")
     b = make_paper(doi="https://doi.org/10.1109/TIE.2024.0001", source="ieee")
-    repo.upsert_paper(conn, a)
-    repo.upsert_paper(conn, b)
+    paper_store.upsert_paper(conn, a)
+    paper_store.upsert_paper(conn, b)
     assert conn.execute("SELECT count(*) FROM papers").fetchone()[0] == 1
 
 
 def test_fulltext_search_finds_by_abstract(conn):
-    repo.upsert_paper(conn, make_paper())
-    hits = repo.search_papers(conn, "torque ripple")
+    paper_store.upsert_paper(conn, make_paper())
+    hits = paper_store.search_papers(conn, "torque ripple")
     assert len(hits) == 1
     assert hits[0]["title"].startswith("Torque ripple")
 
 
 def test_person_resolves_by_orcid_across_name_variants(conn):
     orcid = "0000-0002-1825-0097"
-    first = repo.upsert_person(conn, Author(name="Jian Wang", idx=0, orcid=orcid))
-    second = repo.upsert_person(conn, Author(name="J. Wang", idx=1, orcid=orcid))
+    first = person_store.upsert_person(conn, Author(name="Jian Wang", idx=0, orcid=orcid))
+    second = person_store.upsert_person(conn, Author(name="J. Wang", idx=1, orcid=orcid))
     assert first == second
     variants = {r["name_variant"] for r in conn.execute("SELECT name_variant FROM person_names")}
     assert variants == {"Jian Wang", "J. Wang"}
 
 
 def test_person_resolution_upgrades_when_a_better_identifier_arrives(conn):
-    person_id = repo.upsert_person(conn, Author(name="Jian Wang", idx=0, s2_id="S2-1"))
-    assert repo.get_person(conn, person_id)["resolution_method"] == "s2_id"
+    person_id = person_store.upsert_person(conn, Author(name="Jian Wang", idx=0, s2_id="S2-1"))
+    assert person_store.get_person(conn, person_id)["resolution_method"] == "s2_id"
 
-    repo.upsert_person(
+    person_store.upsert_person(
         conn, Author(name="Jian Wang", idx=0, s2_id="S2-1", orcid="0000-0002-1825-0097")
     )
-    row = repo.get_person(conn, person_id)
+    row = person_store.get_person(conn, person_id)
     assert row["resolution_method"] == "orcid"
     assert row["confidence"] == pytest.approx(0.99)
 
 
 def test_identical_names_without_identifiers_are_not_merged(conn):
     """Name-only matching is banned: a live probe proved it crosses fields."""
-    a = repo.upsert_person(conn, Author(name="Jian Wang", idx=0, openalex_id="A1"))
-    b = repo.upsert_person(conn, Author(name="Jian Wang", idx=0, openalex_id="A2"))
+    a = person_store.upsert_person(conn, Author(name="Jian Wang", idx=0, openalex_id="A1"))
+    b = person_store.upsert_person(conn, Author(name="Jian Wang", idx=0, openalex_id="A2"))
     assert a != b
 
 
@@ -106,7 +105,7 @@ def test_authorship_weights_follow_position(conn):
         Author(name="Last C", idx=2, position="last", openalex_id="A3"),
     ]
     paper = make_paper(authors=authors)
-    _, person_ids = repo.ingest_paper(conn, paper)
+    _, person_ids = paper_store.ingest_paper(conn, paper)
     weights = {
         r["person_id"]: r["position_weight"]
         for r in conn.execute("SELECT person_id, position_weight FROM authorships")
@@ -139,8 +138,8 @@ def test_position_label(idx, total, expected):
 def test_coauthor_edges_accumulate_across_papers(conn):
     a = Author(name="A", idx=0, openalex_id="A1")
     b = Author(name="B", idx=1, openalex_id="A2")
-    repo.ingest_paper(conn, make_paper(doi="10.1/one", authors=[a, b], year=2020))
-    repo.ingest_paper(conn, make_paper(doi="10.1/two", authors=[a, b], year=2024))
+    paper_store.ingest_paper(conn, make_paper(doi="10.1/one", authors=[a, b], year=2020))
+    paper_store.ingest_paper(conn, make_paper(doi="10.1/two", authors=[a, b], year=2024))
 
     edge = conn.execute("SELECT * FROM coauthor_edges").fetchone()
     assert edge["paper_count"] == 2
@@ -151,16 +150,16 @@ def test_coauthor_edges_accumulate_across_papers(conn):
 def test_coauthors_can_be_filtered_by_window(conn):
     a = Author(name="A", idx=0, openalex_id="A1")
     b = Author(name="B", idx=1, openalex_id="A2")
-    repo.ingest_paper(conn, make_paper(doi="10.1/old", authors=[a, b], year=2010))
-    person_a = repo.upsert_person(conn, a)
+    paper_store.ingest_paper(conn, make_paper(doi="10.1/old", authors=[a, b], year=2010))
+    person_a = person_store.upsert_person(conn, a)
 
-    assert repo.coauthors_of(conn, person_a, since_year=2021) == []
-    assert len(repo.coauthors_of(conn, person_a)) == 1
+    assert paper_store.coauthors_of(conn, person_a, since_year=2021) == []
+    assert len(paper_store.coauthors_of(conn, person_a)) == 1
 
 
 def test_affiliation_and_country_round_trip(conn):
-    person_id = repo.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
-    repo.store_institution_for(
+    person_id = person_store.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
+    profile_store.store_institution_for(
         conn,
         person_id,
         name="University of Exampleton",
@@ -169,7 +168,7 @@ def test_affiliation_and_country_round_trip(conn):
         year_from=2020,
         is_current=True,
     )
-    person = repo.load_person(conn, person_id)
+    person = profile_store.load_person(conn, person_id)
     assert person is not None
     assert person.country_code == "GB"
     assert person.current_affiliation.institution == "University of Exampleton"
@@ -178,18 +177,18 @@ def test_affiliation_and_country_round_trip(conn):
 def test_education_without_a_source_url_is_refused(conn):
     from academia.core.models import Education, Institution
 
-    person_id = repo.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
+    person_id = person_store.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
     inst = Institution.build(name="Some University")
-    repo.upsert_institution(conn, inst)
+    profile_store.upsert_institution(conn, inst)
 
-    repo.record_education(
+    profile_store.record_education(
         conn,
         person_id,
         Education(inst_id=inst.inst_id, degree="PhD", source="homepage", source_url=""),
     )
     assert conn.execute("SELECT count(*) FROM education").fetchone()[0] == 0
 
-    repo.record_education(
+    profile_store.record_education(
         conn,
         person_id,
         Education(inst_id=inst.inst_id, degree="PhD", year_to=2015, source="orcid"),
@@ -200,13 +199,13 @@ def test_education_without_a_source_url_is_refused(conn):
 def test_editor_attestation_can_record_a_second_degree_at_the_same_institution(conn):
     from academia.core.models import Education, Institution
 
-    person_id = repo.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
+    person_id = person_store.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
     inst = Institution.build(name="Southeast University")
-    repo.upsert_institution(conn, inst)
-    repo.record_education(
+    profile_store.upsert_institution(conn, inst)
+    profile_store.record_education(
         conn, person_id, Education(inst_id=inst.inst_id, degree="Master", source="orcid")
     )
-    repo.record_education(
+    profile_store.record_education(
         conn,
         person_id,
         Education(inst_id=inst.inst_id, degree="PhD", source="editor_attestation"),
@@ -222,48 +221,50 @@ def test_editor_attestation_can_record_a_second_degree_at_the_same_institution(c
 def test_phd_year_and_academic_age(conn):
     from academia.core.models import Education, Institution
 
-    person_id = repo.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
+    person_id = person_store.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
     inst = Institution.build(name="Some University")
-    repo.upsert_institution(conn, inst)
-    repo.record_education(
+    profile_store.upsert_institution(conn, inst)
+    profile_store.record_education(
         conn,
         person_id,
         Education(inst_id=inst.inst_id, degree="Ph.D.", year_to=2015, source="orcid"),
     )
-    person = repo.load_person(conn, person_id)
+    person = profile_store.load_person(conn, person_id)
     assert person.phd_year == 2015
     assert person.academic_age(2026) == 11
 
 
 def test_email_keeps_the_highest_confidence_source(conn):
-    person_id = repo.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
-    repo.record_email(conn, person_id, "a@uni.edu.example", source="lab_homepage", confidence=0.6)
-    repo.record_email(
+    person_id = person_store.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
+    person_store.record_email(
+        conn, person_id, "a@uni.edu.example", source="lab_homepage", confidence=0.6
+    )
+    person_store.record_email(
         conn, person_id, "a@uni.edu.example", source="published_corresponding", confidence=0.95
     )
-    row = repo.emails_of(conn, person_id)[0]
+    row = person_store.emails_of(conn, person_id)[0]
     assert row["source"] == "published_corresponding"
     assert row["confidence"] == pytest.approx(0.95)
 
 
 def test_run_artifacts_are_scoped_to_a_run(conn):
-    person_id = repo.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
-    repo.create_manuscript(
+    person_id = person_store.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
+    manuscript_store.create_manuscript(
         conn, ms_id="ms1", journal="TIE", title_hash="abc", origin_countries=["CN"]
     )
-    repo.create_run(conn, run_id="run1", ms_id="ms1")
-    repo.record_score(conn, "run1", person_id, 0.87, {"topic": 0.9})
-    repo.record_coi(
+    manuscript_store.create_run(conn, run_id="run1", ms_id="ms1")
+    manuscript_store.record_score(conn, "run1", person_id, 0.87, {"topic": 0.9})
+    manuscript_store.record_coi(
         conn, "run1", person_id, rule="recent_coauthor", status="BLOCK", evidence={"year": 2024}
     )
 
-    verdicts = repo.coi_for(conn, "run1", person_id)
+    verdicts = manuscript_store.coi_for(conn, "run1", person_id)
     assert len(verdicts) == 1 and verdicts[0]["status"] == "BLOCK"
 
 
 def test_manuscript_stores_no_title_text(conn):
     """Confidentiality: only a hash and the origin countries are persisted."""
-    repo.create_manuscript(
+    manuscript_store.create_manuscript(
         conn, ms_id="ms1", journal="TIE", title_hash="deadbeef", origin_countries=["CN"]
     )
     row = conn.execute("SELECT * FROM manuscripts").fetchone()
@@ -272,10 +273,10 @@ def test_manuscript_stores_no_title_text(conn):
 
 
 def test_invitation_history_survives_across_manuscripts(conn):
-    person_id = repo.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
-    repo.record_invitation(conn, person_id, "ms1", responded=False)
-    repo.record_invitation(conn, person_id, "ms2", responded=True, accepted=True)
-    history = repo.invitation_history(conn, person_id)
+    person_id = person_store.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
+    manuscript_store.record_invitation(conn, person_id, "ms1", responded=False)
+    manuscript_store.record_invitation(conn, person_id, "ms2", responded=True, accepted=True)
+    history = manuscript_store.invitation_history(conn, person_id)
     assert len(history) == 2
 
 
@@ -286,12 +287,12 @@ def test_current_employer_prefers_a_university_over_a_funder(conn):
     editor reads as employer, ahead of the university the person works at.
     """
 
-    person_id = repo.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
+    person_id = person_store.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
     for name, kind, country in (
         ("Education Department of Fujian Province", "government", "CN"),
         ("Jiangsu University", "education", "CN"),
     ):
-        repo.store_institution_for(
+        profile_store.store_institution_for(
             conn,
             person_id,
             name=name,
@@ -302,14 +303,14 @@ def test_current_employer_prefers_a_university_over_a_funder(conn):
             kind=kind,
         )
 
-    person = repo.load_person(conn, person_id)
+    person = profile_store.load_person(conn, person_id)
     assert person.current_affiliation.institution == "Jiangsu University"
 
 
 def test_current_employer_falls_back_to_the_most_recent_when_none_is_flagged(conn):
 
-    person_id = repo.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
-    repo.store_institution_for(
+    person_id = person_store.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
+    profile_store.store_institution_for(
         conn,
         person_id,
         name="Old University",
@@ -319,7 +320,7 @@ def test_current_employer_falls_back_to_the_most_recent_when_none_is_flagged(con
         is_current=False,
         kind="education",
     )
-    repo.store_institution_for(
+    profile_store.store_institution_for(
         conn,
         person_id,
         name="New University",
@@ -329,14 +330,14 @@ def test_current_employer_falls_back_to_the_most_recent_when_none_is_flagged(con
         is_current=False,
         kind="education",
     )
-    person = repo.load_person(conn, person_id)
+    person = profile_store.load_person(conn, person_id)
     assert person.current_affiliation.institution == "New University"
 
 
 def test_between_two_current_universities_the_longer_tenure_wins(conn):
     """The primary employer is the long-running one, not the newest addition."""
-    person_id = repo.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
-    repo.store_institution_for(
+    person_id = person_store.upsert_person(conn, Author(name="A", idx=0, openalex_id="A1"))
+    profile_store.store_institution_for(
         conn,
         person_id,
         name="Recent Collaboration University",
@@ -346,7 +347,7 @@ def test_between_two_current_universities_the_longer_tenure_wins(conn):
         is_current=True,
         kind="education",
     )
-    repo.store_institution_for(
+    profile_store.store_institution_for(
         conn,
         person_id,
         name="Home University",
@@ -356,7 +357,7 @@ def test_between_two_current_universities_the_longer_tenure_wins(conn):
         is_current=True,
         kind="education",
     )
-    person = repo.load_person(conn, person_id)
+    person = profile_store.load_person(conn, person_id)
     assert person.current_affiliation.institution == "Home University"
 
 
@@ -377,7 +378,7 @@ def test_relevance_matches_papers_that_share_words_but_not_the_whole_phrase(tmp_
 
     conn = db.connect(tmp_path / "r.db")
     try:
-        repo.ingest_paper(
+        paper_store.ingest_paper(
             conn,
             Paper(
                 paper_id="phrase",
@@ -387,7 +388,7 @@ def test_relevance_matches_papers_that_share_words_but_not_the_whole_phrase(tmp_
                 year=2024,
             ),
         )
-        repo.ingest_paper(
+        paper_store.ingest_paper(
             conn,
             Paper(
                 paper_id="words",
@@ -419,23 +420,25 @@ def test_person_topics_replace_rather_than_accumulate(conn):
     vocabulary, accumulated stale terms inflate a candidate's score on every
     later run, with nothing in the report to show why.
     """
-    person_id = repo.upsert_person(
+    person_id = person_store.upsert_person(
         conn, Author(name="Ada Researcher", idx=0, orcid="0000-0002-1825-0097")
     )
-    repo.set_person_topics(conn, person_id, ["axial flux", "acoustic noise"], source="openalex")
-    repo.set_person_topics(conn, person_id, ["marine biology"], source="openalex")
+    profile_store.set_person_topics(
+        conn, person_id, ["axial flux", "acoustic noise"], source="openalex"
+    )
+    profile_store.set_person_topics(conn, person_id, ["marine biology"], source="openalex")
 
-    assert repo.person_topics(conn, person_id) == ["marine biology"]
+    assert profile_store.person_topics(conn, person_id) == ["marine biology"]
 
 
 def test_person_topics_from_one_source_do_not_clear_another(conn):
-    person_id = repo.upsert_person(
+    person_id = person_store.upsert_person(
         conn, Author(name="Bo Second", idx=0, orcid="0000-0002-1825-0098")
     )
-    repo.set_person_topics(conn, person_id, ["axial flux"], source="openalex")
-    repo.set_person_topics(conn, person_id, ["vibration"], source="orcid")
+    profile_store.set_person_topics(conn, person_id, ["axial flux"], source="openalex")
+    profile_store.set_person_topics(conn, person_id, ["vibration"], source="orcid")
 
-    assert repo.person_topics(conn, person_id) == ["axial flux", "vibration"]
+    assert profile_store.person_topics(conn, person_id) == ["axial flux", "vibration"]
 
 
 def test_person_topics_survive_a_reload(conn):
@@ -446,14 +449,14 @@ def test_person_topics_survive_a_reload(conn):
     and method score components read empty and scored 0.00 for every candidate
     in a live run — a third of the ranking weight, silently inert.
     """
-    person_id = repo.upsert_person(
+    person_id = person_store.upsert_person(
         conn, Author(name="Ada Researcher", idx=0, orcid="0000-0002-1825-0097")
     )
-    repo.set_person_topics(
+    profile_store.set_person_topics(
         conn, person_id, ["axial flux machine", "acoustic noise"], source="openalex"
     )
 
-    reloaded = repo.load_person(conn, person_id)
+    reloaded = profile_store.load_person(conn, person_id)
     assert reloaded is not None
     assert reloaded.topics == ["acoustic noise", "axial flux machine"]
 
@@ -475,18 +478,18 @@ def test_match_expression_survives_hostile_topic_text(tmp_path):
 
     conn = db.connect(tmp_path / "hostile.db")
     try:
-        repo.ingest_paper(
+        paper_store.ingest_paper(
             conn,
             Paper(paper_id="p1", source="openalex", title="Axial flux machines", year=2024),
         )
-        repo.ingest_paper(
+        paper_store.ingest_paper(
             conn,
             Paper(paper_id="p2", source="openalex", title="Unrelated marine biology", year=2024),
         )
         expression = _match_expression(['3" pipe" OR machine OR "', "axial flux"])
         assert '"' not in expression.replace('""', "").strip('"').replace('" OR "', "")
         # Executes, and does not turn into a match-everything expression.
-        found = {row["paper_id"] for row in repo.search_papers(conn, expression, limit=10)}
+        found = {row["paper_id"] for row in paper_store.search_papers(conn, expression, limit=10)}
         assert found == {"p1"}
     finally:
         conn.close()
@@ -510,11 +513,11 @@ def test_bm25_reports_a_broken_expression_rather_than_returning_nothing(tmp_path
 
     conn = db.connect(tmp_path / "b.db")
     try:
-        repo.ingest_paper(
+        paper_store.ingest_paper(
             conn,
             Paper(paper_id="p1", source="openalex", title="Axial flux machines", year=2024),
         )
         with pytest.raises(sqlite3.OperationalError):
-            repo.search_papers(conn, 'unbalanced "', limit=10)
+            paper_store.search_papers(conn, 'unbalanced "', limit=10)
     finally:
         conn.close()

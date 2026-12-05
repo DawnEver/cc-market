@@ -11,8 +11,7 @@ import pytest
 
 from academia.core.models import Author, Paper
 from academia.referee import discover, report
-from academia.store import db
-from academia.store import repository as repo
+from academia.store import db, paper_store
 
 
 @pytest.fixture()
@@ -27,7 +26,7 @@ def _store(conn, paper_id, **kwargs):
         paper_id=paper_id, source="openalex", title=f"Work {paper_id}", year=2024, **kwargs
     )
     paper.authors = [Author(name="Ada Author", idx=0, openalex_id="A1")]
-    repo.ingest_paper(conn, paper)
+    paper_store.ingest_paper(conn, paper)
     return paper
 
 

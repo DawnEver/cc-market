@@ -9,8 +9,7 @@ from academia.core.models import Author, Person
 from academia.referee import email_discovery
 from academia.referee.emails import EMAIL_CONFIDENCE, NOT_FOUND
 from academia.sources.orcid import Contact
-from academia.store import db
-from academia.store import repository as repo
+from academia.store import db, person_store, profile_store
 
 
 @pytest.fixture()
@@ -29,8 +28,10 @@ def test_no_address_is_ever_generated_from_a_pattern(conn):
 
 
 def test_a_found_address_records_where_it_came_from(conn):
-    person_id = repo.upsert_person(conn, Author(name="Grace Expert", idx=0, openalex_id="A1"))
-    person = repo.load_person(conn, person_id)
+    person_id = person_store.upsert_person(
+        conn, Author(name="Grace Expert", idx=0, openalex_id="A1")
+    )
+    person = profile_store.load_person(conn, person_id)
 
     pages = {"https://www.uni.ac.uk/people/grace": "Email: grace.expert@uni.ac.uk.example"}
     finding = email_discovery.find_email(
@@ -41,13 +42,15 @@ def test_a_found_address_records_where_it_came_from(conn):
     assert finding.source_url.startswith("https://www.uni.ac.uk")
     assert finding.confidence >= 0.9
 
-    stored = repo.emails_of(conn, person_id)
+    stored = person_store.emails_of(conn, person_id)
     assert stored[0]["source_url"] == finding.source_url
 
 
 def test_a_blocked_page_is_skipped_rather_than_retried(conn):
-    person_id = repo.upsert_person(conn, Author(name="Grace Expert", idx=0, openalex_id="A1"))
-    person = repo.load_person(conn, person_id)
+    person_id = person_store.upsert_person(
+        conn, Author(name="Grace Expert", idx=0, openalex_id="A1")
+    )
+    person = profile_store.load_person(conn, person_id)
 
     attempts = []
 
@@ -63,8 +66,10 @@ def test_a_blocked_page_is_skipped_rather_than_retried(conn):
 
 
 def test_a_stored_address_is_reused_without_fetching(conn):
-    person_id = repo.upsert_person(conn, Author(name="Grace Expert", idx=0, openalex_id="A1"))
-    repo.record_email(
+    person_id = person_store.upsert_person(
+        conn, Author(name="Grace Expert", idx=0, openalex_id="A1")
+    )
+    person_store.record_email(
         conn,
         person_id,
         "grace@uni.edu.example",
@@ -72,7 +77,7 @@ def test_a_stored_address_is_reused_without_fetching(conn):
         source_url="https://doi.org/10.1/x",
         confidence=0.95,
     )
-    person = repo.load_person(conn, person_id)
+    person = profile_store.load_person(conn, person_id)
 
     def explode(url):
         raise AssertionError("must not fetch when an address is already known")
@@ -202,8 +207,10 @@ def test_page_fetcher_uses_transport_rescue_before_browser():
 def test_email_discovery_prefers_an_institutional_page_over_public_orcid(conn):
     """The documented precedence is institutional > lab > ORCID, not cheapest first."""
     person = Person(person_id="p1", display_name="Ada Researcher", orcid="0000-0002-1825-0097")
-    repo.upsert_person(conn, Author(name="Ada Researcher", idx=0, orcid="0000-0002-1825-0097"))
-    person.person_id = repo.upsert_person(
+    person_store.upsert_person(
+        conn, Author(name="Ada Researcher", idx=0, orcid="0000-0002-1825-0097")
+    )
+    person.person_id = person_store.upsert_person(
         conn, Author(name="Ada Researcher", idx=0, orcid="0000-0002-1825-0097")
     )
 
@@ -223,7 +230,7 @@ def test_email_discovery_prefers_an_institutional_page_over_public_orcid(conn):
 
 
 def test_email_discovery_falls_back_to_a_public_orcid_address(conn):
-    person_id = repo.upsert_person(
+    person_id = person_store.upsert_person(
         conn, Author(name="Ada Researcher", idx=0, orcid="0000-0002-1825-0097")
     )
     person = Person(person_id=person_id, display_name="Ada Researcher")
@@ -242,7 +249,9 @@ def test_email_discovery_falls_back_to_a_public_orcid_address(conn):
 
 def test_email_discovery_never_generates_an_address(conn):
     """A page with no matching address yields not_found, never a constructed one."""
-    person_id = repo.upsert_person(conn, Author(name="Ada Researcher", idx=0, openalex_id="A1"))
+    person_id = person_store.upsert_person(
+        conn, Author(name="Ada Researcher", idx=0, openalex_id="A1")
+    )
     person = Person(person_id=person_id, display_name="Ada Researcher")
 
     finding = email_discovery.discover_email(

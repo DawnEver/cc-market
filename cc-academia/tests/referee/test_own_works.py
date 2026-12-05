@@ -13,8 +13,7 @@ import pytest
 from academia.core.models import Affiliation, Author, Paper, Person
 from academia.referee import discover
 from academia.referee.profile import Profile
-from academia.store import db
-from academia.store import repository as repo
+from academia.store import db, person_store, profile_store
 
 
 @pytest.fixture()
@@ -57,7 +56,9 @@ class FakeOpenAlex:
 
 
 def _person(conn, name, **ids):
-    return repo.load_person(conn, repo.upsert_person(conn, Author(name=name, idx=0, **ids)))
+    return profile_store.load_person(
+        conn, person_store.upsert_person(conn, Author(name=name, idx=0, **ids))
+    )
 
 
 def test_works_found_by_orcid_become_evidence(conn):
@@ -84,8 +85,10 @@ def test_works_found_by_orcid_become_evidence(conn):
 
 def test_a_name_search_needs_the_institution_to_agree(conn):
     frank = _person(conn, "Frank Madeup")
-    repo.store_institution_for(conn, frank.person_id, name="University of Example", is_current=True)
-    frank = repo.load_person(conn, frank.person_id)
+    profile_store.store_institution_for(
+        conn, frank.person_id, name="University of Example", is_current=True
+    )
+    frank = profile_store.load_person(conn, frank.person_id)
     me = Author(name="Frank Madeup", idx=0, openalex_id="A-frank")
     elsewhere = Person(person_id="p2", display_name="Frank Madeup", openalex_id="A-other")
     elsewhere.affiliations = [
@@ -101,7 +104,7 @@ def test_a_name_search_needs_the_institution_to_agree(conn):
         len(discover.fetch_own_works(conn, frank, FakeOpenAlex(works, by_name=[elsewhere, here])))
         == 1
     )
-    stored = repo.load_person(conn, frank.person_id)
+    stored = profile_store.load_person(conn, frank.person_id)
     assert stored.openalex_id == "A-frank"
     # A name proposed the id; it did not make the identity certain.
     assert stored.resolution_method == "name_only"
@@ -113,7 +116,7 @@ def test_an_ambiguous_or_uncorroborated_name_fetches_nothing(conn):
     client = FakeOpenAlex([_paper("10.0/5", "x", Author(name="F", idx=0))], by_name=[one])
     # No stored institution to corroborate the match: refused.
     assert discover.fetch_own_works(conn, frank, client) == []
-    assert repo.load_person(conn, frank.person_id).openalex_id == ""
+    assert profile_store.load_person(conn, frank.person_id).openalex_id == ""
 
 
 def test_without_relevant_works_the_journal_rule_asks_for_a_check(conn):

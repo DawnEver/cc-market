@@ -17,8 +17,7 @@ from academia.core.models import Author, Education, Paper, Person
 from academia.referee import eligibility, rank, report
 from academia.referee.policy import Constraint, Policy, load_policy
 from academia.referee.record import CandidateRecord
-from academia.store import db
-from academia.store import repository as repo
+from academia.store import db, manuscript_store, paper_store, person_store
 from conftest import assess, neutral
 
 NOW = 2026
@@ -56,10 +55,12 @@ def author_with_papers(conn, *years: int, name: str = "Candidate") -> Person:
             year=year,
             authors=[author],
         )
-        _, ids = repo.ingest_paper(conn, paper)
+        _, ids = paper_store.ingest_paper(conn, paper)
         person_id = ids[0]
     if not person_id:
-        person_id = repo.upsert_person(conn, Author(name=name, idx=0, openalex_id="A-" + name))
+        person_id = person_store.upsert_person(
+            conn, Author(name=name, idx=0, openalex_id="A-" + name)
+        )
     return Person(
         person_id=person_id, display_name=name, confidence=0.99, resolution_method="orcid"
     )
@@ -283,7 +284,7 @@ def test_no_rule_reads_whether_an_invitation_was_answered(conn, policy):
     """
     person = author_with_papers(conn, 2000, 2025, name="Silent")
     for index in range(4):
-        repo.record_invitation(
+        manuscript_store.record_invitation(
             conn, person.person_id, f"ms-{index}", invited_at="2025-01-01", responded=False
         )
 
@@ -295,7 +296,7 @@ def test_no_rule_reads_whether_an_invitation_was_answered(conn, policy):
         o.rule for o in assessment.outcomes
     )
     # The history is still there to be read, just not to be judged.
-    assert len(repo.invitation_history(conn, person.person_id)) == 4
+    assert len(manuscript_store.invitation_history(conn, person.person_id)) == 4
 
 
 def test_the_career_threshold_is_configurable_and_there_is_only_one(conn, policy):
@@ -407,7 +408,7 @@ def test_an_invitation_can_still_be_recorded_and_changes_no_verdict(conn, policy
     before = assess(conn, person, policy, now_year=NOW)
 
     for index in range(2):
-        repo.record_invitation(
+        manuscript_store.record_invitation(
             conn, person.person_id, f"ms-cli-{index}", invited_at="2024-01-01", responded=False
         )
     after = assess(conn, person, policy, now_year=NOW)
@@ -422,7 +423,7 @@ def test_an_invitation_can_still_be_recorded_and_changes_no_verdict(conn, policy
 def test_several_papers_in_one_year_count_separately(conn, policy):
     person = author_with_papers(conn, 2025, name="Prolific")
     for index in range(2):
-        repo.ingest_paper(
+        paper_store.ingest_paper(
             conn,
             Paper(
                 paper_id=f"paper-extra-{index}",
@@ -458,7 +459,7 @@ def test_an_invalid_mode_is_rejected_when_the_policy_loads(tmp_path, monkeypatch
 
 
 def with_output(conn, person: Person, works_by_year: dict[int, int]) -> Person:
-    repo.record_output(conn, person.person_id, works_by_year, source="openalex")
+    paper_store.record_output(conn, person.person_id, works_by_year, source="openalex")
     person.works_by_year = works_by_year
     return person
 

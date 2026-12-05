@@ -28,7 +28,7 @@ from typing import Any
 
 from academia.referee.policy import Policy
 from academia.referee.rank import Candidate
-from academia.store import repository as repo
+from academia.store import manuscript_store, person_store
 
 NOT_INVITED = "not yet invited"
 
@@ -94,9 +94,13 @@ def invitation_status(conn: sqlite3.Connection, person_id: str, ms_id: str) -> s
     review came back. The rest reads ``review_history``, so an invitation
     recorded with ``academia referee invite`` counts exactly like an imported one.
     """
-    row = repo.review_response(conn, person_id, ms_id)
+    row = manuscript_store.review_response(conn, person_id, ms_id)
     imported = next(
-        (r["data"] for r in repo.editorial_invitations(conn, ms_id) if r["person_id"] == person_id),
+        (
+            r["data"]
+            for r in manuscript_store.editorial_invitations(conn, ms_id)
+            if r["person_id"] == person_id
+        ),
         None,
     )
     if imported and imported.get("returned"):
@@ -160,7 +164,7 @@ def _record_check(
     out["review_record_ratio"] = round(ratio, 2) if articles else ""
     reasons: list[str] = []
     if reviews >= min_reviews and ratio >= min_ratio:
-        emails = [row["email"] for row in repo.emails_of(conn, candidate.person.person_id)]
+        emails = [row["email"] for row in person_store.emails_of(conn, candidate.person.person_id)]
         if emails and all(e.partition("@")[2].lower() in free for e in emails):
             reasons.append("only a non-institutional address is known")
         horizon = today.year - int(
@@ -212,14 +216,14 @@ def signals(
     locator = next(
         (
             r["data"]
-            for r in repo.locator_suggestions(conn, ms_id)
+            for r in manuscript_store.locator_suggestions(conn, ms_id)
             if r["person_id"] == person.person_id
         ),
         None,
     )
     found_by = "both" if harvested and locator else ("locator" if locator else "ours")
 
-    check, rows = repo.review_record(conn, person.person_id)
+    check, rows = manuscript_store.review_record(conn, person.person_id)
     by_journal: dict[str, int] = {}
     target = False
     dates = []
@@ -246,7 +250,7 @@ def signals(
         sum(n for year, n in works.items() if year > today.year - window) if works else ""
     )
 
-    history = repo.invitation_history(conn, person.person_id)
+    history = manuscript_store.invitation_history(conn, person.person_id)
     recent = [h for h in history if (_day(h["invited_at"] or "") or date.min) >= since]
 
     evidence = sorted(candidate.evidence, key=lambda e: -e.similarity)[:WORKS_SHOWN]
