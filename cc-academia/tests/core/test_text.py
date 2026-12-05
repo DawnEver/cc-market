@@ -29,7 +29,7 @@ def test_normalize_title_is_accent_insensitive():
 
 def test_normalize_title_keeps_non_latin_words():
     """A title in another script is still a key, not an empty string."""
-    assert text.normalize_title("电机 设计: Motor_Design") == "电机 设计 motor design"
+    assert text.normalize_title("\u7535\u673a \u8bbe\u8ba1: Motor_Design") == "\u7535\u673a \u8bbe\u8ba1 motor design"
 
 
 def test_normalize_title_folds_accents_and_punctuation():
