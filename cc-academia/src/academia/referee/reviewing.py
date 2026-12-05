@@ -94,10 +94,7 @@ def invitation_status(conn: sqlite3.Connection, person_id: str, ms_id: str) -> s
     review came back. The rest reads ``review_history``, so an invitation
     recorded with ``academia-referee invite`` counts exactly like an imported one.
     """
-    row = conn.execute(
-        "SELECT responded, accepted FROM review_history WHERE person_id = ? AND ms_id = ?",
-        (person_id, ms_id),
-    ).fetchone()
+    row = repo.review_response(conn, person_id, ms_id)
     imported = next(
         (r["data"] for r in repo.editorial_invitations(conn, ms_id) if r["person_id"] == person_id),
         None,

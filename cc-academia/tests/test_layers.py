@@ -77,3 +77,16 @@ def test_dependencies_point_downward_only():
                 f"{rel.as_posix()}:{line}: {source} (L{LAYER[source]}) -> {target} (L{LAYER[target]}): {kind}"
             )
     assert violations == [], "\n".join(violations)
+
+
+def test_referee_holds_no_sql():
+    """The referee task reads and writes the store only through store.repository."""
+    offenders = [
+        f"{path.relative_to(SRC).as_posix()}:{number}"
+        for path in sorted((SRC / "referee").rglob("*.py"))
+        for number, text in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if ".execute(" in text
+    ]
+    assert offenders == [], "move each query into a named store.repository function: " + ", ".join(
+        offenders
+    )

@@ -55,6 +55,7 @@ from academia.referee.lookups import (
     read_lookup_attempts,
     read_lookups,
 )
+from academia.store import repository as repo
 
 __all__ = (
     "BrowserGetter",
@@ -244,33 +245,6 @@ def extract_page_emails(html: str) -> list[str]:
     return [e for e in ordered if not is_publisher_address(e)]
 
 
-def _candidate_papers(conn: sqlite3.Connection, person_id: str) -> list[sqlite3.Row]:
-    """The candidate's papers that have a landing page, best bets first.
-
-    Papers where they are recorded as the corresponding author come first: that
-    is where their address is, and each fetch costs a second.
-    """
-    return list(
-        conn.execute(
-            """
-            SELECT p.paper_id, p.landing_page_url, p.pdf_url, a.is_corresponding,
-                   (SELECT count(*) FROM authorships peers
-                    WHERE peers.paper_id = p.paper_id AND peers.is_corresponding = 1)
-                   AS corresponding_count
-            FROM authorships a
-            JOIN papers p ON p.paper_id = a.paper_id
-            WHERE a.person_id = ?
-              AND (
-                    (p.landing_page_url IS NOT NULL AND p.landing_page_url <> '')
-                 OR (p.pdf_url IS NOT NULL AND p.pdf_url <> '')
-              )
-            ORDER BY a.is_corresponding DESC, p.year DESC
-            """,
-            (person_id,),
-        )
-    )
-
-
 def _given_name_id_match(
     conn: sqlite3.Connection,
     paper_id: str,
@@ -283,13 +257,8 @@ def _given_name_id_match(
         return ""
     given = parts[0]
     author_givens = [
-        (re.findall(r"[^\W\d_]+", row[0].lower()) or [""])[0]
-        for row in conn.execute(
-            """SELECT pe.display_name FROM authorships a
-               JOIN persons pe ON pe.person_id = a.person_id
-               WHERE a.paper_id = ?""",
-            (paper_id,),
-        )
+        (re.findall(r"[^\W\d_]+", (row["display_name"] or "").lower()) or [""])[0]
+        for row in repo.authors_of_paper(conn, paper_id)
     ]
     if author_givens.count(given) != 1:
         return ""
@@ -318,15 +287,10 @@ def _unique_full_name_typo_match(
     person: Person,
 ) -> str:
     """Accept one obvious full-name typo only when unique among paper authors."""
-    rows = conn.execute(
-        """SELECT pe.person_id, pe.display_name FROM authorships a
-           JOIN persons pe ON pe.person_id = a.person_id
-           WHERE a.paper_id = ?""",
-        (paper_id,),
-    ).fetchall()
+    rows = repo.authors_of_paper(conn, paper_id)
     forms: dict[str, set[str]] = {}
     for row in rows:
-        parts = re.findall(r"[^\W\d_]+", row["display_name"].lower())
+        parts = re.findall(r"[^\W\d_]+", (row["display_name"] or "").lower())
         if len(parts) >= 2:
             forms[row["person_id"]] = {parts[0] + parts[-1], parts[-1] + parts[0]}
     for email in addresses:
@@ -371,20 +335,7 @@ def hydrate_open_access_pdfs(
     resolver=None,
 ) -> int:
     """Batch-resolve OA PDF URLs for candidate papers that only carry a DOI."""
-    if not person_ids:
-        return 0
-    placeholders = ",".join("?" for _ in person_ids)
-    rows = conn.execute(
-        f"""
-        SELECT DISTINCT lower(p.doi) AS doi
-        FROM papers p
-        JOIN authorships a ON a.paper_id = p.paper_id
-        WHERE a.person_id IN ({placeholders})
-          AND p.doi <> ''
-        """,  # noqa: S608 -- only ? placeholders are interpolated; person_ids are bound
-        person_ids,
-    ).fetchall()
-    dois = [row["doi"] for row in rows]
+    dois = repo.dois_of_people(conn, person_ids)
     if not dois:
         return 0
     if resolver is None:
@@ -392,11 +343,7 @@ def hydrate_open_access_pdfs(
     resolved = resolver(dois)
     changed = 0
     for doi, url in resolved.items():
-        cursor = conn.execute(
-            "UPDATE papers SET pdf_url = ? WHERE lower(doi) = ? AND coalesce(pdf_url, '') <> ?",
-            (url, doi.lower(), url),
-        )
-        changed += cursor.rowcount
+        changed += repo.set_pdf_url_for_doi(conn, doi, url)
     return changed
 
 
@@ -409,12 +356,10 @@ def hydrate_recent_publications(
     loader=None,
 ) -> int:
     """Add recent works for strictly resolved authors before contact extraction."""
-    from academia.store import repository as store_repo
-
     unresolved = [
         person
         for person in people
-        if person.openalex_id and not store_repo.emails_of(conn, person.person_id)
+        if person.openalex_id and not repo.emails_of(conn, person.person_id)
     ]
     added = 0
     if loader is None:
@@ -425,7 +370,7 @@ def hydrate_recent_publications(
         # clocks. Recent works below prove activity; older papers are still
         # useful when OpenAlex explicitly marks this person as corresponding.
         for paper in recent_corresponding_works([person.openalex_id for person in unresolved]):
-            store_repo.ingest_paper(conn, paper)
+            repo.ingest_paper(conn, paper)
             added += 1
     for person in unresolved:
         try:
@@ -434,7 +379,7 @@ def hydrate_recent_publications(
             log.detail(f"recent works skipped for {person.display_name}: {error}")
             continue
         for paper in papers:
-            store_repo.ingest_paper(conn, paper)
+            repo.ingest_paper(conn, paper)
             added += 1
     return added
 
@@ -459,7 +404,7 @@ def email_from_publications(
         return EmailFinding()
 
     cache = seen_pages if seen_pages is not None else {}
-    for row in _candidate_papers(conn, person.person_id)[:max_papers]:
+    for row in repo.papers_with_pages(conn, person.person_id)[:max_papers]:
         # The landing page first: it is HTML, it is cheap, and a publisher that
         # blocks the PDF often renders the same footnote as text. The PDF is the
         # fallback, because for most papers that is the only place the address

@@ -165,11 +165,9 @@ def identify_authors(
     identities: list[AuthorIdentity] = []
     for name, orcid in authors:
         if orcid:
-            row = conn.execute(
-                "SELECT person_id FROM persons WHERE orcid = ?", (orcid.strip(),)
-            ).fetchone()
-            if row is not None:
-                identities.append(AuthorIdentity(name, row["person_id"], "orcid"))
+            person_id = repo.person_by_orcid(conn, orcid)
+            if person_id is not None:
+                identities.append(AuthorIdentity(name, person_id, "orcid"))
                 continue
         identities.extend(
             AuthorIdentity(name, row["person_id"], "name")

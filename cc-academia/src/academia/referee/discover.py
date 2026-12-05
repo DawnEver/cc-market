@@ -186,13 +186,6 @@ def _bm25_scores(conn: sqlite3.Connection, profile: Profile, limit: int) -> dict
     return {pid: (value - lo) / span for pid, value in raw.items()}
 
 
-def _paper_terms(conn: sqlite3.Connection, paper_id: str) -> list[str]:
-    return [
-        row["term"]
-        for row in conn.execute("SELECT term FROM paper_terms WHERE paper_id = ?", (paper_id,))
-    ]
-
-
 def relevance(
     conn: sqlite3.Connection,
     profile: Profile,
@@ -221,7 +214,7 @@ def relevance(
             continue
         components = {
             "bm25": bm,
-            "terms": term_overlap(_paper_terms(conn, paper_id), profile_terms),
+            "terms": term_overlap(repo.paper_terms(conn, paper_id), profile_terms),
             "recency": recency_score(row["year"], now_year),
         }
         if embeddings:
@@ -324,10 +317,7 @@ def _evidence_by_person(
         row = repo.get_paper(conn, paper_id)
         if row is None:
             continue
-        for authorship in conn.execute(
-            "SELECT person_id, position, position_weight FROM authorships WHERE paper_id = ?",
-            (paper_id,),
-        ):
+        for authorship in repo.authors_of_paper(conn, paper_id):
             if only is not None and authorship["person_id"] not in only:
                 continue
             item = Evidence(
@@ -393,16 +383,11 @@ def fetch_own_works(conn: sqlite3.Connection, person, client=None) -> list[str]:
         openalex_id, certain = _openalex_id_for(person, client)
         if not openalex_id:
             return []
-        holder = conn.execute(
-            "SELECT person_id FROM persons WHERE openalex_id = ?", (openalex_id,)
-        ).fetchone()
-        if holder is not None and holder["person_id"] != person.person_id:
+        holder = repo.person_by_openalex_id(conn, openalex_id)
+        if holder is not None and holder != person.person_id:
             log.warn(f"OpenAlex profile {openalex_id} already belongs to another person; skipped")
             return []
-        conn.execute(
-            "UPDATE persons SET openalex_id = ? WHERE person_id = ?",
-            (openalex_id, person.person_id),
-        )
+        repo.set_openalex_id(conn, person.person_id, openalex_id)
         works = client.get_author_papers(openalex_id, limit=OWN_WORKS_LIMIT)
     except SourceError as error:
         log.warn(f"own works for {person.display_name} not fetched: {error}")
@@ -413,10 +398,7 @@ def fetch_own_works(conn: sqlite3.Connection, person, client=None) -> list[str]:
         # Storing the works matched them to this person by the proposed id,
         # which the store reads as an identifier. A name proposed it, so the
         # identity keeps the confidence it had.
-        conn.execute(
-            "UPDATE persons SET resolution_method = ?, confidence = ? WHERE person_id = ?",
-            (person.resolution_method, person.confidence, person.person_id),
-        )
+        repo.set_resolution(conn, person.person_id, person.resolution_method, person.confidence)
     return [paper.paper_id for paper in works]
 
 
@@ -424,7 +406,7 @@ def topics_for(conn: sqlite3.Connection, candidate: Candidate, limit: int = 10) 
     """Infer a candidate's research topics from the papers we hold for them."""
     counts: dict[str, int] = {}
     for row in repo.papers_of(conn, candidate.person.person_id, limit=50):
-        for term in _paper_terms(conn, row["paper_id"]):
+        for term in repo.paper_terms(conn, row["paper_id"]):
             counts[term] = counts.get(term, 0) + 1
     ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     return [term for term, _ in ranked[:limit]]

@@ -347,6 +347,78 @@ def papers_of(conn: sqlite3.Connection, person_id: str, limit: int = 50) -> list
     ).fetchall()
 
 
+def authors_of_paper(conn: sqlite3.Connection, paper_id: str) -> list[sqlite3.Row]:
+    """The paper's author slots in order: person_id, display_name, position, weight."""
+    return conn.execute(
+        """
+        SELECT a.person_id, pe.display_name, a.position, a.position_weight
+        FROM authorships a LEFT JOIN persons pe ON pe.person_id = a.person_id
+        WHERE a.paper_id = ?
+        ORDER BY a.idx
+        """,
+        (paper_id,),
+    ).fetchall()
+
+
+def paper_terms(conn: sqlite3.Connection, paper_id: str) -> list[str]:
+    """The index terms stored for a paper."""
+    return [
+        row["term"]
+        for row in conn.execute("SELECT term FROM paper_terms WHERE paper_id = ?", (paper_id,))
+    ]
+
+
+def papers_with_pages(conn: sqlite3.Connection, person_id: str) -> list[sqlite3.Row]:
+    """A person's papers with a landing page or PDF URL, corresponding-author ones first.
+
+    ``corresponding_count`` is how many authors of the paper are corresponding.
+    """
+    return conn.execute(
+        """
+        SELECT p.paper_id, p.landing_page_url, p.pdf_url, a.is_corresponding,
+               (SELECT count(*) FROM authorships peers
+                WHERE peers.paper_id = p.paper_id AND peers.is_corresponding = 1)
+               AS corresponding_count
+        FROM authorships a
+        JOIN papers p ON p.paper_id = a.paper_id
+        WHERE a.person_id = ?
+          AND (
+                (p.landing_page_url IS NOT NULL AND p.landing_page_url <> '')
+             OR (p.pdf_url IS NOT NULL AND p.pdf_url <> '')
+          )
+        ORDER BY a.is_corresponding DESC, p.year DESC
+        """,
+        (person_id,),
+    ).fetchall()
+
+
+def dois_of_people(conn: sqlite3.Connection, person_ids: Sequence[str]) -> list[str]:
+    """Distinct lower-cased DOIs of the papers these people authored."""
+    if not person_ids:
+        return []
+    placeholders = ",".join("?" for _ in person_ids)
+    rows = conn.execute(
+        f"""
+        SELECT DISTINCT lower(p.doi) AS doi
+        FROM papers p
+        JOIN authorships a ON a.paper_id = p.paper_id
+        WHERE a.person_id IN ({placeholders})
+          AND p.doi <> ''
+        """,  # noqa: S608 -- only ? placeholders are interpolated; person_ids are bound
+        list(person_ids),
+    ).fetchall()
+    return [row["doi"] for row in rows]
+
+
+def set_pdf_url_for_doi(conn: sqlite3.Connection, doi: str, url: str) -> int:
+    """Point every paper with this DOI at *url*; returns how many rows changed."""
+    cursor = conn.execute(
+        "UPDATE papers SET pdf_url = ? WHERE lower(doi) = ? AND coalesce(pdf_url, '') <> ?",
+        (url, doi.lower(), url),
+    )
+    return cursor.rowcount
+
+
 def record_output(
     conn: sqlite3.Connection,
     person_id: str,
@@ -859,6 +931,14 @@ def invitation_history(conn: sqlite3.Connection, person_id: str) -> list[sqlite3
     ).fetchall()
 
 
+def review_response(conn: sqlite3.Connection, person_id: str, ms_id: str) -> sqlite3.Row | None:
+    """``responded``/``accepted`` of this person's invitation to this manuscript."""
+    return conn.execute(
+        "SELECT responded, accepted FROM review_history WHERE person_id = ? AND ms_id = ?",
+        (person_id, ms_id),
+    ).fetchone()
+
+
 def ingest_paper(conn: sqlite3.Connection, paper: Paper) -> tuple[str, list[str]]:
     """Store a paper together with its people. The one call the pipelines use."""
     upsert_paper(conn, paper)
@@ -1076,3 +1156,33 @@ def person_by_orcid(conn: sqlite3.Connection, orcid: str) -> str | None:
         return None
     row = conn.execute("SELECT person_id FROM persons WHERE orcid = ?", (clean,)).fetchone()
     return row["person_id"] if row else None
+
+
+def person_by_openalex_id(conn: sqlite3.Connection, openalex_id: str) -> str | None:
+    row = conn.execute(
+        "SELECT person_id FROM persons WHERE openalex_id = ?", (openalex_id,)
+    ).fetchone()
+    return row["person_id"] if row else None
+
+
+def set_openalex_id(conn: sqlite3.Connection, person_id: str, openalex_id: str) -> None:
+    conn.execute("UPDATE persons SET openalex_id = ? WHERE person_id = ?", (openalex_id, person_id))
+
+
+def set_resolution(
+    conn: sqlite3.Connection, person_id: str, method: str, confidence: float
+) -> None:
+    """Record how a person's identity was resolved and how sure that is."""
+    conn.execute(
+        "UPDATE persons SET resolution_method = ?, confidence = ? WHERE person_id = ?",
+        (method, confidence, person_id),
+    )
+
+
+def adopt_orcid(conn: sqlite3.Connection, person_id: str, orcid: str) -> None:
+    """Give a person without an ORCID this one: an identifier, so confidence 0.99."""
+    conn.execute(
+        "UPDATE persons SET orcid = ?, confidence = max(confidence, 0.99), "
+        "resolution_method = 'orcid' WHERE person_id = ? AND coalesce(orcid, '') = ''",
+        (orcid, person_id),
+    )

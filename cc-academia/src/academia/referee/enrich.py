@@ -337,11 +337,7 @@ def enrich_from_openalex(
     if profile.names:
         repo.add_name_variants(conn, person.person_id, profile.names)
     if profile.orcid and not person.orcid:
-        conn.execute(
-            "UPDATE persons SET orcid = ?, confidence = max(confidence, 0.99), "
-            "resolution_method = 'orcid' WHERE person_id = ?",
-            (profile.orcid, person.person_id),
-        )
+        repo.adopt_orcid(conn, person.person_id, profile.orcid)
     if profile.topics:
         repo.set_person_topics(conn, person.person_id, profile.topics, source="openalex")
     if profile.works_by_year:

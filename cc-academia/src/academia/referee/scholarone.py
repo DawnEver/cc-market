@@ -593,11 +593,7 @@ class _Resolver:
             found = self.repo.upsert_person(self.conn, Author(name=name, idx=0, orcid=orcid))
             method = "new"
         elif orcid:
-            self.conn.execute(
-                "UPDATE persons SET orcid = ?, confidence = max(confidence, 0.99), "
-                "resolution_method = 'orcid' WHERE person_id = ? AND coalesce(orcid, '') = ''",
-                (orcid, found),
-            )
+            self.repo.adopt_orcid(self.conn, found, orcid)
         self.repo.add_name_variants(self.conn, found, [name])
         self.pool.append(found)
         return found, method

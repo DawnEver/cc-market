@@ -26,6 +26,7 @@ from academia.referee import eligibility as eligibility_module
 from academia.referee import record as record_module
 from academia.referee.geo import GeoAssessment
 from academia.referee.policy import Policy
+from academia.store import repository as repo
 
 BLOCKED_SCORE = -math.inf
 
@@ -110,12 +111,7 @@ def _candidate_vocabulary(conn: sqlite3.Connection, candidate: Candidate) -> lis
     """
     terms = list(candidate.person.topics)
     for evidence in candidate.evidence[:VOCABULARY_EVIDENCE_DEPTH]:
-        terms.extend(
-            row["term"]
-            for row in conn.execute(
-                "SELECT term FROM paper_terms WHERE paper_id = ?", (evidence.paper_id,)
-            )
-        )
+        terms.extend(repo.paper_terms(conn, evidence.paper_id))
     return terms
 
 
