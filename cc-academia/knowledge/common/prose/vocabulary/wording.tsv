@@ -42,7 +42,7 @@ low voltage	hyphenate	low-voltage	before-noun	mech.compound-hyphen	common	all
 real time	hyphenate	real-time	before-noun	mech.compound-hyphen	common	all
 state of the art	hyphenate	state-of-the-art	before-noun	mech.compound-hyphen	common	all
 time consuming	hyphenate	time-consuming		mech.compound-hyphen	common	all
-/\b([A-Z][A-Za-z]*[A-Z]) (induced|based|driven|fed|controlled|related|dependent)\b/	hyphenate	$1-$2		mech.compound-hyphen: acronym plus participle	common	all
+/\b([A-Z][A-Za-z]*[A-Z]) (induced|based|driven|fed|controlled|related|dependent)\b/	hyphenate	\g<1>-\g<2>		mech.compound-hyphen: acronym plus participle	common	all
 First	phrase		opener	sentence.opener-variety: ordered findings or steps	common	all
 Second	phrase		opener	sentence.opener-variety: ordered findings or steps	common	all
 Third	phrase		opener	sentence.opener-variety: ordered findings or steps	common	all

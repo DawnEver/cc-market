@@ -288,10 +288,10 @@ maneuver	spelling	manoeuvre	pair	mech.spelling-variant: maneuver/manoeuvre	commo
 maneuvers	spelling	manoeuvres	pair	mech.spelling-variant: maneuver/manoeuvre	common	all
 fulfill	spelling	fulfil	pair	mech.spelling-variant: fulfill/fulfil	common	all
 fulfills	spelling	fulfils	pair	mech.spelling-variant: fulfill/fulfil	common	all
-/^(\w+)yz(e|es|ed|ing|er|ers|ation|ations|ational|able)$/	spelling	$1ys$2	to-british	mech.spelling-variant: -yze/-yse	common	all
-/^(\w+)iz(e|es|ed|ing|er|ers|ation|ations|ational|able)$/	spelling	$1is$2	to-british	mech.spelling-variant: -ize/-ise	common	all
-/^(ana|para|cata|electro|hydro|dia|auto)lys(e|ed|ing|er|ers)$/	spelling	$1lyz$2	to-american	mech.spelling-variant: -yze/-yse ("analyses" is also a plural noun)	common	all
-/^(\w+)is(e|es|ed|ing|er|ers|ation|ations|ational|able)$/	spelling	$1iz$2	to-american	mech.spelling-variant: -ize/-ise	common	all
+/^(\w+)yz(e|es|ed|ing|er|ers|ation|ations|ational|able)$/	spelling	\g<1>ys\g<2>	to-british	mech.spelling-variant: -yze/-yse	common	all
+/^(\w+)iz(e|es|ed|ing|er|ers|ation|ations|ational|able)$/	spelling	\g<1>is\g<2>	to-british	mech.spelling-variant: -ize/-ise	common	all
+/^(ana|para|cata|electro|hydro|dia|auto)lys(e|ed|ing|er|ers)$/	spelling	\g<1>lyz\g<2>	to-american	mech.spelling-variant: -yze/-yse ("analyses" is also a plural noun)	common	all
+/^(\w+)is(e|es|ed|ing|er|ers|ation|ations|ational|able)$/	spelling	\g<1>iz\g<2>	to-american	mech.spelling-variant: -ize/-ise	common	all
 size	spelling	size	keep-ending	mech.spelling-variant: -ize in both variants	common	all
 seize	spelling	seize	keep	mech.spelling-variant: -ize in both variants	common	all
 prize	spelling	prize	keep	mech.spelling-variant: -ize in both variants	common	all

@@ -120,7 +120,7 @@ def find_project(start: Path | str | None = None) -> Path | None:
     return None
 
 
-_JS_FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL}
+_TERM_FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL}
 
 
 def compile_term(term: str) -> re.Pattern:
@@ -129,27 +129,37 @@ def compile_term(term: str) -> re.Pattern:
     if m:
         flags = re.ASCII
         for f in m.group(2):
-            flags |= _JS_FLAGS.get(f, 0)
+            flags |= _TERM_FLAGS.get(f, 0)
         return re.compile(m.group(1), flags)
     pre = r"(?<![\w-])" if re.match(r"^\w", term, re.ASCII) else ""
     post = r"(?![\w-])" if re.search(r"\w$", term, re.ASCII) else ""
     return re.compile(pre + re.escape(term) + post, re.IGNORECASE | re.ASCII)
 
 
-def js_sub(pattern: re.Pattern | str, repl: str, text: str, count: int = 1) -> str:
-    """``text.replace(regex, repl)`` with JavaScript ``$n`` group references in ``repl``."""
+_GROUP_REF = re.compile(r"\\g<(\d+)>")
+
+
+def expand_term(match: re.Match, repl: str) -> str:
+    r"""*repl* with each ``\g<n>`` replaced by group n of *match* (``""`` if unmatched).
+
+    Only group references are special; every other character, backslashes
+    included, is literal, so a replacement such as ``\g<1>\,r/min`` keeps its
+    LaTeX thin space.
+    """
+    return _GROUP_REF.sub(
+        lambda g: (
+            (match.group(int(g.group(1))) or "")
+            if int(g.group(1)) <= match.re.groups
+            else g.group(0)
+        ),
+        repl,
+    )
+
+
+def sub_term(pattern: re.Pattern | str, repl: str, text: str, count: int = 1) -> str:
+    """Replace the first *count* matches of *pattern* in *text* by ``expand_term``."""
     rx = re.compile(pattern) if isinstance(pattern, str) else pattern
-
-    def expand(m: re.Match) -> str:
-        return re.sub(
-            r"\$(\d)",
-            lambda g: (
-                m.group(int(g.group(1))) or "" if int(g.group(1)) <= rx.groups else g.group(0)
-            ),
-            repl,
-        )
-
-    return rx.sub(expand, text, count=count)
+    return rx.sub(lambda m: expand_term(m, repl), text, count=count)
 
 
 @dataclass
@@ -562,7 +572,7 @@ def resolve(
             "value": d["unset_default"],
             "source": None,
             "evidence": "",
-            "defaultUsed": True,
+            "default_used": True,
         }
         for i, d in defs.items()
     }
@@ -609,7 +619,7 @@ def resolve(
             value=v["value"],
             source=_label(v["origin"]),
             evidence=v["evidence"],
-            defaultUsed=False,
+            default_used=False,
             _at=v["_at"],
         )
 
@@ -727,7 +737,7 @@ def dim(cfg: Config, dim_id: str, used: set[str] | None = None) -> str:
     d = cfg.dimensions.get(dim_id)
     if d is None:
         raise KeyError(f"unknown dimension {dim_id}")
-    if d["defaultUsed"] and used is not None:
+    if d["default_used"] and used is not None:
         used.add(dim_id)
     return d["value"]
 
@@ -895,7 +905,7 @@ def context_index(
         ]
     objects = SCOPE_OBJECTS[scope]
     out += [
-        f"= {d['id']} = {d['value']}" + (" (default)" if d["defaultUsed"] else "")
+        f"= {d['id']} = {d['value']}" + (" (default)" if d["default_used"] else "")
         for d in cfg.dimensions.values()
         if d.get("content") in objects and d["value"] not in ("", "none")
     ]
@@ -918,14 +928,14 @@ def explain(cfg: Config, item_id: str) -> str:
         out += [f"  {f}: {it[f]}" for f in fields if it.get(f)]
         out += [
             f"  dimension {d['id']} = {d['value']}"
-            + (" (default)" if d["defaultUsed"] else f" ({d['source']})")
+            + (" (default)" if d["default_used"] else f" ({d['source']})")
             for d in _dimensions_of(cfg, it)
         ]
     d = cfg.dimensions.get(item_id)
     if d:
         out.append(f"dimension {item_id}")
         out += [f"  {f}: {d[f]}" for f in ("content", "options", "owner", "why") if d.get(f)]
-        src = "default used" if d["defaultUsed"] else d["source"]
+        src = "default used" if d["default_used"] else d["source"]
         out.append(f"  value: {d['value']} ({src}; {d.get('evidence', '')})")
     if not out:
         raise KeyError(f"no rule, criterion or dimension {item_id}")
@@ -943,7 +953,7 @@ def to_markdown(cfg: Config, scope: str | None = None) -> str:
     ]
     out += ["## Dimensions", "", "| id | value | source | evidence |", "|---|---|---|---|"]
     for d in cfg.dimensions.values():
-        src = "default used" if d["defaultUsed"] else d["source"]
+        src = "default used" if d["default_used"] else d["source"]
         out.append(f"| {d['id']} | {d['value']} | {src} | {d['evidence'].replace('|', '/')} |")
     for c in AREAS:
         rs = [
@@ -1027,7 +1037,7 @@ def run(args) -> int:
         )
         for d in cfg.dimensions.values():
             print(
-                f"  {d['id']} = {d['value']}  ({'default used' if d['defaultUsed'] else d['source']})"
+                f"  {d['id']} = {d['value']}  ({'default used' if d['default_used'] else d['source']})"
             )
     for e in cfg.errors:
         print(f"jurisdiction: {e}", file=sys.stderr)

@@ -25,8 +25,9 @@ from academia.knowledge.resolve import (
     Config,
     compile_term,
     dim,
-    js_sub,
+    expand_term,
     resolve,
+    sub_term,
 )
 
 A = re.ASCII
@@ -321,7 +322,7 @@ def foreign(word: str, variant: str, st: State) -> tuple[str, str] | None:
         if base in st.keep or any(base.endswith(k) for k in st.keep_end):
             continue
         body = v["term"][1 : v["term"].rindex("/")]
-        return js_sub(re.compile(body, A), v["replace"], w), v["why"]
+        return sub_term(re.compile(body, A), v["replace"], w), v["why"]
     return None
 
 
@@ -453,14 +454,7 @@ def lint_source(
                     continue
                 repl = ""
                 if v["replace"]:
-                    repl = " -> " + re.sub(
-                        r"\$(\d)",
-                        lambda g, m=m: (
-                            (m.group(int(g.group(1))) if int(g.group(1)) <= m.re.groups else None)
-                            or ""
-                        ),
-                        v["replace"],
-                    )
+                    repl = " -> " + expand_term(m, v["replace"])
                 cond = (
                     f" (when: {v['when']})" if v["when"] and v["when"] not in MACHINE_WHEN else ""
                 )

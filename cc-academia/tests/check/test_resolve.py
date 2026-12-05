@@ -100,7 +100,7 @@ def test_dimension_values_come_from_the_owner_and_defaults_are_reported():
         assert cfg.dimensions["limit"]["value"] == "5"
         none = resolve(None, knowledge=k)
         assert none.dimensions["tone"]["value"] == "plain"
-        assert none.dimensions["tone"]["defaultUsed"] is True
+        assert none.dimensions["tone"]["default_used"] is True
     finally:
         cleanup(k)
         cleanup(p)
@@ -505,7 +505,7 @@ def test_group_4_and_5_process_rules_live_in_skills_and_merges_are_complete(proj
     assert cfg.dimensions["figure.characteristic-marks"]["value"] == "top-axis"
     led = cfg.dimensions["process.author-led-parts"]
     assert led["owner"] == "project"  # a paper may override the common default
-    assert (led["value"], led["defaultUsed"]) == ("abstract,introduction,conclusion,outline", True)
+    assert (led["value"], led["default_used"]) == ("abstract,introduction,conclusion,outline", True)
     assert "conclusion.self-tense" not in cfg.dimensions
     skill = (knowledge_root().parent / "skills" / "write" / "SKILL.md").read_text(encoding="utf-8")
     assert "## Hard constraints" in skill and "process.author-led-parts" in skill
@@ -552,7 +552,7 @@ def test_group7_author_source_is_a_style_preset(project_dir):
     r = cfg.rules["abstract.finding-then-value"]
     assert r["origin"]["kind"] == "common" and r["scope"] == "abstract,conclusion"
     assert cfg.dimensions["numbers.abstract-conclusion"]["owner"] == "preset"
-    assert cfg.dimensions["abstract.result-sentences"]["defaultUsed"] is False
+    assert cfg.dimensions["abstract.result-sentences"]["default_used"] is False
     fw = cfg.dimensions["conclusion.future-work"]
     assert (fw["owner"], fw["value"]) == ("project", "optional")
     assert "conclusion.future-work" in cfg.rules
@@ -594,7 +594,7 @@ def test_contribution_list_is_a_venue_or_field_dimension(project_dir):
     both = resolve(project_dir([["venue", "tte"], ["field", "electrical-machine-design"]]))
     assert both.errors == []
     mir = resolve(project_dir([["field", "music-information-retrieval"]]))
-    assert not mir.dimensions["introduction.contribution-list"]["defaultUsed"]
+    assert not mir.dimensions["introduction.contribution-list"]["default_used"]
 
 
 def test_a_dimension_may_name_several_owner_kinds():
@@ -694,3 +694,10 @@ def test_provenance_writes_retired_ids_as_merged():
         bare = re.sub(r"merged:[\w.-]+", "", prov)
         for tok in re.findall(r"(?<![\w/.:-])([a-z][a-z-]*\.[a-z][\w-]*)(?![\w/])", bare):
             assert tok in live or tok.endswith((".md", ".toml")), (item["id"], tok)
+
+
+def test_sub_term_expands_group_references_and_keeps_other_backslashes():
+    from academia.knowledge.resolve import sub_term
+
+    assert sub_term(r"(\d+)\s*rpm", r"\g<1>\,r/min", "at 3000 rpm") == r"at 3000\,r/min"
+    assert sub_term(r"^(\w+)iz(e)$", r"\g<1>is\g<2>", "organize") == "organise"

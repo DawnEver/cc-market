@@ -47,7 +47,7 @@ def test_lint_table_bracket_style_follows_the_dimension():
         cfg.dimensions["table.unit-brackets"] = {
             **cfg.dimensions["table.unit-brackets"],
             "value": "parentheses",
-            "defaultUsed": False,
+            "default_used": False,
         }
         assert table_rules([["Stator outer diameter [mm]", "180.0"]], cfg) == ["table.unit"]
         assert table_rules([["Stator outer diameter (mm)", "180.0"]], cfg) == []
