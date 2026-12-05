@@ -44,6 +44,7 @@ class Revision:
     granularity: str = "word"
     block_sections: tuple[str, ...] = ()
     _ids: itertools.count = field(default_factory=lambda: itertools.count(1), repr=False)
+    _first: int = field(default=1, repr=False)
 
     @classmethod
     def now(
@@ -62,7 +63,50 @@ class Revision:
         return self.when.astimezone(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def start_ids_after(self, highest: int) -> None:
+        self._first = highest + 1
         self._ids = itertools.count(highest + 1)
+
+    def accept(self, root) -> None:
+        """Accept, under `root`, every revision this `Revision` wrote (ids from
+        `start_ids_after` on); revisions already in the document stay as they are. Deleted rows
+        and runs go, insertions are unwrapped, and a paragraph whose mark is deleted joins the
+        paragraph after it (whose mark survives)."""
+
+        def ours(mark):
+            v = mark.get(qn("w:id"))
+            return v is not None and v.isdigit() and int(v) >= self._first
+
+        ins, dels = qn("w:ins"), qn("w:del")
+        for tr in list(root.iter(qn("w:tr"))):
+            if any(ours(m) for m in tr.findall(f"{qn('w:trPr')}/{dels}")):
+                tr.getparent().remove(tr)
+        joined = []
+        for mark in [m for m in root.iter(ins, dels) if ours(m)]:
+            parent = mark.getparent()
+            if parent is None:
+                continue
+            if parent.tag in (qn("w:rPr"), qn("w:trPr")):
+                if mark.tag == dels and parent.tag == qn("w:rPr"):
+                    joined.append(parent.getparent().getparent())  # w:pPr/w:rPr -> w:p
+                parent.remove(mark)
+            elif mark.tag == dels:
+                parent.remove(mark)
+            else:
+                for child in list(mark):
+                    mark.addprevious(child)
+                parent.remove(mark)
+        for p in joined:
+            if p.getparent() is None:
+                continue
+            kids = [c for c in p if c.tag != qn("w:pPr")]
+            nxt = p.getnext()
+            if nxt is not None and nxt.tag == qn("w:p"):
+                at = 1 if nxt.find(qn("w:pPr")) is not None else 0
+                for k, c in enumerate(kids):
+                    nxt.insert(at + k, c)
+                p.getparent().remove(p)
+            elif all(c.tag in (qn("w:bookmarkStart"), qn("w:bookmarkEnd")) for c in kids):
+                p.getparent().remove(p)
 
     def mark(self, parent, tag):
         """A new `w:ins` / `w:del` element carrying this revision's id, author and date."""
@@ -491,10 +535,8 @@ def delete_paragraph(p_elm, rev):
 
 
 def delete_block(kind, elm, rev):
-    """A template block the md no longer carries: removed, or deleted as revisions."""
-    if rev is None:
-        elm.getparent().remove(elm)
-    elif kind == "p":
+    """A template block the md no longer carries, deleted as revisions."""
+    if kind == "p":
         delete_paragraph(elm, rev)
     else:
         for tr in elm.iter(qn("w:tr")):

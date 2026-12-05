@@ -17,7 +17,8 @@ neighbouring run. At `block` granularity the whole old paragraph is a w:del
 beside the whole new one as w:ins. Inserted paragraphs and table rows, and deleted ones,
 are revisions too. Blocks whose md content equals the template's current
 text are left untouched (no revision). A `revision` of None writes a clean
-copy — only when the user explicitly asks for one.
+copy — only when the user explicitly asks for one: the same tracked render with
+every revision it wrote accepted, so clean and tracked never diverge.
 """
 
 import os
@@ -28,7 +29,12 @@ from docx.text.paragraph import Paragraph
 
 from academia.core.errors import UsageError
 from academia.documents.docx import anchors, transcript
-from academia.documents.docx.revisions import delete_block, enable_track_revisions, highest_id
+from academia.documents.docx.revisions import (
+    Revision,
+    delete_block,
+    enable_track_revisions,
+    highest_id,
+)
 from academia.documents.docx.sync import insert_block, set_paragraph_md, sync_table
 
 
@@ -48,10 +54,10 @@ def render(md_path, docx_path, out_path, revision):
     with open(md_path, encoding="utf-8") as f:
         md_text = f.read()
     doc = Document(docx_path)
-    rev = revision
-    if rev is not None:
+    rev = revision or Revision.now("")
+    if revision is not None:
         enable_track_revisions(doc)
-        rev.start_ids_after(highest_id(doc))
+    rev.start_ids_after(highest_id(doc))
     body_elm = doc.element.body
     found = anchors.anchor_map(doc)
     link_part = doc.part
@@ -90,7 +96,7 @@ def render(md_path, docx_path, out_path, revision):
     cursor = None
     granularity = None  # None: the revision's own; "block" inside a block section
     for block in blocks:
-        if rev is not None and block["kind"] in ("heading", "para"):
+        if block["kind"] in ("heading", "para"):
             if rev.starts_block_section(block.get("text", "")):
                 granularity = "block"
             elif block["kind"] == "heading":
@@ -110,6 +116,8 @@ def render(md_path, docx_path, out_path, revision):
                 cursor = body_elm[0]
             cursor = insert_block(doc, body_elm, cursor, block, link_part, rev=rev)
 
+    if revision is None:
+        rev.accept(body_elm)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
     doc.save(out_path)
     return out_path

@@ -22,15 +22,13 @@ def make_element(elm, tag, attrs=None):
 
 
 def new_run(paragraph, text, fmt, link_part, rev):
-    """Append one run. A `rev` wraps the run in a w:ins revision."""
+    """Append one run wrapped in a w:ins revision of `rev`."""
     elm = paragraph._p
     if fmt in MATH:  # an equation is written as is; Word tracks math runs, not whole equations
         elm.append(equation(text, fmt))
         return
-    holder = elm
-    if rev is not None:
-        holder = rev.mark(elm, "w:ins")
-        elm.append(holder)
+    holder = rev.mark(elm, "w:ins")
+    elm.append(holder)
     holder.append(make_run(elm, text, fmt, link_part))
 
 

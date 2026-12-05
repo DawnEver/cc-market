@@ -1,6 +1,6 @@
 """Writing a transcript block into the document: a paragraph's runs, a table's cells and rows, and
-blocks the transcript adds. With a `Revision` every change is a tracked change; unchanged blocks are
-left untouched."""
+blocks the transcript adds. Every change is a tracked change of the `Revision`; unchanged blocks are
+left untouched. A clean render accepts these revisions afterwards (`Revision.accept`)."""
 
 import copy
 import os
@@ -24,31 +24,20 @@ def _unchanged(template_elm, md_text):
     return not (adds_bold and not has_bold(template_elm))
 
 
-def set_paragraph_md(p, text, link_part, rev=None, granularity=None):
-    """Replace a paragraph's runs with parsed inline markdown.
-    Keeps w:pPr and any ccx bookmark pair (the round-trip anchors).
-    With a `rev`, blocks whose content is unchanged are left untouched (no
-    revision); a changed block is diffed word by word (`granularity`, default
-    `rev.granularity`, "word") or is one w:del of all its old runs beside one w:ins
-    of the new ones ("block").
-    Without one, the old runs are simply replaced."""
+def set_paragraph_md(p, text, link_part, rev, granularity=None):
+    """Rewrite a paragraph to parsed inline markdown as revisions. Keeps w:pPr and any ccx
+    bookmark pair (the round-trip anchors). An unchanged block is left untouched (no revision); a
+    changed block is diffed word by word (`granularity`, default `rev.granularity`, "word") or is
+    one w:del of all its old runs beside one w:ins of the new ones ("block")."""
     elm = p._p
-    if rev is not None and _unchanged(elm, text):
+    if _unchanged(elm, text):
         return  # unchanged — template text stays pristine, no revision
-    if rev is not None and not norm_ws(md_plain(text)):
+    if not norm_ws(md_plain(text)):
         delete_paragraph(elm, rev)
-        return
-    if rev is not None and (granularity or rev.granularity) == "word":
+    elif (granularity or rev.granularity) == "word":
         diff_paragraph(elm, text, link_part, rev)
-        return
-    if rev is not None:
+    else:
         replace_block(elm, text, link_part, rev)
-        return
-    for child in list(elm):
-        if child.tag not in (qn("w:pPr"), qn("w:bookmarkStart"), qn("w:bookmarkEnd")):
-            elm.remove(child)
-    for text_i, fmt in inline_spans(text):
-        new_run(p, text_i, fmt, link_part, None)
 
 
 def _cell_plain(cell):
@@ -58,36 +47,28 @@ def _cell_plain(cell):
     return " ".join(plain_text(p._p) for p in cell.paragraphs)
 
 
-def set_cell_text(cell, text, link_part, rev=None):
-    """One md cell -> the cell's first paragraph. Further paragraphs are removed;
-    with a `rev` they are deleted as revisions (runs and paragraph marks), so
-    accepting merges the cell into one paragraph and rejecting restores it."""
+def set_cell_text(cell, text, link_part, rev):
+    """One md cell -> the cell's first paragraph. Further paragraphs are deleted as revisions
+    (runs and paragraph marks), so accepting merges the cell into one paragraph and rejecting
+    restores it."""
     paras = cell.paragraphs
-    if rev is not None and norm_ws(_cell_plain(cell)) == norm_ws(md_plain(text)):
+    if norm_ws(_cell_plain(cell)) == norm_ws(md_plain(text)):
         return  # unchanged cell — leave as-is (multi-paragraph layout kept)
-    if rev is None:
-        for extra in paras[1:]:
-            extra._p.getparent().remove(extra._p)
-    else:
-        for extra in paras[1:]:
-            rev.delete_runs(extra._p)
-        for merged in paras[:-1]:
-            rev.mark_paragraph(merged._p, "w:del")
+    for extra in paras[1:]:
+        rev.delete_runs(extra._p)
+    for merged in paras[:-1]:
+        rev.mark_paragraph(merged._p, "w:del")
     set_paragraph_md(paras[0], text, link_part, rev=rev)
 
 
-def sync_table(table, md_rows, link_part, rev=None):
+def sync_table(table, md_rows, link_part, rev):
     """Fill table from md rows. Grid-indexed: row.cells maps 1:1 to md cells
     (merged cells are written at every spanned position — same tc, same text).
-    Extra rows copy the last row's layout with its content cleared; with a
-    `rev` they are inserted rows, and rows the md dropped are deleted rows
-    (kept in the table until the deletion is accepted)."""
+    Extra rows copy the last row's layout with its content cleared and are inserted
+    rows; rows the md dropped are deleted rows (kept until the deletion is accepted)."""
     nrows = len(md_rows)
     rows = [row._tr for row in table.rows]
     for tr in rows[nrows:]:
-        if rev is None:
-            tr.getparent().remove(tr)
-            continue
         for p in tr.iter(qn("w:p")):
             rev.delete_runs(p)
         rev.mark_row(tr, "w:del")
@@ -102,18 +83,16 @@ def sync_table(table, md_rows, link_part, rev=None):
                 trpr.remove(mark)
         rows[-1].addnext(new)
         rows.append(new)
-        if rev is not None:
-            rev.mark_row(new, "w:ins")
+        rev.mark_row(new, "w:ins")
     for r in range(nrows):
         cells = table.rows[r].cells
         for c in range(min(len(cells), len(md_rows[r]))):
             set_cell_text(cells[c], md_rows[r][c], link_part, rev=rev)
 
 
-def insert_block(doc, body_elm, cursor, block, link_part, rev=None):
-    """Insert an unanchored block after cursor; returns the new element.
-    With a `rev`, the whole new block is an insertion: its runs, its paragraph
-    marks and, for a table, every row."""
+def insert_block(doc, body_elm, cursor, block, link_part, rev):
+    """Insert an unanchored block after cursor; returns the new element. The whole new block is
+    an insertion: its runs, its paragraph marks and, for a table, every row."""
     if block["kind"] == "table":
         t = doc.add_table(
             rows=len(block["rows"]), cols=max((len(r) for r in block["rows"]), default=1)
@@ -134,8 +113,7 @@ def insert_block(doc, body_elm, cursor, block, link_part, rev=None):
     cursor.addnext(p._p)
     if style is None:
         _inherit_paragraph_properties(p._p, cursor)
-    if rev is not None:
-        rev.mark_paragraph(p._p, "w:ins")
+    rev.mark_paragraph(p._p, "w:ins")
     for text_i, fmt in inline_spans(block.get("text", "")):
         new_run(p, text_i, fmt, link_part, rev)
     return p._p
@@ -161,12 +139,10 @@ def _fill_new_table(table, md_rows, link_part, rev):
     """A new table has nothing to delete: write each cell as an insertion and
     mark every row and paragraph mark inserted."""
     for r, row in enumerate(table.rows):
-        if rev is not None:
-            rev.mark_row(row._tr, "w:ins")
+        rev.mark_row(row._tr, "w:ins")
         for c, cell in enumerate(row.cells):
             p = cell.paragraphs[0]
-            if rev is not None:
-                rev.mark_paragraph(p._p, "w:ins")
+            rev.mark_paragraph(p._p, "w:ins")
             text = md_rows[r][c] if c < len(md_rows[r]) else ""
             for text_i, fmt in inline_spans(text):
                 new_run(p, text_i, fmt, link_part, rev)
@@ -189,10 +165,8 @@ def _insert_images(doc, body_elm, cursor, paths, rev):
         run.add_picture(path, width=width)
         if n < len(paths):
             run.add_text(" ")
-        if rev is not None:
-            ins = rev.mark(p._p, "w:ins")
-            run._r.addprevious(ins)
-            ins.append(run._r)
-    if rev is not None:
-        rev.mark_paragraph(p._p, "w:ins")
+        ins = rev.mark(p._p, "w:ins")
+        run._r.addprevious(ins)
+        ins.append(run._r)
+    rev.mark_paragraph(p._p, "w:ins")
     return p._p
