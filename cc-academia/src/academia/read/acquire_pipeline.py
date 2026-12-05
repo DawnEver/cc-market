@@ -243,10 +243,6 @@ def approve_download_queue(queue_path: Path, candidate_ids: list[str], approved_
 # ---------------------------------------------------------------------------
 
 
-def _norm(value: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", (value or "").lower())
-
-
 def manifest_rows(ledger_path: Path, queue_path: Path) -> list[dict[str, Any]]:
     """Join successful ledger records with their queue metadata.
 

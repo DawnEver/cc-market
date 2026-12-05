@@ -132,9 +132,10 @@ def confirm_queries(run_dir: Path, approved_by: str = "user") -> int:
 # ---------------------------------------------------------------------------
 
 
-def _norm(value: Any) -> str:
+def _lowered_text(value: Any) -> str:
+    """Lowercased text with whitespace collapsed; a list is joined by spaces."""
     if isinstance(value, list):
-        return " ".join(_norm(v) for v in value)
+        return " ".join(_lowered_text(v) for v in value)
     return re.sub(r"\s+", " ", str(value or "")).strip().lower()
 
 
@@ -183,7 +184,7 @@ def evaluate_queries(
                 qid = str(row.get("query_id", "")).strip()
                 if qid:
                     grouped[qid].append(
-                        _norm(
+                        _lowered_text(
                             [
                                 row.get(k, "")
                                 for k in ("title", "articleTitle", "abstract", "abstractText")
@@ -221,7 +222,7 @@ def evaluate_queries(
                 "sample_text": " ".join(
                     [
                         samples.get(query_id, ""),
-                        _norm(probe.get("first_titles", [])),
+                        _lowered_text(probe.get("first_titles", [])),
                     ]
                 ).strip(),
                 # Empty string, not None: TOML has no null, so a null round-trips
