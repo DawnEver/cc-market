@@ -38,6 +38,7 @@ CSV_FIELDS = [
 
 __all__ = [
     "approve_download_queue",
+    "load_download_queue",
     "manifest_rows",
     "match_manual_drop",
     "write_download_manifest",
@@ -161,9 +162,7 @@ def _screening_digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def write_download_queue(
-    screening_path: Path, out_dir: Path, confirmed_by_user: bool = False
-) -> int:
+def write_download_queue(screening_path: Path, out_dir: Path) -> int:
     """Generate an unapproved download queue from screening output."""
     out_dir.mkdir(parents=True, exist_ok=True)
     rows = _read_screening(screening_path)
@@ -171,11 +170,8 @@ def write_download_queue(
     _write_queue_csv(out_dir / "download_queue.csv", items)
 
     confirmation = {
-        "confirmed": bool(confirmed_by_user),
-        "confirmed_at": (
-            datetime.now().astimezone().isoformat(timespec="seconds") if confirmed_by_user else None
-        ),
-        "confirmed_by": "user" if confirmed_by_user else None,
+        "confirmed": False,
+        "confirmed_at": None,
         "screening_sha256": _screening_digest(screening_path),
     }
     artifact = {
@@ -190,12 +186,34 @@ def write_download_queue(
     return 0
 
 
-def approve_download_queue(queue_path: Path, candidate_ids: list[str], approved_by: str) -> int:
-    """Approve selected queue entries and record the approver identity."""
-    if not approved_by.strip():
-        raise UsageError("approved_by is required", remedy="pass --approved-by <name> to acquire")
+def queue_retired_fields(artifact: dict[str, Any]) -> list[str]:
+    """The approval-identity fields an earlier version stamped into *artifact*."""
+    found = []
+    if "confirmed_by" in (artifact.get("screening_confirmation") or {}):
+        found.append("screening_confirmation.confirmed_by")
+    if any("approval" in item for item in artifact.get("items", [])):
+        found.append("items[].approval")
+    return found
 
+
+def load_download_queue(queue_path: Path) -> dict[str, Any]:
+    """The download queue; one still carrying a retired field stops and names the repair."""
     artifact = json.loads(queue_path.read_text(encoding="utf-8"))
+    retired = queue_retired_fields(artifact)
+    if retired:
+        raise UsageError(
+            f"{queue_path} still has retired field(s): {', '.join(retired)}",
+            remedy=f"run once: academia read repair --topic {queue_path.parent.parent.name}",
+        )
+    return artifact
+
+
+def approve_download_queue(queue_path: Path, candidate_ids: list[str]) -> int:
+    """Mark the selected queue entries approved for download, with the time of approval.
+
+    The user's confirmation in conversation is the gate; no identity is recorded.
+    """
+    artifact = load_download_queue(queue_path)
     requested = set(candidate_ids)
     known = {str(item.get("candidate_id", "")) for item in artifact.get("items", [])}
     missing = requested - known
@@ -211,7 +229,6 @@ def approve_download_queue(queue_path: Path, candidate_ids: list[str], approved_
         {
             "confirmed": True,
             "confirmed_at": timestamp,
-            "confirmed_by": approved_by.strip(),
         }
     )
 
@@ -219,7 +236,7 @@ def approve_download_queue(queue_path: Path, candidate_ids: list[str], approved_
     for item in artifact.get("items", []):
         if item.get("candidate_id") in requested:
             item["approved"] = True
-            item["approval"] = {"approved_by": approved_by.strip(), "approved_at": timestamp}
+            item["approved_at"] = timestamp
             count += 1
 
     queue_path.write_text(
@@ -261,7 +278,7 @@ def manifest_rows(ledger_path: Path, queue_path: Path) -> list[dict[str, Any]]:
     """
     from academia.documents.acquire import ledger as ledger_mod
 
-    queue = json.loads(queue_path.read_text(encoding="utf-8")) if queue_path.exists() else {}
+    queue = load_download_queue(queue_path) if queue_path.exists() else {}
     by_id = {str(item.get("candidate_id") or ""): item for item in queue.get("items", [])}
 
     rows: list[dict[str, Any]] = []
@@ -292,7 +309,7 @@ def match_manual_drop(queue_path: Path, run_dir: Path) -> list[dict[str, Any]]:
     if not drop_dir.exists():
         return []
 
-    artifact = json.loads(queue_path.read_text(encoding="utf-8"))
+    artifact = load_download_queue(queue_path)
     items = [i for i in artifact.get("items", []) if i.get("approved") is True]
 
     rows: list[dict[str, Any]] = []

@@ -36,7 +36,7 @@ first create a profile and pass it to acquire:
 
 ```bash
 uv run --project "<plugin-root>" academia read login --profile <name> --url <publisher-page> --completion browser-close   # headed Chrome; log in, then close the window
-uv run --project "<plugin-root>" academia read acquire --topic <slug> --approved-by <you> --profile <name> --limit <N>     # reuse the saved session
+uv run --project "<plugin-root>" academia read acquire --topic <slug> --profile <name> --limit <N>     # reuse the saved session
 ```
 
 Without `--profile`, an OA mirror or repository usually suffices, but publisher
@@ -49,11 +49,11 @@ paywalls will silently fail (the browser has no auth cookies).
    uv run --project "<plugin-root>" academia read acquire --topic <slug> --queue-only
    ```
 
-2. **Approve & download in ONE run** — auto-approves all `include` decisions
+2. **Approve & download in ONE run** once the user has confirmed the queue in conversation (that confirmation is the gate; no file records who approved) — auto-approves all `include` decisions
    (`maybe` items stay unapproved and are skipped; pass `--candidate-id <id>`
    to explicitly include one) and walks the full transport ladder:
    ```bash
-   uv run --project "<plugin-root>" academia read acquire --topic <slug> --approved-by <you> --profile <name> --limit <N>
+   uv run --project "<plugin-root>" academia read acquire --topic <slug> --profile <name> --limit <N>
    ```
    - `--limit` is capped at 20 (hard bound in the engine); a value above 20
      aborts the run with an error.

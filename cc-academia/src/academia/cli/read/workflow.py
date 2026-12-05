@@ -100,7 +100,6 @@ def handle_acquire(args: argparse.Namespace) -> int:
         browser_channel=args.browser_channel,
         queue_only=args.queue_only,
         candidate_ids=args.candidate_id,
-        approved_by=args.approved_by,
         limit=args.limit,
         resolve_oa=not args.no_resolve_oa,
         http_only=args.http_only,

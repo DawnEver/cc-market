@@ -15,9 +15,16 @@ def test_unconfirmed_decomposition_names_the_ingest_command(tmp_path):
     assert "academia read ingest" in raised.value.remedy
 
 
-def test_missing_approver_names_the_flag(tmp_path):
-    from academia.read.acquire_pipeline import approve_download_queue
+def test_unmigrated_queue_names_the_repair(tmp_path):
+    import json
 
+    from academia.read.acquire_pipeline import load_download_queue
+
+    queue = tmp_path / "topic" / "download" / "download_queue.json"
+    queue.parent.mkdir(parents=True)
+    queue.write_text(
+        json.dumps({"items": [{"candidate_id": "a", "approval": {"approved_by": "u"}}]})
+    )
     with pytest.raises(UsageError) as raised:
-        approve_download_queue(tmp_path / "q.json", ["a"], approved_by=" ")
-    assert "--approved-by" in raised.value.remedy
+        load_download_queue(queue)
+    assert "academia read repair --topic topic" in raised.value.remedy

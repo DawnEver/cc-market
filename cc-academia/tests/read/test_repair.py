@@ -79,3 +79,38 @@ def test_repair_refuses_to_merge_two_layouts(tmp_path):
     with pytest.raises(UsageError) as raised:
         migrate_layout(review)
     assert "workspaces" in raised.value.remedy
+
+
+def test_repair_strips_the_approval_identity_from_the_download_queue(tmp_path):
+    import json
+
+    from academia.read.acquire_pipeline import load_download_queue
+    from academia.read.repair import migrate_files
+
+    queue = tmp_path / "download" / "download_queue.json"
+    queue.parent.mkdir()
+    queue.write_text(
+        json.dumps(
+            {
+                "screening_confirmation": {"confirmed": True, "confirmed_by": "me"},
+                "items": [
+                    {
+                        "candidate_id": "a",
+                        "approved": True,
+                        "approval": {"approved_by": "me", "approved_at": "2026-01-01T00:00:00"},
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    actions = migrate_files(tmp_path)
+    assert any("download_queue.json" in a for a in actions)
+    data = load_download_queue(queue)
+    assert data["screening_confirmation"] == {"confirmed": True}
+    assert data["items"][0] == {
+        "candidate_id": "a",
+        "approved": True,
+        "approved_at": "2026-01-01T00:00:00",
+    }
+    assert migrate_files(tmp_path) == []

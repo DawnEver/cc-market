@@ -6,6 +6,17 @@ build if they drift.
 
 ## [Unreleased]
 
+### Breaking: no approval identity in the download queue
+
+- `academia read acquire --approved-by` is gone, as are the `approved_by` parameter of
+  `run_acquire` / `approve_download_queue` and the `confirmed_by_user` parameter of
+  `write_download_queue`. The user's confirmation in conversation is the gate.
+- Queue items no longer carry `approval: {approved_by, approved_at}`; an approved item carries
+  `approved: true` and `approved_at`. `screening_confirmation.confirmed_by` is gone.
+- A `download_queue.json` still carrying those fields stops with `fix: run once: academia read
+  repair --topic <slug>`; repair rewrites it once (an item's `approval.approved_at` becomes its
+  `approved_at`).
+
 ### Breaking: one CLI (refactor batch 4)
 
 - One console script, `academia <task> <command>`, invoked as

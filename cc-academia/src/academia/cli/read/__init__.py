@@ -108,7 +108,6 @@ def register(sub) -> None:
     p.add_argument(
         "--candidate-id", action="append", help="Approve specific candidate (repeatable)."
     )
-    p.add_argument("--approved-by", default="user")
     p.add_argument("--queue-only", action="store_true", help="Only build the download queue.")
     p.add_argument(
         "--limit", type=int, default=None, help="Max PDFs to download this run (default: 20)."

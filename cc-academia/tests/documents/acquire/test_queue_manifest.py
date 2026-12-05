@@ -106,12 +106,14 @@ def test_approve_marks_only_named_candidates(workspace):
     write_download_queue(screening, workspace / "download")
     queue_path = workspace / "download" / "download_queue.json"
 
-    approve_download_queue(queue_path, ["a"], "tester")
+    approve_download_queue(queue_path, ["a"])
 
     items = {
         i["candidate_id"]: i for i in json.loads(queue_path.read_text(encoding="utf-8"))["items"]
     }
     assert items["a"]["approved"] is True
+    assert items["a"]["approved_at"]
+    assert "approval" not in items["a"]
     assert items["b"]["approved"] is False
 
 
@@ -124,7 +126,7 @@ def _approved_queue(workspace, cids):
     screening = _write_screening(workspace, [_screening_row(c) for c in cids])
     write_download_queue(screening, workspace / "download")
     queue_path = workspace / "download" / "download_queue.json"
-    approve_download_queue(queue_path, list(cids), "tester")
+    approve_download_queue(queue_path, list(cids))
     return queue_path
 
 
@@ -290,7 +292,7 @@ def test_run_acquire_produces_a_manifest(workspace, monkeypatch):
 
     monkeypatch.setattr("academia.documents.acquire.engine.acquire_pdfs", fake_acquire_pdfs)
 
-    result = workflow_acquire.run_acquire(workspace, approved_by="tester")
+    result = workflow_acquire.run_acquire(workspace)
 
     assert result["manifest_path"] is not None
     assert (workspace / "handoff" / "download_manifest.json").exists()

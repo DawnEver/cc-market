@@ -142,9 +142,35 @@ def _drop(table: dict[str, Any], dotted: str) -> Any:
     return table.pop(leaf, None) if isinstance(table, dict) else None
 
 
+def _migrate_queue(queue_path: Path, dry_run: bool) -> list[str]:
+    """Drop the approval identity an earlier version stamped into the download queue;
+    an item's ``approval.approved_at`` becomes its ``approved_at``."""
+    import json
+
+    from academia.read.acquire_pipeline import queue_retired_fields
+
+    if not queue_path.is_file():
+        return []
+    artifact = json.loads(queue_path.read_text(encoding="utf-8"))
+    retired = queue_retired_fields(artifact)
+    if not retired:
+        return []
+    (artifact.get("screening_confirmation") or {}).pop("confirmed_by", None)
+    for item in artifact.get("items", []):
+        approval = item.pop("approval", None)
+        if isinstance(approval, dict) and approval.get("approved_at"):
+            item.setdefault("approved_at", approval["approved_at"])
+    if not dry_run:
+        queue_path.write_text(
+            json.dumps(artifact, indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
+        )
+    return [f"download_queue.json: removed retired field {f}" for f in retired]
+
+
 def migrate_files(topic_dir: Path, dry_run: bool = False) -> list[str]:
     """Rewrite workspace.toml, research_brief.toml and queries.toml without their retired
-    fields (models.RETIRED_FIELDS), and hoist a screening_stage1.jsonl an old
+    fields (models.RETIRED_FIELDS), strip the approval identity from the download queue,
+    and hoist a screening_stage1.jsonl an old
     import-screening left inside a directory of that name. Returns one line per action.
 
     The year range and content types the retired tables held are not lost: they move
@@ -187,6 +213,8 @@ def migrate_files(topic_dir: Path, dry_run: bool = False) -> list[str]:
         for name, table in data.items():
             if any(line.startswith(name) for line in actions):
                 files[name].write_text(toml_text(table), encoding="utf-8")
+
+    actions += _migrate_queue(topic_dir / "download" / "download_queue.json", dry_run)
 
     stale = topic_dir / "screening" / "screening_stage1.jsonl"
     if stale.is_dir():
