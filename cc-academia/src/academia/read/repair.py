@@ -11,64 +11,17 @@ from __future__ import annotations
 
 import contextlib
 import json
-import re
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from academia.core.models import utcnow
 from academia.documents.acquire.types import Attempt, DownloadRecord, Outcome
 from academia.documents.acquire.verify import safe_filename, sha256_file, validate_pdf
-
-
-def _safe_component(value: str, fallback: str = "paper") -> str:
-    """Slugify a value for use as a directory name (same logic as ingest.py)."""
-    component = re.sub(r"[^a-z0-9]+", "-", str(value).lower()).strip("-")
-    return component[:80] or fallback
-
-
-def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
-
+from academia.read.ingest_pipeline import ingest_slug
 
 # ---------------------------------------------------------------------------
 # Ledger repair: scan PDFs on disk
 # ---------------------------------------------------------------------------
-
-
-def _ingest_slug_variants(candidate_id: str) -> list[str]:
-    """Generate possible directory-name slugs for a candidate_id."""
-    slug = re.sub(r"[^a-z0-9]+", "-", str(candidate_id).lower()).strip("-")[:80]
-    variants = [slug]
-    # Also try S2-style IDs with just the hash part
-    if candidate_id.startswith("S2-"):
-        variants.append(candidate_id.lower()[:80])
-    return variants
-
-
-def _find_ingest_dir_for_cid(ingest_root: Path, candidate_id: str) -> Path | None:
-    """Find an ingest directory matching *candidate_id*, regardless of naming convention."""
-    if not ingest_root.exists():
-        return None
-    variants = _ingest_slug_variants(candidate_id)
-    for d in ingest_root.iterdir():
-        if not d.is_dir():
-            continue
-        if d.name in variants:
-            return d
-    # Slow path: look for the candidate_id in each directory's paper.md
-    for d in sorted(ingest_root.iterdir()):
-        if not d.is_dir():
-            continue
-        paper_md = d / "1-paper-text" / "paper.md"
-        if not paper_md.exists():
-            continue
-        try:
-            content = paper_md.read_text(encoding="utf-8")[:8192].lower()
-            if candidate_id.lower() in content:
-                return d
-        except (OSError, UnicodeDecodeError):
-            continue
-    return None
 
 
 def _find_queue_item_for_pdf(
@@ -136,7 +89,7 @@ def repair_ledger(
             candidate_id=cid,
             title=title,
             outcome=Outcome.DOWNLOADED,
-            timestamp=_now(),
+            timestamp=utcnow(),
             pdf_path=str(pdf_path.resolve()),
             sha256=file_sha,
             source_url="recovered by repair",
@@ -231,7 +184,8 @@ def repair_workspace(topic_dir: Path, dry_run: bool = False) -> dict[str, Any]:
     verified = ledger_mod.verified_downloads(ledger_path)
     result["ledger_entries"] = len(verified)
 
-    # --- Scan ingest directories (and link old-style dirs) ---
+    # --- Move old title-based ingest dirs to their canonical CID name ---
+    renamed: dict[str, str] = {}
     if ingest_root.exists():
         ingest_dirs = [
             d
@@ -239,54 +193,39 @@ def repair_workspace(topic_dir: Path, dry_run: bool = False) -> dict[str, Any]:
             if d.is_dir() and (d / "1-paper-text" / "paper.md").exists()
         ]
         result["ingest_dirs_found"] = len(ingest_dirs)
-
-        # Try to link old title-based dirs to candidate IDs by scanning
-        # paper.md content for known IDs. Records the mapping in a sidecar
-        # file — never creates incomplete canonical directories that would
-        # block future ingestion.
-        mapping_path = ingest_root / "compat_map.json"
-        compat_map: dict[str, str] = {}
-        if mapping_path.exists():
-            try:
-                compat_map = json.loads(mapping_path.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                compat_map = {}
-
-        linked = 0
+        cids = [str(r.get("candidate_id") or "") for r in screening_rows + queue_items]
+        canonical_names = {ingest_slug(c) for c in cids if c}
         for d in sorted(ingest_dirs):
-            # Skip dirs that already use CID-based naming
-            if d.name.startswith(("s2-", "ieee-", "arxiv-", "dblp-")):
+            if d.name in canonical_names:
                 continue
-            # Skip already-mapped dirs
-            if any(v == d.name for v in compat_map.values()):
-                continue
-            paper_md = d / "1-paper-text" / "paper.md"
             try:
-                content = paper_md.read_text(encoding="utf-8")[:16384]
+                content = (d / "1-paper-text" / "paper.md").read_text(encoding="utf-8")[:16384]
             except (OSError, UnicodeDecodeError):
                 continue
-            for row in screening_rows:
-                cid = str(row.get("candidate_id") or "")
-                if not cid:
-                    continue
-                if cid.lower() in content.lower():
-                    # Record the mapping without creating directories
-                    compat_map[_safe_component(cid, "paper")] = d.name
-                    linked += 1
+            content = content.lower()
+            for cid in cids:
+                target = ingest_slug(cid) if cid else ""
+                if (
+                    target
+                    and cid.lower() in content
+                    and target not in renamed.values()
+                    and not (ingest_root / target).exists()
+                ):
+                    renamed[d.name] = target
                     break
-
-        if linked:
-            if not dry_run:
-                mapping_path.write_text(
-                    json.dumps(compat_map, indent=2, ensure_ascii=True) + "\n",
-                    encoding="utf-8",
-                )
-            prefix = "[dry-run] would save" if dry_run else "saved to"
+        if not dry_run:
+            for old, new in renamed.items():
+                (ingest_root / old).rename(ingest_root / new)
+            ingest_dirs = [
+                d
+                for d in ingest_root.iterdir()
+                if d.is_dir() and (d / "1-paper-text" / "paper.md").exists()
+            ]
+        if renamed:
+            prefix = "[dry-run] would rename" if dry_run else "renamed"
             result["actions"].append(
-                f"Ingest: mapped {linked} old-style directories → candidate IDs "
-                f"({prefix} ingest/compat_map.json)"
+                f"Ingest: {prefix} {len(renamed)} old-style directories to their candidate IDs"
             )
-        result["compat_map"] = compat_map
 
         result["ingest_dirs"] = [
             {"name": d.name, "has_card": (d / "paper_card.md").exists()}
@@ -324,9 +263,9 @@ def repair_workspace(topic_dir: Path, dry_run: bool = False) -> dict[str, Any]:
         if not cid:
             continue
         has_pdf = "Y" if cid in verified else "."
-        ingest_dir = _find_ingest_dir_for_cid(ingest_root, cid)
-        has_ingest = "Y" if ingest_dir else "."
-        has_card = "Y" if (ingest_dir and (ingest_dir / "paper_card.md").exists()) else "."
+        ingest_dir = ingest_root / ingest_slug(cid)
+        has_ingest = "Y" if ingest_dir.is_dir() else "."
+        has_card = "Y" if (ingest_dir / "paper_card.md").exists() else "."
         decision = str(row.get("decision", "?"))[:10]
         status_lines.append(
             f"{cid[:48]:<50s} {has_pdf:<5s} {has_ingest:<7s} {has_card:<5s} {decision:<10s}"
@@ -338,34 +277,15 @@ def repair_workspace(topic_dir: Path, dry_run: bool = False) -> dict[str, Any]:
         if not cid or any(str(r.get("candidate_id", "")) == cid for r in screening_rows):
             continue
         has_pdf = "Y" if cid in verified else "."
-        ingest_dir = _find_ingest_dir_for_cid(ingest_root, cid)
-        has_ingest = "Y" if ingest_dir else "."
-        has_card = "Y" if (ingest_dir and (ingest_dir / "paper_card.md").exists()) else "."
+        ingest_dir = ingest_root / ingest_slug(cid)
+        has_ingest = "Y" if ingest_dir.is_dir() else "."
+        has_card = "Y" if (ingest_dir / "paper_card.md").exists() else "."
         decision = str(item.get("decision", "?"))[:10]
         status_lines.append(
             f"{cid[:48]:<50s} {has_pdf:<5s} {has_ingest:<7s} {has_card:<5s} {decision:<10s}"
         )
 
+    result["renamed"] = renamed
     result["status_table"] = "\n".join(status_lines)
 
     return result
-
-
-# ---------------------------------------------------------------------------
-# Ingest directory discovery (for Mechanism 4: backward compatibility)
-# ---------------------------------------------------------------------------
-
-
-def find_ingest_output(topic_dir: Path, candidate_id: str) -> Path | None:
-    """Find ingest output for *candidate_id* under any naming convention.
-
-    Tries the canonical CID-based slug first (fast path), then falls back
-    to scanning all ingest directories for a paper.md that references the
-    candidate. Used by ingest_output_dir backward-compat shim.
-    """
-    from academia.read.ingest_pipeline import ingest_output_dir
-
-    canonical = ingest_output_dir(topic_dir, candidate_id)
-    if canonical.exists():
-        return canonical
-    return _find_ingest_dir_for_cid(topic_dir / "ingest", candidate_id)
