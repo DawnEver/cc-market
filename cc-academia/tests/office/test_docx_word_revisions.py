@@ -1,0 +1,185 @@
+"""Word-level tracked changes: only the words that changed are revisions.
+
+Accepting every revision yields the new text, rejecting every revision yields the old text, and the
+template's run formatting (bold, superscript, fields) survives on unchanged and deleted words.
+"""
+
+from __future__ import annotations
+
+import copy
+import datetime
+
+import pytest
+
+pytest.importorskip("docx", reason="the docx extra is not installed")
+
+from docx import Document
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls, qn
+
+from academia.cli import docx_main
+from academia.documents.docx import extract, render
+from academia.documents.docx.render import Revision
+
+WHEN = datetime.datetime(2026, 12, 4, 9, 30, tzinfo=datetime.UTC)
+
+
+def _rev(granularity="word"):
+    return Revision(author="Ada Author", when=WHEN, granularity=granularity)
+
+
+def _accept(p):
+    p = copy.deepcopy(p)
+    for d in list(p.iter(qn("w:del"))):
+        if d.getparent().tag != qn("w:rPr"):
+            d.getparent().remove(d)
+    for i in list(p.iter(qn("w:ins"))):
+        if i.getparent().tag != qn("w:rPr"):
+            i.getparent().replace(i, i[0]) if len(i) == 1 else _unwrap(i)
+    return p
+
+
+def _reject(p):
+    p = copy.deepcopy(p)
+    for i in list(p.iter(qn("w:ins"))):
+        if i.getparent().tag != qn("w:rPr"):
+            i.getparent().remove(i)
+    for d in list(p.iter(qn("w:del"))):
+        if d.getparent().tag != qn("w:rPr"):
+            _unwrap(d)
+    for t in list(p.iter(qn("w:delText"))):
+        t.tag = qn("w:t")
+    return p
+
+
+def _unwrap(e):
+    parent = e.getparent()
+    for child in list(e):
+        e.addprevious(child)
+    parent.remove(e)
+
+
+def _text(p):
+    return "".join(t.text or "" for t in p.iter(qn("w:t")))
+
+
+def _bold_text(p):
+    return "".join(
+        t.text or ""
+        for r in p.iter(qn("w:r"))
+        if r.find(f"{qn('w:rPr')}/{qn('w:b')}") is not None
+        for t in r.iter(qn("w:t"), qn("w:delText"))
+    )
+
+
+def _round_trip(tmp_path, build, edit, revision):
+    path = tmp_path / "Paper.docx"
+    doc = Document()
+    build(doc)
+    doc.save(path)
+    md = tmp_path / "paper.md"
+    md.write_text(edit(extract.to_markdown(str(path))), encoding="utf-8")
+    out = tmp_path / "out.docx"
+    render.render(str(md), str(path), str(out), revision=revision)
+    old = Document(path).element.body.findall(qn("w:p"))
+    new = Document(out).element.body.findall(qn("w:p"))
+    return old, new
+
+
+def _styled(d):
+    p = d.add_paragraph("The ")
+    p.add_run("bold").bold = True
+    p.add_run(" claim, as shown").italic = False
+    p.add_run("12").font.superscript = True
+    p.add_run(", stands firm.")
+
+
+def test_only_changed_words_become_revisions(tmp_path):
+    _, new = _round_trip(
+        tmp_path,
+        lambda d: d.add_paragraph("The old claim stands firm."),
+        lambda t: t.replace("old claim", "new claim"),
+        _rev(),
+    )
+    (p,) = new
+    dels = "".join(t.text for t in p.iter(qn("w:delText")))
+    ins = "".join(t.text for i in p.iter(qn("w:ins")) for t in i.iter(qn("w:t")))
+    assert (dels, ins) == ("old", "new")
+    assert _text(_accept(p)) == "The new claim stands firm."
+    assert _text(_reject(p)) == "The old claim stands firm."
+
+
+def test_accept_and_reject_round_trip_keeps_formatting(tmp_path):
+    def edit(t):
+        return t.replace("claim, as shown", "result, as reported").replace("firm", "today")
+
+    old, new = _round_trip(tmp_path, _styled, edit, _rev())
+    (p,) = new
+    assert _text(_accept(p)) == "The bold result, as reported12, stands today."
+    rejected = _reject(p)
+    assert _text(rejected) == _text(old[0]) == "The bold claim, as shown12, stands firm."
+    assert _bold_text(rejected) == "bold"
+    sup = [
+        _text(r)
+        for r in rejected.iter(qn("w:r"))
+        if r.find(f"{qn('w:rPr')}/{qn('w:vertAlign')}") is not None
+    ]
+    assert sup == ["12"], "the superscript run is kept as it was"
+
+
+def test_inserted_words_take_the_neighbouring_run_formatting(tmp_path):
+    def build(d):
+        d.add_paragraph().add_run("Big words here.").font.size = 200000
+
+    _, new = _round_trip(tmp_path, build, lambda t: t.replace("words", "bold words"), _rev())
+    (p,) = new
+    (ins,) = [i for i in p.iter(qn("w:ins")) if i.getparent().tag == qn("w:p")]
+    assert ins.find(f".//{qn('w:sz')}") is not None
+    assert _text(_accept(p)) == "Big bold words here."
+
+
+def test_field_is_kept_whole_when_its_text_is_unchanged(tmp_path):
+    def build(d):
+        p = d.add_paragraph("See ")
+        for xml in (
+            '<w:r %s><w:fldChar w:fldCharType="begin"/></w:r>',
+            '<w:r %s><w:instrText xml:space="preserve"> ADDIN CITE </w:instrText></w:r>',
+            '<w:r %s><w:fldChar w:fldCharType="separate"/></w:r>',
+            "<w:r %s><w:t>[1]</w:t></w:r>",
+            '<w:r %s><w:fldChar w:fldCharType="end"/></w:r>',
+        ):
+            p._p.append(parse_xml(xml % nsdecls("w")))
+        p.add_run(" for details.")
+
+    _, new = _round_trip(tmp_path, build, lambda t: t.replace("details", "proof"), _rev())
+    (p,) = new
+    assert p.find(f".//{qn('w:instrText')}") is not None, "the field code is untouched"
+    assert p.find(f".//{qn('w:delInstrText')}") is None
+    assert _text(_accept(p)) == "See [1] for proof."
+    assert _text(_reject(p)) == "See [1] for details."
+
+
+def test_block_granularity_rewrites_the_whole_paragraph(tmp_path):
+    _, new = _round_trip(
+        tmp_path,
+        lambda d: d.add_paragraph("The old claim stands."),
+        lambda t: t.replace("old", "new"),
+        _rev("block"),
+    )
+    (p,) = new
+    assert "".join(t.text for t in p.iter(qn("w:delText"))) == "The old claim stands."
+
+
+def test_cli_granularity_option(tmp_path):
+    path = tmp_path / "P.docx"
+    doc = Document()
+    doc.add_paragraph("Alpha beta gamma.")
+    doc.save(path)
+    md = tmp_path / "p.md"
+    md.write_text(extract.to_markdown(str(path)).replace("beta", "delta"), encoding="utf-8")
+    for granularity, deleted in (("word", "beta"), ("block", "Alpha beta gamma.")):
+        out = tmp_path / f"{granularity}.docx"
+        args = ["render", str(md), str(path), str(out), "--author", "A"]
+        assert docx_main([*args, "--revision-granularity", granularity]) == 0
+        body = Document(out).element.body
+        assert "".join(t.text for t in body.iter(qn("w:delText"))) == deleted

@@ -39,6 +39,12 @@ build if they drift.
 - `academia-slides` (extra `slides`, skill `slides`): `inspect`, `build` (deck.toml patterns), `lint`, `preview`
   (PowerPoint + Ghostscript contact sheet), `pdf`, `extract` / `reword` (anchored wording round trip). Code in
   `documents.slides`.
+- `academia-docx render` tracks changes at word level by default: only changed words become `w:del` / `w:ins`,
+  unchanged and deleted words keep their original runs (bold, superscript, fields), inserted words take the
+  neighbouring run's formatting. `--revision-granularity block` keeps the whole-paragraph rewrite.
+- `academia-docx compare` / `pdf` automate a private Word process (`DispatchEx`) and never quit the user's Word;
+  `compare` closes every document it opened and names a file Word cannot open.
+- The console scripts honour an explicit empty argument list instead of falling back to the process arguments.
 - `academia-docx render` writes complete revisions: old text as `w:del` beside new text as `w:ins`; inserted and
   deleted paragraphs and table rows are revisions; author from `--author` (default `git config user.name`, never a
   fixed name); date = render time in UTC; ids unique per document. `render.render` takes a `Revision` (or None for

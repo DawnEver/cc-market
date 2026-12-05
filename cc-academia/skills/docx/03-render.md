@@ -1,12 +1,12 @@
 # Phase 3 — Render: markdown → docx (the daily delivery)
 
 ```bash
-academia-docx render <input.md> <template.docx> [output.docx] [--no-track-changes]
+academia-docx render <input.md> <template.docx> [output.docx] [--author NAME] [--revision-granularity word|block] [--no-track-changes]
 ```
 
 Default output: `<md-project>/out/<template-stem>-<yyMMdd>.docx`. The renderer rejects an output path that resolves to the template itself.
 
-Review mode is the default for every project: old text becomes a tracked deletion and new text a tracked insertion, both by the author (`--author NAME`, default `git config user.name`) at the render time, and Word tracking is enabled. Use `--no-track-changes` only when the user explicitly requests a clean copy with changes already accepted.
+Review mode is the default for every project: only the changed words become tracked deletions and insertions (`--revision-granularity block` rewrites a changed paragraph whole), both by the author (`--author NAME`, default `git config user.name`) at the render time, and Word tracking is enabled. Use `--no-track-changes` only when the user explicitly requests a clean copy with changes already accepted.
 
 ## What happens
 

@@ -5,12 +5,16 @@ Reads a `academia-docx extract` transcript (.md), walks the ORIGINAL template .d
 with the md's content. Original layout and styles survive; unanchored
 (new) blocks are inserted after the previous anchored block.
 
-Usage:  academia-docx render <input.md> <template.docx> [output.docx] [--author NAME] [--no-track-changes]
+Usage:  academia-docx render <input.md> <template.docx> [output.docx] [--author NAME]
+            [--revision-granularity word|block] [--no-track-changes]
 
-Review mode is the default: a changed block keeps its old text as a deletion
-(w:del) beside the new text as an insertion (w:ins), both stamped with the
-`Revision` author and time, so the user can accept or reject each side in
-Word's Review pane. Inserted paragraphs and table rows, and deleted ones,
+Review mode is the default: every change is a tracked change stamped with the
+`Revision` author and time, so the user can accept or reject it in Word's
+Review pane. At `word` granularity (default) a changed paragraph is diffed
+word by word: unchanged words keep their runs, removed words become w:del in
+their original formatting, added words become w:ins formatted like their
+neighbouring run. At `block` granularity the whole old paragraph is a w:del
+beside the whole new one as w:ins. Inserted paragraphs and table rows, and deleted ones,
 are revisions too. Blocks whose md content equals the template's current
 text are left untouched (no revision). A `revision` of None writes a clean
 copy — only when the user explicitly asks for one.
@@ -18,6 +22,7 @@ copy — only when the user explicitly asks for one.
 
 import copy
 import datetime
+import difflib
 import itertools
 import os
 import re
@@ -44,7 +49,9 @@ IMAGE_LINE = re.compile(r"^\s*(?:!\[[^\]]*\]\([^)\s]+\)\s*)+$")
 
 @dataclass
 class Revision:
-    """Who and when every tracked change of one render is attributed to.
+    """Who and when every tracked change of one render is attributed to, and how finely a
+    changed paragraph is diffed: `granularity` "word" (only the changed words) or "block"
+    (the whole old paragraph deleted, the whole new one inserted).
 
     Ids are drawn from one counter per render; `render` starts it above every
     `w:id` already in the document, so revision ids never collide.
@@ -52,11 +59,12 @@ class Revision:
 
     author: str
     when: datetime.datetime
+    granularity: str = "word"
     _ids: itertools.count = field(default_factory=lambda: itertools.count(1), repr=False)
 
     @classmethod
-    def now(cls, author: str) -> "Revision":
-        return cls(author, datetime.datetime.now(datetime.UTC).replace(microsecond=0))
+    def now(cls, author: str, granularity: str = "word") -> "Revision":
+        return cls(author, datetime.datetime.now(datetime.UTC).replace(microsecond=0), granularity)
 
     @property
     def date(self) -> str:
@@ -105,16 +113,25 @@ class Revision:
         deletions: each run is wrapped in w:del and its w:t / w:instrText become w:delText /
         w:delInstrText. Existing deletions are left as they are."""
         for child in list(parent):
-            if child.tag == qn("w:r"):
-                for t in child.findall(qn("w:t")):
-                    t.tag = qn("w:delText")
-                for t in child.findall(qn("w:instrText")):
-                    t.tag = qn("w:delInstrText")
-                d = self.mark(parent, "w:del")
-                child.addprevious(d)
-                d.append(child)
-            elif child.tag in (qn("w:hyperlink"), qn("w:ins"), qn("w:smartTag")):
-                self.delete_runs(child)
+            self.delete(child)
+
+    def delete(self, elm):
+        """Delete one run (wrapped in w:del, its w:t / w:instrText turned into w:delText /
+        w:delInstrText) or every run inside a hyperlink, insertion or smart tag; other elements
+        are left alone. Returns the element now standing in `elm`'s place."""
+        if elm.tag == qn("w:r"):
+            for t in elm.findall(qn("w:t")):
+                t.tag = qn("w:delText")
+            for t in elm.findall(qn("w:instrText")):
+                t.tag = qn("w:delInstrText")
+            d = self.mark(elm, "w:del")
+            if elm.getparent() is not None:
+                elm.addprevious(d)
+            d.append(elm)
+            return d
+        if elm.tag in (qn("w:hyperlink"), qn("w:ins"), qn("w:smartTag")):
+            self.delete_runs(elm)
+        return elm
 
 
 def _highest_id(doc):
@@ -188,47 +205,57 @@ def _make_element(elm, tag, attrs=None):
 
 
 def _new_run(paragraph, text, fmt, link_part, rev):
-    """Append one run. A `rev` wraps the run in a w:ins revision. w:t keeps leading/trailing
-    spaces with xml:space="preserve" — without it Word silently drops
-    run-boundary spaces (e.g. 'adding ==GBP 200,000== by' → 'addingGBP…by')."""
+    """Append one run. A `rev` wraps the run in a w:ins revision."""
     elm = paragraph._p
     holder = elm
     if rev is not None:
-        ins = rev.mark(elm, "w:ins")
-        elm.append(ins)
-        holder = ins
+        holder = rev.mark(elm, "w:ins")
+        elm.append(holder)
+    holder.append(_make_run(elm, text, fmt, link_part))
+
+
+_MD_FORMAT_TAGS = ("w:b", "w:bCs", "w:i", "w:iCs", "w:highlight")
+
+
+def _make_run(elm, text, fmt, link_part, base_rpr=None):
+    """One run (inside a w:hyperlink for a link) carrying inline-markdown `fmt`. A `base_rpr`
+    (the neighbouring run's formatting) is copied first; the markdown then decides bold,
+    italic, highlight and code. w:t keeps leading/trailing spaces with xml:space="preserve" —
+    without it Word silently drops run-boundary spaces (e.g. 'adding ==GBP 200,000== by' →
+    'addingGBP…by')."""
+    run = _make_element(elm, "w:r")
+    outer = run
     if isinstance(fmt, tuple) and fmt[0] == "link":
-        url = fmt[1]
-        rel = link_part.relate_to(url, RT.HYPERLINK, is_external=True)
-        link = _make_element(elm, "w:hyperlink", {qn("r:id"): rel.rId})
-        run = _make_element(elm, "w:r")
-        link.append(run)
-        holder.append(link)
-    else:
-        run = _make_element(elm, "w:r")
-        holder.append(run)
+        rel = link_part.relate_to(fmt[1], RT.HYPERLINK, is_external=True)
+        outer = _make_element(elm, "w:hyperlink", {qn("r:id"): rel.rId})
+        outer.append(run)
+        fmt = ""
+    rpr = copy.deepcopy(base_rpr) if base_rpr is not None else _make_element(elm, "w:rPr")
+    for tag in _MD_FORMAT_TAGS:
+        for e in rpr.findall(qn(tag)):
+            rpr.remove(e)
     hl = fmt in ("hl", "hl+b", "hl+i", "hl+code")
     sub = fmt[3:] if hl else fmt
-    if hl or sub in ("b", "i", "code"):
-        rpr = _make_element(elm, "w:rPr")
-        if hl:
-            rpr.append(_make_element(elm, "w:highlight", {qn("w:val"): "yellow"}))
-        if sub == "b":
-            rpr.append(_make_element(elm, "w:b"))
-        elif sub == "i":
-            rpr.append(_make_element(elm, "w:i"))
-        elif sub == "code":
-            rpr.append(
-                _make_element(
-                    elm, "w:rFonts", {qn("w:ascii"): "Consolas", qn("w:hAnsi"): "Consolas"}
-                )
-            )
+    if hl:
+        rpr.append(_make_element(elm, "w:highlight", {qn("w:val"): "yellow"}))
+    if sub == "b":
+        rpr.append(_make_element(elm, "w:b"))
+    elif sub == "i":
+        rpr.append(_make_element(elm, "w:i"))
+    elif sub == "code":
+        for e in rpr.findall(qn("w:rFonts")):
+            rpr.remove(e)
+        rpr.append(
+            _make_element(elm, "w:rFonts", {qn("w:ascii"): "Consolas", qn("w:hAnsi"): "Consolas"})
+        )
+    if len(rpr):
         run.append(rpr)
     t = _make_element(elm, "w:t")
     t.text = text
     if text != text.strip():
         t.set(qn("xml:space"), "preserve")
     run.append(t)
+    return outer
 
 
 def _plain_text(elm):
@@ -277,11 +304,15 @@ def set_paragraph_md(p, text, link_part, rev=None):
     """Replace a paragraph's runs with parsed inline markdown.
     Keeps w:pPr and any ccx bookmark pair (the round-trip anchors).
     With a `rev`, blocks whose content is unchanged are left untouched (no
-    revision); a changed block keeps its old runs as w:del and gains the new
-    ones as w:ins. Without one, the old runs are simply replaced."""
+    revision); a changed block is diffed word by word (`rev.granularity` "word")
+    or keeps all its old runs as w:del beside the new ones as w:ins ("block").
+    Without one, the old runs are simply replaced."""
     elm = p._p
     if rev is not None and _unchanged(elm, text):
         return  # unchanged — template text stays pristine, no revision
+    if rev is not None and rev.granularity == "word":
+        _diff_paragraph(elm, text, link_part, rev)
+        return
     if rev is not None:
         rev.delete_runs(elm)
     else:
@@ -291,6 +322,163 @@ def set_paragraph_md(p, text, link_part, rev=None):
             elm.remove(child)
     for text_i, fmt in parse_inline(text):
         _new_run(p, text_i, fmt, link_part, rev)
+
+
+# ---------------------------------------------------- word-level revisions
+
+# Words, digit runs, whitespace runs and single punctuation marks. Digits split from letters so a
+# superscript citation number glued to a word ("shown12") stays its own token.
+_WORD_TOKEN = re.compile(r"[^\W\d]+|\d+|\s+|[^\w\s]")
+
+
+@dataclass
+class _Unit:
+    """Paragraph children diffed as one piece. `text` None: passed through untouched (w:pPr,
+    bookmarks, earlier deletions, ...). `plain`: one run of w:rPr + w:t that may be split per
+    word. Otherwise atomic (other runs, a whole complex field, a hyperlink, an insertion): kept
+    whole, or deleted whole when any of its words changed."""
+
+    elms: list
+    text: str | None
+    plain: bool = False
+    start: int = 0
+
+
+def _field_delta(run):
+    kinds = [f.get(qn("w:fldCharType")) for f in run.iter(qn("w:fldChar"))]
+    return kinds.count("begin") - kinds.count("end")
+
+
+def _paragraph_units(p_elm):
+    units, field, depth = [], None, 0
+    for child in p_elm:
+        if field is not None:
+            field.append(child)
+            depth += _field_delta(child) if child.tag == qn("w:r") else 0
+            if depth <= 0:
+                units.append(_Unit(field, "".join(_plain_text(e) for e in field)))
+                field = None
+            continue
+        if child.tag == qn("w:r") and _field_delta(child) > 0:
+            field, depth = [child], _field_delta(child)
+        elif child.tag == qn("w:r"):
+            plain = all(c.tag in (qn("w:rPr"), qn("w:t")) for c in child)
+            units.append(_Unit([child], _plain_text(child), plain))
+        elif child.tag in (qn("w:hyperlink"), qn("w:ins")):
+            units.append(_Unit([child], _plain_text(child)))
+        else:
+            units.append(_Unit([child], None))
+    if field is not None:
+        units.append(_Unit(field, "".join(_plain_text(e) for e in field)))
+    return units
+
+
+def _token_key(token, bold):
+    return (" " if token.isspace() else _norm_ws(token), bold)
+
+
+def _diff_paragraph(p_elm, text, link_part, rev):
+    """Rewrite a paragraph as word-level revisions against markdown `text`: unchanged words keep
+    their runs, removed words are w:del in their own formatting, added words are w:ins formatted
+    like the neighbouring run (the markdown deciding bold, italic, highlight and code)."""
+    units = _paragraph_units(p_elm)
+    old, owner = "", []
+    for u in units:
+        if u.text is not None:
+            u.start = len(old)
+            old += u.text
+            owner += [u] * len(u.text)
+    pieces = parse_inline(text)
+    new = "".join(t for t, _ in pieces)
+    new_fmt = [f for t, f in pieces for _ in t]
+
+    otoks = [m.span() for m in _WORD_TOKEN.finditer(old)]
+    ntoks = [m.span() for m in _WORD_TOKEN.finditer(new)]
+    bold = {id(u): any(_has_bold(e) for e in u.elms) for u in units}
+    okeys = [_token_key(old[a:b], bold[id(owner[a])]) for a, b in otoks]
+    nkeys = [_token_key(new[a:b], new_fmt[a] in ("b", "hl+b")) for a, b in ntoks]
+
+    deleted = [False] * len(old)
+    inserts, kept = [], []
+    matcher = difflib.SequenceMatcher(None, okeys, nkeys, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            kept += zip(range(i1, i2), range(j1, j2), strict=True)
+            continue
+        for a, b in otoks[i1:i2]:
+            deleted[a:b] = [True] * (b - a)
+        if j2 > j1:
+            pos = otoks[i2 - 1][1] if i2 > i1 else (otoks[i1][0] if i1 < len(otoks) else len(old))
+            inserts.append((pos, ntoks[j1][0], ntoks[j2 - 1][1]))
+
+    # An atomic unit with any changed word is deleted whole; its unchanged words are re-inserted.
+    changed = True
+    while changed:
+        changed = False
+        broken = {id(owner[k]) for k in range(len(old)) if deleted[k] and not owner[k].plain}
+        for i, j in list(kept):
+            a, b = otoks[i]
+            if any(id(owner[k]) in broken for k in range(a, b)):
+                kept.remove((i, j))
+                deleted[a:b] = [True] * (b - a)
+                inserts.append((b, *ntoks[j]))
+                changed = True
+    inserts.sort()
+
+    def base_rpr(pos):
+        for k in [*range(pos - 1, -1, -1), *range(pos, len(old))]:
+            if owner[k].plain:
+                return owner[k].elms[0].find(qn("w:rPr"))
+        return None
+
+    out = []
+
+    def flush(upto):
+        while inserts and inserts[0][0] <= upto:
+            pos, a, b = inserts.pop(0)
+            ins = rev.mark(p_elm, "w:ins")
+            for fmt, group in itertools.groupby(range(a, b), key=lambda k: new_fmt[k]):
+                chars = list(group)
+                run_text = new[chars[0] : chars[-1] + 1]
+                ins.append(_make_run(p_elm, run_text, fmt, link_part, base_rpr(pos)))
+            out.append(ins)
+
+    for child in list(p_elm):
+        p_elm.remove(child)
+    for u in units:
+        if u.text is None:
+            out.extend(u.elms)
+            continue
+        flush(u.start)
+        end = u.start + len(u.text)
+        if not u.plain:
+            gone = any(deleted[u.start : end])
+            out.extend(rev.delete(e) if gone else e for e in u.elms)
+            continue
+        cuts = {u.start, end}
+        cuts |= {k for k in range(u.start + 1, end) if deleted[k] != deleted[k - 1]}
+        cuts |= {pos for pos, _, _ in inserts if u.start < pos < end}
+        cuts = sorted(cuts)
+        for x, y in itertools.pairwise(cuts):
+            piece = _run_piece(u.elms[0], old[x:y])
+            out.append(rev.delete(piece) if deleted[x] else piece)
+            if y < end:
+                flush(y)
+    flush(len(old))
+    p_elm.extend(out)
+
+
+def _run_piece(run, text):
+    """A copy of a plain run holding `text`."""
+    piece = copy.deepcopy(run)
+    for t in piece.findall(qn("w:t")):
+        piece.remove(t)
+    t = _make_element(piece, "w:t")
+    t.text = text
+    if text != text.strip():
+        t.set(qn("xml:space"), "preserve")
+    piece.append(t)
+    return piece
 
 
 def _cell_plain(cell):

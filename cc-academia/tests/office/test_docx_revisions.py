@@ -22,6 +22,7 @@ from academia.documents.docx.render import Revision
 
 WHEN = datetime.datetime(2026, 12, 4, 9, 30, tzinfo=datetime.UTC)
 REV = Revision(author="Ada Author", when=WHEN)
+BLOCK = Revision(author="Ada Author", when=WHEN, granularity="block")
 
 
 def _template(tmp_path, build):
@@ -47,7 +48,7 @@ def _texts(elms, tag):
 
 def test_changed_paragraph_keeps_old_text_as_deletion_and_new_as_insertion(tmp_path):
     path, md = _template(tmp_path, lambda d: d.add_paragraph("The old claim stands."))
-    out, body = _render(tmp_path, path, md, lambda t: t.replace("old claim", "new claim"))
+    out, body = _render(tmp_path, path, md, lambda t: t.replace("old claim", "new claim"), BLOCK)
 
     dels = body.findall(".//" + qn("w:del"))
     ins = body.findall(".//" + qn("w:ins"))
@@ -93,7 +94,9 @@ def test_merged_cell_paragraphs_are_deleted_not_dropped(tmp_path):
         cell.add_paragraph("line two")
 
     path, md = _template(tmp_path, build)
-    _, body = _render(tmp_path, path, md, lambda t: t.replace("Line one line two", "One line"))
+    _, body = _render(
+        tmp_path, path, md, lambda t: t.replace("Line one line two", "One line"), BLOCK
+    )
     assert "".join(_texts(body.findall(".//" + qn("w:del")), "w:delText")) == "Line oneline two"
     paras = body.findall(f".//{qn('w:tc')}/{qn('w:p')}")
     assert len(paras) == 2, "paragraphs stay until the deletion is accepted"
