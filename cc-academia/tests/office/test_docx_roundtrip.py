@@ -2,7 +2,6 @@ import base64
 import tempfile
 import unittest
 import zipfile
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -18,13 +17,6 @@ REV = render.Revision.now("Test Author")
 
 
 class RoundTripSafetyTests(unittest.TestCase):
-    def test_default_output_is_in_project_out_directory(self):
-        md_path = Path("/x/workspace").resolve() / "ongoing" / "260805-example" / "draft.md"
-        template = Path("/x/templates") / "Form.docx"
-
-        expected = md_path.parent / "out" / f"Form-{date.today():%y%m%d}.docx"
-        self.assertEqual(render.default_output_path(md_path, template), expected)
-
     def test_document_round_trips_except_transcript_filename(self):
         with tempfile.TemporaryDirectory() as directory:
             template = Path(directory) / "template.docx"
@@ -42,9 +34,9 @@ class RoundTripSafetyTests(unittest.TestCase):
             table.cell(1, 1).text = "2"
             doc.save(template)
 
-            first_md.write_text(extract.to_markdown(str(template)), encoding="utf-8")
+            first_md.write_text(extract.anchor_and_transcribe(str(template)), encoding="utf-8")
             render.render(str(first_md), str(template), str(output), REV)
-            second_md.write_text(extract.to_markdown(str(output)), encoding="utf-8")
+            second_md.write_text(extract.anchor_and_transcribe(str(output)), encoding="utf-8")
 
             first_lines = first_md.read_text(encoding="utf-8").splitlines()[1:]
             second_lines = second_md.read_text(encoding="utf-8").splitlines()[1:]
@@ -58,7 +50,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             doc = Document()
             doc.add_paragraph("Original")
             doc.save(template)
-            extract.to_markdown(str(template))
+            extract.anchor_and_transcribe(str(template))
             transcript.write_text("<!-- ccx1 --> Changed\n", encoding="utf-8")
 
             render.render(str(transcript), str(template), str(output), REV)
@@ -77,7 +69,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             doc = Document()
             doc.add_paragraph("Original")
             doc.save(template)
-            extract.to_markdown(str(template))
+            extract.anchor_and_transcribe(str(template))
             transcript.write_text("<!-- ccx1 --> Changed\n", encoding="utf-8")
 
             render.render(str(transcript), str(template), str(output), None)
@@ -101,7 +93,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             doc = Document()
             doc.add_paragraph("Original")
             doc.save(template)
-            extract.to_markdown(str(template))
+            extract.anchor_and_transcribe(str(template))
             transcript.write_text("<!-- ccx1 --> Changed\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "template"):
@@ -115,7 +107,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             doc = Document()
             doc.add_paragraph("Original")
             doc.save(template)
-            extract.to_markdown(str(template))
+            extract.anchor_and_transcribe(str(template))
             transcript.write_text("<!-- ccx999 --> Changed\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "ccx999"):
@@ -130,7 +122,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             doc = Document()
             doc.add_paragraph("Original")
             doc.save(template)
-            extract.to_markdown(str(template))
+            extract.anchor_and_transcribe(str(template))
             transcript.write_text("<!-- ccx1 -->\n| A |\n|---|\n| B |\n", encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "ccx1"):
@@ -151,7 +143,7 @@ class RoundTripSafetyTests(unittest.TestCase):
             doc = Document()
             doc.add_paragraph("Original")
             doc.save(template)
-            extract.to_markdown(str(template))
+            extract.anchor_and_transcribe(str(template))
             transcript.write_text(
                 "<!-- ccx1 --> Original\n\n![a](fig.png) ![b](fig.png)\n", encoding="utf-8"
             )

@@ -78,7 +78,7 @@ def _round_trip(tmp_path, build, edit, revision):
     build(doc)
     doc.save(path)
     md = tmp_path / "paper.md"
-    md.write_text(edit(extract.to_markdown(str(path))), encoding="utf-8")
+    md.write_text(edit(extract.anchor_and_transcribe(str(path))), encoding="utf-8")
     out = tmp_path / "out.docx"
     render.render(str(md), str(path), str(out), revision=revision)
     old = Document(path).element.body.findall(qn("w:p"))
@@ -176,7 +176,9 @@ def test_cli_granularity_option(tmp_path):
     doc.add_paragraph("Alpha beta gamma.")
     doc.save(path)
     md = tmp_path / "p.md"
-    md.write_text(extract.to_markdown(str(path)).replace("beta", "delta"), encoding="utf-8")
+    md.write_text(
+        extract.anchor_and_transcribe(str(path)).replace("beta", "delta"), encoding="utf-8"
+    )
     for granularity, deleted in (("word", "beta"), ("block", "Alpha beta gamma.")):
         out = tmp_path / f"{granularity}.docx"
         args = ["render", str(md), str(path), str(out), "--author", "A"]

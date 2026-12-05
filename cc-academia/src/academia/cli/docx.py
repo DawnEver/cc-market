@@ -11,7 +11,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from academia.core import extras
+from academia.core import extras, paths
 from academia.core.errors import UsageError
 
 
@@ -99,7 +99,7 @@ def run_extract(args: argparse.Namespace) -> int:
     from academia.documents.docx import extract
 
     out = Path(args.output) if args.output else Path(args.docx).with_suffix(".md")
-    text = extract.to_markdown(args.docx)
+    text = extract.anchor_and_transcribe(args.docx)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     print(f"transcribed: {args.docx} -> {out}")
@@ -129,7 +129,7 @@ def run_render(args: argparse.Namespace) -> int:
                 'git config --global user.name "NAME".'
             )
         revision = render.Revision.now(author, args.revision_granularity)
-    out = args.output or render.default_output_path(args.markdown, args.template)
+    out = args.output or paths.dated_output(args.markdown, args.template)
     try:
         path = render.render(args.markdown, args.template, out, revision)
     except ValueError as error:

@@ -2,7 +2,6 @@ import hashlib
 import re
 import tempfile
 import unittest
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -135,10 +134,6 @@ class BuildTests(unittest.TestCase):
         with self.assertRaisesRegex(FileNotFoundError, "tall.png"):
             (self.dir / "tall.png").unlink()
             self.build()
-
-    def test_default_output_path_is_dated_in_task_out(self):
-        expected = self.dir / "out" / f"template-{date.today():%y%m%d}.pptx"
-        self.assertEqual(build.default_output_path(self.spec, self.template), expected)
 
     def test_refuses_to_overwrite_template(self):
         with self.assertRaisesRegex(ValueError, "template"):

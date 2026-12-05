@@ -164,3 +164,12 @@ def test_unpublished_facts_warning_only_when_export_is_on_with_nowhere_to_go(tmp
     assert paths.ENV_FACTS_SYNC in warning and paths.ENV_FACTS_DIR in warning
     monkeypatch.setenv(paths.ENV_FACTS_DIR, str(tmp_path))
     assert paths.unpublished_facts_warning() is None
+
+
+def test_dated_output_sits_in_out_beside_the_edited_file(tmp_path):
+    import datetime
+
+    out = paths.dated_output(
+        tmp_path / "draft.md", "/x/templates/Form.docx", datetime.date(2026, 12, 5)
+    )
+    assert out == tmp_path.resolve() / "out" / "Form-261205.docx"

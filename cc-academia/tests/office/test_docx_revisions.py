@@ -31,7 +31,7 @@ def _template(tmp_path, build):
     build(doc)
     doc.save(path)
     md = tmp_path / "paper.md"
-    md.write_text(extract.to_markdown(str(path)), encoding="utf-8")
+    md.write_text(extract.anchor_and_transcribe(str(path)), encoding="utf-8")
     return path, md
 
 
@@ -58,7 +58,7 @@ def test_changed_paragraph_keeps_old_text_as_deletion_and_new_as_insertion(tmp_p
     for rev in dels + ins:
         assert rev.get(qn("w:author")) == "Ada Author"
         assert rev.get(qn("w:date")) == "2026-12-04T09:30:00Z"
-    assert "The new claim stands." in extract.to_markdown(str(out)), (
+    assert "The new claim stands." in extract.anchor_and_transcribe(str(out)), (
         "extract reads the accepted view"
     )
 

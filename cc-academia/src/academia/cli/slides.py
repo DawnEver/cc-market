@@ -81,7 +81,7 @@ def run_inspect(args: argparse.Namespace) -> int:
     sys.stdout.write(
         json.dumps(info, indent=2, ensure_ascii=False) + "\n"
         if args.json
-        else inspect.to_markdown(info)
+        else inspect.report_markdown(info)
     )
     return 0
 
@@ -148,7 +148,7 @@ def run_pdf(args: argparse.Namespace) -> int:
 def run_extract(args: argparse.Namespace) -> int:
     from academia.documents.slides import extract
 
-    md = extract.to_markdown(args.deck)
+    md = extract.transcribe(args.deck)
     if args.output:
         out = Path(args.output)
         out.parent.mkdir(parents=True, exist_ok=True)

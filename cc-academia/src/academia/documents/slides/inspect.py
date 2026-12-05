@@ -53,7 +53,8 @@ def inspect(path, only=None):
     return info
 
 
-def to_markdown(info):
+def report_markdown(info):
+    """The inspect report as Markdown: layouts, then per slide its shapes and geometry."""
     out = [
         f"# {info['path']}",
         "",

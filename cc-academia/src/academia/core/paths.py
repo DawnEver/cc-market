@@ -12,6 +12,7 @@ configuration and data locations remain explicit environment overrides.
 
 from __future__ import annotations
 
+import datetime
 import sys
 from pathlib import Path
 
@@ -32,6 +33,16 @@ ENV_FACTS_SYNC = "ACADEMIA_FACTS_SYNC"
 #: directory. Never chosen for the operator: see facts_sync_enabled.
 FACTS_DIRNAME = "cc-academia-facts"
 ENV_CONTACT = "ACADEMIA_CONTACT"
+
+
+def dated_output(
+    beside: Path | str, template: Path | str, today: datetime.date | None = None
+) -> Path:
+    """Where an Office command writes by default: ``out/<template stem>-<yymmdd><template suffix>`` in
+    the directory of ``beside`` (the transcript or spec the user edits), so outputs stay traceable."""
+    day = today or datetime.date.today()
+    template = Path(template)
+    return Path(beside).resolve().parent / "out" / f"{template.stem}-{day:%y%m%d}{template.suffix}"
 
 
 def plugin_root() -> Path:

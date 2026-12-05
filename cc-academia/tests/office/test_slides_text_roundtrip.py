@@ -40,15 +40,15 @@ class TextRoundTripTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_extract_is_stable_and_complete(self):
-        md = extract.to_markdown(self.src)
+        md = extract.transcribe(self.src)
         self.assertIn("## Slide 1", md)
         self.assertIn("Cover", md)
         self.assertIn("First point\n  Sub point", md)
         self.assertIn("| Speed | Eff |", md)
-        self.assertEqual(md, extract.to_markdown(self.src))
+        self.assertEqual(md, extract.transcribe(self.src))
 
     def test_edit_apply_reextract(self):
-        md = extract.to_markdown(self.src)
+        md = extract.transcribe(self.src)
         edited = (
             md.replace("Cover", "New **cover**")
             .replace("Sub point", "Changed sub")
@@ -57,7 +57,7 @@ class TextRoundTripTests(unittest.TestCase):
         md_path, out = self.dir / "deck.md", self.dir / "out.pptx"
         md_path.write_text(edited, encoding="utf-8")
         reword.apply(md_path, self.src, out)
-        again = extract.to_markdown(out)
+        again = extract.transcribe(out)
         self.assertEqual(
             again.split("\n", 1)[1], edited.split("\n", 1)[1]
         )  # line 1 names the source file
@@ -83,10 +83,10 @@ class RoundTripEdgeCaseTests(unittest.TestCase):
             setup(slide)
             src, md_path, out = d / "a.pptx", d / "a.md", d / "b.pptx"
             prs.save(src)
-            md = extract.to_markdown(src)
+            md = extract.transcribe(src)
             md_path.write_text(md, encoding="utf-8")
             reword.apply(md_path, src, out)
-            return md, extract.to_markdown(out), Presentation(out)
+            return md, extract.transcribe(out), Presentation(out)
 
     def box(self, slide, text):
         tb = slide.shapes.add_textbox(Emu(0), Emu(0), Emu(3000000), Emu(2000000))

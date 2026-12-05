@@ -55,7 +55,7 @@ class InspectTests(unittest.TestCase):
                 "text[0]": "Caption",
             },
         )
-        md = inspect.to_markdown(info)
+        md = inspect.report_markdown(info)
         self.assertIn("image[1]", md)
         self.assertIn("## Slide 2", md)
 

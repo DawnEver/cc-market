@@ -35,20 +35,16 @@ Spec (paths relative to the spec file):
     add_texts = [{ text = "$$P = 3 I^2 R$$", left = 0.5, top = 5.8, width = 5.0, height = 1.2, size = 14 }]
 """
 
-from datetime import date
 from pathlib import Path
 
 from PIL import Image
 from pptx import Presentation
 from pptx.util import Inches, Pt
 
+from academia.core import paths
 from academia.documents.slides import lib
 
 FITS = ("contain", "cover", "stretch")
-
-
-def default_output_path(spec_path, template):
-    return Path(spec_path).parent / "out" / f"{Path(template).stem}-{date.today():%y%m%d}.pptx"
 
 
 def _resolve(base, value):
@@ -212,7 +208,7 @@ def build(spec_path, output=None):
         else (
             _resolve(root, spec["output"])
             if spec.get("output")
-            else default_output_path(spec_path, template)
+            else paths.dated_output(spec_path, template)
         )
     )
     if out.resolve() == template.resolve():

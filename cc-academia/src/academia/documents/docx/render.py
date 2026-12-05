@@ -27,7 +27,6 @@ import itertools
 import os
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from docx import Document
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -778,14 +777,6 @@ def _insert_images(doc, body_elm, cursor, paths, rev):
 
 
 # ----------------------------------------------------------------- main
-
-
-def default_output_path(md_path, docx_path, today=None):
-    """Return a traceable output path inside the transcript's project."""
-    stem = os.path.splitext(os.path.basename(os.fspath(docx_path)))[0]
-    date = (today or datetime.date.today()).strftime("%y%m%d")
-    project_dir = os.path.dirname(os.path.abspath(os.fspath(md_path)))
-    return Path(project_dir) / "out" / f"{stem}-{date}.docx"
 
 
 def render(md_path, docx_path, out_path, revision):

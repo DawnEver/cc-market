@@ -297,7 +297,9 @@ def _header_footer_blocks(doc):
     return blocks
 
 
-def to_markdown(docx_path):
+def anchor_and_transcribe(docx_path):
+    """Stamp a `ccxN` bookmark pair on every block of the docx (saved in place) and return the
+    Markdown transcript that carries the same anchors."""
     doc = Document(docx_path)
     body_elm = doc.element.body
     used_ids = _bookmark_names(body_elm)
