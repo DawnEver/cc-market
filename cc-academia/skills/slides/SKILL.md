@@ -25,6 +25,9 @@ rebuild and append delivered files to `outputs`. Finished tasks move intact to
 
 ## Workflow map
 
+For scientific or engineering comparison decks, read `reference/analysis-presentations.md` when
+planning the narrative, selecting plots, or reviewing evidence and readability.
+
 | Phase | File | Command | What happens |
 |-------|------|---------|--------------|
 | Inspect | `01-inspect.md` | `academia slides inspect <template> [--slides N]` | Find the pattern slide(s); read their slot labels |
