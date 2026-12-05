@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from academia.core.errors import UsageError
+from academia.core.jsonl import read_jsonl
 from academia.read.models import Candidate, ScreeningDecision
 
 _META = ("title", "publication_year", "publication_title", "doi", "html_url", "pdf_url")
@@ -28,10 +29,6 @@ def _load(path: Path) -> list[dict[str, Any]]:
         return data.get("items", data) if isinstance(data, dict) else data
     with path.open("r", encoding="utf-8-sig", newline="") as fh:
         return list(csv.DictReader(fh))
-
-
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in path.read_text("utf-8").splitlines() if line.strip()]
 
 
 # ---------------------------------------------------------------------------
@@ -66,7 +63,7 @@ def write_screening_packet(candidates_path: Path, out_dir: Path) -> int:
 
 
 def _index(path: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
-    rows = _read_jsonl(path)
+    rows = read_jsonl(path)
     order, idx = [], {}
     for r in rows:
         cid = str(r.get("candidate_id", "")).strip()
@@ -121,7 +118,7 @@ def import_agent_screening(candidates_path: Path, batch_paths: list[Path], out_d
     order, candidates = _index(candidates_path)
     decisions: dict[str, dict[str, Any]] = {}
     for bp in batch_paths:
-        for row in _read_jsonl(bp):
+        for row in read_jsonl(bp):
             cid = str(row.get("candidate_id", "")).strip()
             if not cid:
                 raise UsageError(

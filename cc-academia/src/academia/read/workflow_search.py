@@ -2,40 +2,16 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from academia.core.jsonl import read_jsonl, write_jsonl
+from academia.core.paths import ensure_dir
 from academia.read.state import mark_step
-
-if TYPE_CHECKING:
-    pass
-
 
 # ---------------------------------------------------------------------------
 # Path helpers
 # ---------------------------------------------------------------------------
-
-
-def _ensure(path: Path) -> Path:
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
-    return [
-        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
-    ]
-
-
-def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> Path:
-    _ensure(path.parent)
-    with path.open("w", encoding="utf-8") as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=True) + "\n")
-    return path
 
 
 # ---------------------------------------------------------------------------
@@ -110,7 +86,7 @@ def run_search(
 
     brief_path = topic_dir / "research_brief.toml"
     queries_path = topic_dir / "queries.toml"
-    search_dir = _ensure(topic_dir / "search")
+    search_dir = ensure_dir(topic_dir / "search")
 
     if not brief_path.exists():
         raise UsageError(
@@ -138,7 +114,7 @@ def run_search(
     # --- Probe (each provider) ---
     if not skip_probe:
         print("=== Probe ===")
-        probe_dir = _ensure(search_dir / "probe")
+        probe_dir = ensure_dir(search_dir / "probe")
         for prov in prov_instances:
             print(f"  Provider: {prov.name}")
             try:
@@ -231,7 +207,7 @@ def run_search(
             _record_failure(prov.name, "search", exc)
 
     all_cand_path = search_dir / "all_candidates.jsonl"
-    _write_jsonl(all_cand_path, all_candidates)
+    write_jsonl(all_cand_path, all_candidates)
 
     # --- Deduplicate & rank ---
     print("=== Deduplicate & Rank ===")
@@ -239,11 +215,11 @@ def run_search(
         run_dedupe_rank([all_cand_path], search_dir)
 
     result["records_path"] = str(search_dir / "candidates_ranked.jsonl")
-    result["candidates_count"] = len(_read_jsonl(search_dir / "candidates_ranked.jsonl"))
+    result["candidates_count"] = len(read_jsonl(search_dir / "candidates_ranked.jsonl"))
 
     # --- Make screening packet ---
     print("=== Screening Packet ===")
-    screening_dir = _ensure(topic_dir / "screening")
+    screening_dir = ensure_dir(topic_dir / "screening")
     records_path = Path(result["records_path"])
     if records_path.exists():
         write_screening_packet(records_path, screening_dir)

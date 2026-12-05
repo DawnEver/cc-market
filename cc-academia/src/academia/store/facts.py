@@ -38,16 +38,14 @@ fact, and so a human reading the diff can tell who it is about.
 
 from __future__ import annotations
 
-import json
 import sqlite3
-from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from academia.core import paths
-from academia.core.models import Institution
+from academia.core.jsonl import read_jsonl, write_jsonl
+from academia.core.models import Institution, utcnow
 
 #: Sources that state a fact rather than infer it. Only these are portable: an
 #: OpenAlex affiliation is re-derivable and would just bloat the file.
@@ -68,10 +66,6 @@ class SyncReport:
 
     def total_out(self) -> int:
         return sum(self.exported.values())
-
-
-def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _identity(row: sqlite3.Row) -> dict[str, Any]:
@@ -206,29 +200,12 @@ def collect(conn: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
     }
 
 
-def _write_jsonl(path: Path, records: list[dict[str, Any]]) -> bool:
-    """Write records, returning whether the file actually changed.
-
-    Byte-identical output for unchanged data matters more than it looks: a
-    rewrite with a new mtime is a fresh upload for the syncer, and a folder that
-    churns every run is one a user turns off.
-    """
-    body = "".join(
-        json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n" for record in records
-    )
-    if path.exists() and path.read_text(encoding="utf-8") == body:
-        return False
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body, encoding="utf-8")
-    return True
-
-
 def export(conn: sqlite3.Connection, directory: Path | None = None) -> dict[str, int]:
     """Write this device's facts. Never touches another device's directory."""
     base = (directory or paths.facts_dir()) / paths.device_id()
     counts: dict[str, int] = {}
     for table, records in collect(conn).items():
-        _write_jsonl(base / f"{table}.jsonl", records)
+        write_jsonl(base / f"{table}.jsonl", records, sort_keys=True)
         counts[table] = len(records)
     (base / "README.txt").write_text(
         "cc-academia portable facts.\n\n"
@@ -236,23 +213,10 @@ def export(conn: sqlite3.Connection, directory: Path | None = None) -> dict[str,
         "every fact carrying the URL that stated it. Safe to sync, safe to diff,\n"
         "safe to merge by hand. The SQLite database is NOT synced and must not\n"
         "be: WAL mode makes a file-level syncer corrupt it silently.\n\n"
-        f"Last written {_now()} by device '{paths.device_id()}'.\n",
+        f"Last written {utcnow()} by device '{paths.device_id()}'.\n",
         encoding="utf-8",
     )
     return counts
-
-
-def _read_jsonl(path: Path) -> Iterable[dict[str, Any]]:
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            continue  # a half-synced line is skipped, never fatal
-        if isinstance(record, dict):
-            yield record
 
 
 def _resolve_person(conn: sqlite3.Connection, record: dict[str, Any]) -> str | None:
@@ -301,7 +265,7 @@ def _resolve_person(conn: sqlite3.Connection, record: dict[str, Any]) -> str | N
     if not identified or not person_id:
         return None
 
-    now = _now()
+    now = utcnow()
     conn.execute(
         """
         INSERT INTO persons (person_id, display_name, orcid, openalex_id, scopus_id,
@@ -379,7 +343,7 @@ def _apply(conn: sqlite3.Connection, table: str, record: dict[str, Any], person_
                 person_id,
                 record["rank"],
                 record.get("source_url") or None,
-                record.get("seen_at") or _now(),
+                record.get("seen_at") or utcnow(),
             ),
         )
     elif table == "emails":
@@ -398,7 +362,7 @@ def _apply(conn: sqlite3.Connection, table: str, record: dict[str, Any], person_
                 record.get("source") or "imported",
                 record.get("source_url") or None,
                 float(record.get("confidence") or 0.0),
-                record.get("verified_at") or _now(),
+                record.get("verified_at") or utcnow(),
             ),
         )
     elif table == "affiliations":
@@ -452,7 +416,7 @@ def _apply(conn: sqlite3.Connection, table: str, record: dict[str, Any], person_
                 profile_id,
                 record.get("source") or "editor_attestation",
                 record.get("source_url") or None,
-                record.get("verified_at") or _now(),
+                record.get("verified_at") or utcnow(),
             ),
         )
         # The provenance row is what makes the fact portable; this is what makes
@@ -505,7 +469,7 @@ def import_(conn: sqlite3.Connection, directory: Path | None = None) -> tuple[di
             # A syncer that hits a real conflict leaves "ranks-DESKTOP-1.jsonl"
             # beside "ranks.jsonl". Reading both is how that stops being a loss.
             for path in sorted(device_dir.glob(f"{table}*.jsonl")):
-                for record in _read_jsonl(path):
+                for record in read_jsonl(path, tolerant=True):
                     person_id = _resolve_person(conn, record)
                     if person_id is None:
                         skipped += 1

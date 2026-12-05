@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from academia.core.errors import UsageError
+from academia.core.paths import ensure_dir
 from academia.read.cards import load_cards
-
-if TYPE_CHECKING:
-    pass
 
 
 def output_language(topic_dir: Path) -> str:
@@ -25,27 +23,6 @@ def output_language(topic_dir: Path) -> str:
 # ---------------------------------------------------------------------------
 # Path helpers
 # ---------------------------------------------------------------------------
-
-
-def _ensure(path: Path) -> Path:
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
-    return [
-        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
-    ]
-
-
-def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> Path:
-    _ensure(path.parent)
-    with path.open("w", encoding="utf-8") as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=True) + "\n")
-    return path
 
 
 def lens_context(lens_path: Path, lens_data: dict[str, Any]) -> str:
@@ -157,7 +134,7 @@ def run_read(
     )
 
     # Write output
-    reading_dir = _ensure(topic_dir / "reading")
+    reading_dir = ensure_dir(topic_dir / "reading")
     card_dict: dict[str, Any] = card.to_dict()
     card_path = reading_dir / f"{candidate_id}_card.json"
     card_path.write_text(
@@ -205,7 +182,7 @@ def run_synthesize(
     synthesis = compare_papers(cards, model_spec=model, language=output_language(topic_dir))
 
     # Write output
-    notes_dir = _ensure(topic_dir / "notes")
+    notes_dir = ensure_dir(topic_dir / "notes")
     (notes_dir / "synthesis.md").write_text(synthesis, encoding="utf-8")
 
     return synthesis

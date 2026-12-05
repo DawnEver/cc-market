@@ -16,6 +16,7 @@ from typing import Any
 
 from academia.core import paths
 from academia.core.errors import UsageError
+from academia.core.jsonl import read_jsonl
 from academia.core.models import utcnow
 from academia.core.text import title_hash
 
@@ -186,11 +187,7 @@ class Workspace:
     def read_jsonl(self, path: Path) -> list[dict[str, Any]]:
         if not path.exists():
             raise UsageError(f"missing artefact: {path}")
-        return [
-            json.loads(line)
-            for line in path.read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        ]
+        return read_jsonl(path)
 
 
 def workspace_root() -> Path:

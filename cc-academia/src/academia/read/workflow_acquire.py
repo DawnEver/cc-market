@@ -5,39 +5,15 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from academia.core.errors import UsageError
+from academia.core.paths import ensure_dir
 from academia.read.state import mark_step
-
-if TYPE_CHECKING:
-    pass
-
 
 # ---------------------------------------------------------------------------
 # Path helpers
 # ---------------------------------------------------------------------------
-
-
-def _ensure(path: Path) -> Path:
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
-    return [
-        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
-    ]
-
-
-def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> Path:
-    _ensure(path.parent)
-    with path.open("w", encoding="utf-8") as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=True) + "\n")
-    return path
 
 
 # ---------------------------------------------------------------------------
@@ -84,8 +60,8 @@ def run_acquire(
     mark_step(topic_dir, "acquire", "in_progress")
 
     screening_path = topic_dir / "screening" / "screening_stage1.jsonl"
-    download_dir = _ensure(topic_dir / "download")
-    handoff_dir = _ensure(topic_dir / "handoff")
+    download_dir = ensure_dir(topic_dir / "download")
+    handoff_dir = ensure_dir(topic_dir / "handoff")
 
     if not screening_path.exists():
         raise UsageError(

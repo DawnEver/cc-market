@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from academia.core.jsonl import read_jsonl
+from academia.core.paths import ensure_dir
 from academia.read.cards import load_cards
-
-if TYPE_CHECKING:
-    pass
 
 #: Characters BibTeX treats as markup and that a title may legitimately contain.
 _BIBTEX_SPECIALS = {"&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_"}
@@ -18,27 +17,6 @@ _BIBTEX_SPECIALS = {"&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_"}
 # ---------------------------------------------------------------------------
 # Path helpers
 # ---------------------------------------------------------------------------
-
-
-def _ensure(path: Path) -> Path:
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
-    return [
-        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
-    ]
-
-
-def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> Path:
-    _ensure(path.parent)
-    with path.open("w", encoding="utf-8") as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=True) + "\n")
-    return path
 
 
 # ---------------------------------------------------------------------------
@@ -60,7 +38,7 @@ def _bibtex_escape(value: Any) -> str:
 def _candidate_metadata(topic_dir: Path) -> dict[str, dict[str, Any]]:
     """Index ranked candidates by candidate_id (including merged aliases)."""
     meta: dict[str, dict[str, Any]] = {}
-    for row in _read_jsonl(topic_dir / "search" / "candidates_ranked.jsonl"):
+    for row in read_jsonl(topic_dir / "search" / "candidates_ranked.jsonl"):
         for cid in {
             str(row.get("candidate_id", "")),
             *map(str, row.get("merged_candidate_ids", [])),
@@ -121,7 +99,7 @@ def run_export(
     from academia.read.render import cards_to_csv
 
     cards = load_cards(topic_dir, paper_ids)
-    export_dir = _ensure(topic_dir / "export")
+    export_dir = ensure_dir(topic_dir / "export")
 
     if format == "csv":
         out = export_dir / "papers.csv"
@@ -167,7 +145,7 @@ def run_stats(
     # Search stats
     ranked_path = topic_dir / "search" / "candidates_ranked.jsonl"
     if ranked_path.exists():
-        candidates = _read_jsonl(ranked_path)
+        candidates = read_jsonl(ranked_path)
         stats["total_candidates"] = len(candidates)
         years_raw = [c.get("publication_year") for c in candidates]
         years = [int(y) for y in years_raw if y is not None]
@@ -179,7 +157,7 @@ def run_stats(
     # Screening stats
     screening_path = topic_dir / "screening" / "screening_stage1.jsonl"
     if screening_path.exists():
-        screened = _read_jsonl(screening_path)
+        screened = read_jsonl(screening_path)
         decisions = {}
         for s in screened:
             d = s.get("decision", "unknown")
@@ -205,7 +183,7 @@ def run_stats(
 
     # Write stats
     stats_path = topic_dir / "notes" / "stats.json"
-    _ensure(topic_dir / "notes")
+    ensure_dir(topic_dir / "notes")
     stats_path.write_text(json.dumps(stats, indent=2, ensure_ascii=True), encoding="utf-8")
 
     # Plots
@@ -216,14 +194,14 @@ def run_stats(
 
             candidates = []
             skipped_rows = 0
-            for c in _read_jsonl(ranked_path):
+            for c in read_jsonl(ranked_path):
                 try:
                     candidates.append(Candidate.from_dict(c))
                 except (ValueError, TypeError):
                     skipped_rows += 1
             if skipped_rows:
                 stats["plot_rows_skipped"] = skipped_rows
-            plot_dir = _ensure(topic_dir / "export" / "plots")
+            plot_dir = ensure_dir(topic_dir / "export" / "plots")
             plot_year_distribution(candidates, plot_dir / "year_distribution.png")
             plot_venue_distribution(candidates, plot_dir / "venue_distribution.png")
             stats["plots"] = str(plot_dir)
