@@ -98,7 +98,7 @@ def count_markdown(path: Path) -> dict:
     return {"sections": sections, "total": sum(counts.values())}
 
 
-def fmt(n: int) -> str:
+def thousands(n: int) -> str:
     return f"{n:,}"
 
 
@@ -118,7 +118,7 @@ def format_table(sections: list[dict], total: int) -> str:
 
 def target_line(total: int, target: float) -> str:
     pct = int((total / target) * 100 + 0.5)
-    return f"Target: {fmt(total)} / {fmt(int(target))} ({pct}%)"
+    return f"Target: {thousands(total)} / {thousands(int(target))} ({pct}%)"
 
 
 class TexcountError(RuntimeError):

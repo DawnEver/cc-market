@@ -245,7 +245,8 @@ def load_baseline_texts(path):
     return [t for t in texts if t]
 
 
-def norm(t):
+def similarity_text(t):
+    """Lower-case alphanumeric words only: what the baseline similarity ratio compares."""
     return re.sub(r"[^a-z0-9]+", " ", t.lower())
 
 
@@ -253,9 +254,10 @@ def classify_vs_baseline(item: Item, baseline_texts, kept_headings, kept_above, 
     """Change type of one text item against a baseline: "kept", "edited" or "new"."""
     if item.kind in BULLET_LEVEL and item.text in kept_headings:
         return "kept"
-    nv = norm(item.text)
+    nv = similarity_text(item.text)
     best = max(
-        (difflib.SequenceMatcher(None, nv, norm(t)).ratio() for t in baseline_texts), default=0.0
+        (difflib.SequenceMatcher(None, nv, similarity_text(t)).ratio() for t in baseline_texts),
+        default=0.0,
     )
     if best > kept_above:
         return "kept"

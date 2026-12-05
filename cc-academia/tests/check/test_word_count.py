@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 
 from academia.check.words import (
-    fmt,
     format_table,
     parse_texcount,
     target_line,
+    thousands,
     tokenize,
 )
 
@@ -116,4 +116,4 @@ def test_format_table_and_target_line():
     t = format_table(EXPECTED_SECTIONS, EXPECTED_TOTAL)
     assert "Abstract" in t and "Total (excl. references)" in t
     assert target_line(1064, 5000) == "Target: 1,064 / 5,000 (21%)"
-    assert fmt(8000) == "8,000"
+    assert thousands(8000) == "8,000"

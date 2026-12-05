@@ -6,11 +6,24 @@ build if they drift.
 
 ## [Unreleased]
 
+### Changed: single source of truth (refactor batch 3)
+
+- One Markdown grammar, `documents.markdown` (block patterns, `inline_spans` / `inline_markup` /
+  `escape_inline`), read by the manuscript checks and the docx transcript; `documents.docx.escape` is gone.
+- docx render writes `$...$` and whole-paragraph `$$...$$` as native Word equations (`documents.omml`, shared
+  with slides; `ACADEMIA_MML2OMML` replaces `ACADEMIA_SLIDES_MML2OMML`).
+- `docx/render.py` split into `anchors` (the `ccxN` ids), `transcript` (the transcript grammar both ways),
+  `runs`, `revisions` and `sync`; `Revision` lives in `docx.revisions`.
+- One Office -> PDF ladder, `documents.office_pdf`: `academia-docx pdf` gains macOS Word and LibreOffice.
+- One of each: OOXML namespace table (`documents.ooxml`), extras guard (`core.extras`, naming the real
+  plugin root), manuscript discovery (`documents.source.manuscript`), word count (`core.text.word_count`),
+  dated output path (`core.paths.dated_output`), slides transcript grammar (`slides.mdformat`),
+  facts-sync warning; the environment is read only in `core.environment` (guard test).
+
 ### Fixed: docx render
 
-- Markdown escapes round-trip: `documents.docx.escape` is the one escape/unescape pair extract and render
-  share; a literal `*`, `|`, `\` or backtick no longer renders as a stray backslash, and table cells split
-  only on unescaped `|`.
+- Markdown escapes round-trip: extract and render share one escape grammar; a literal `*`, `|`, `\` or
+  backtick no longer renders as a stray backslash, and table cells split only on unescaped `|`.
 - A word-level hunk that differs only in whitespace keeps the original runs instead of a no-op revision.
 - `render --block-section TITLE` (repeatable): changed paragraphs in the named sections (e.g. References) are
   one whole-paragraph deletion plus one insertion; word stays the global default.
