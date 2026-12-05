@@ -33,13 +33,24 @@ What each command promises. Read before changing a render or debugging one.
 - On-demand only — do not run in the daily edit loop. Do not convert while the file is open in Word (COM lock failure).
 
 
-### `academia-docx build <content.py> <out_dir> [--baseline <docx>] [--name <stem>] [--label <text>]`
+### `academia-docx build <content.toml> <out_dir> [--baseline <docx>] [--name <stem>] [--label <text>] [--kept-above R] [--edited-above R]`
 
-- Loads a Python content module defining `TITLE` and `CONTENT = [(kind, text, chg, change_desc), ...]`
-  (`kind`: `l1|l2|l2p|l3|l4|p|table`; `chg`: `kept|edited|new|moved`) and writes `<name>.docx`, a clean
-  document with a four-level bullet hierarchy (• – ▪ ·).
+- Reads a TOML data file (never executed) and writes `<name>.docx`, a clean document with a four-level
+  bullet hierarchy (• – ▪ ·). The file is validated; a defect names the item and key.
+
+  ```toml
+  title = "Document title"
+  kept_headings = ["Personnel"]   # optional: headings the review never flags
+  [[items]]
+  kind = "l1"                     # l1|l2|l3|l4|p take `text`
+  text = "Heading"
+  [[items]]
+  kind = "table"                  # table takes `rows` (first row bold)
+  rows = [["A", "B"], ["1", "2"]]
+  ```
 - With `--baseline`, also writes `<name>_review.docx`: each item shaded by fuzzy match against the
-  baseline (kept / edited / new). This is a colour-coded review, not Word revisions.
+  baseline -- similarity above `--kept-above` (default 0.82) is kept, above `--edited-above` (default
+  0.45) edited, else new. This is a colour-coded review, not Word revisions.
 
 ### `academia-docx compare <original.docx> <revised.docx> <output.docx>`
 

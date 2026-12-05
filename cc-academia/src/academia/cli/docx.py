@@ -54,15 +54,26 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser(
         "build",
-        help="Render a structured content module (TITLE, CONTENT) to a clean Word document.",
+        help="Render a structured content file (TOML: title, items) to a clean Word document.",
     )
-    p.add_argument("content", help="Content module (.py) defining TITLE and CONTENT.")
+    p.add_argument("content", help="Content data file (.toml) with title, items, kept_headings.")
     p.add_argument("out_dir")
     p.add_argument(
         "--baseline", help="Baseline .docx: also write a colour-coded review against it."
     )
     p.add_argument("--name", help="Output stem (default: the content file's stem).")
     p.add_argument("--label", default="baseline", help="Label shown in the review header.")
+    p.add_argument(
+        "--kept-above",
+        type=float,
+        help="Review: similarity above which an item counts as kept (default: build.KEPT_ABOVE).",
+    )
+    p.add_argument(
+        "--edited-above",
+        type=float,
+        help="Review: similarity above which an item counts as edited, else new "
+        "(default: build.EDITED_ABOVE).",
+    )
 
     p = sub.add_parser(
         "compare", help="Tracked-changes diff of two documents via Word's Compare engine (Windows)."
@@ -123,18 +134,27 @@ def run_render(args: argparse.Namespace) -> int:
 def run_build(args: argparse.Namespace) -> int:
     from academia.documents.docx import build
 
-    title, content = build.load_content_module(args.content)
+    try:
+        content = build.load_content(args.content)
+    except ValueError as error:
+        raise UsageError(str(error)) from error
     name = args.name or Path(args.content).stem
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     clean = out_dir / f"{name}.docx"
-    build.build_clean(title, content).save(clean)
+    build.build_clean(content).save(clean)
     print(f"clean:  {clean}")
     if args.baseline:
         review = out_dir / f"{name}_review.docx"
-        build.build_review(title, content, args.baseline, args.label).save(review)
+        build.build_review(
+            content,
+            args.baseline,
+            args.label,
+            kept_above=build.KEPT_ABOVE if args.kept_above is None else args.kept_above,
+            edited_above=build.EDITED_ABOVE if args.edited_above is None else args.edited_above,
+        ).save(review)
         print(f"review: {review}")
-    print(f"word count (incl. table cells): {build.word_count(title, content)}")
+    print(f"word count (incl. table cells): {build.word_count(content)}")
     return 0
 
 

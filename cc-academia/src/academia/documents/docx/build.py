@@ -1,31 +1,37 @@
-"""Generic structured-content → Word docx builder.
+"""Generic structured-content -> Word docx builder.
 
-Loads a content module (Python file) and renders it as a clean Word document
-with a 4-level nested-bullet hierarchy (distinct glyphs per level), and — when a
-baseline document is given — a colour-coded review of changes against that baseline.
+Reads a content data file (TOML, never executed) and renders it as a clean Word document
+with a 4-level nested-bullet hierarchy (distinct glyphs per level), and -- when a
+baseline document is given -- a colour-coded review of changes against that baseline.
 
-Content module format :
-    TITLE   = "Document title"
-    CONTENT = [ (kind, text, chg, change_desc), ... ]
-        kind : l1|l2|l2p|l3|l4|p|table
-        chg  : kept|edited|new|moved     (used only for baseline-relative review)
+Content file format (TOML):
+    title = "Document title"
+    kept_headings = ["Personnel"]   # optional: headings never flagged as changed
+    [[items]]
+    kind = "l1"                     # l1|l2|l3|l4|p take `text`; table takes `rows`
+    text = "..."
+    [[items]]
+    kind = "table"
+    rows = [["head", "head"], ["cell", "cell"]]
 
 Usage:
-    academia-docx build <content.py> <out_dir> [--baseline <baseline.docx>] [--name <stem>]
+    academia-docx build <content.toml> <out_dir> [--baseline <baseline.docx>] [--name <stem>]
 Outputs (in <out_dir>):
     <name>.docx            clean document
     <name>_review.docx     colour-coded review vs <baseline>  (only with --baseline)
 
-The baseline-relative review classifies each content item against the baseline
-document by fuzzy text matching: high similarity → KEPT, moderate → EDITED,
-none → NEW. Items with low similarity to everything are marked NEW.
+The baseline-relative review classifies each content item against the baseline document by
+fuzzy text matching: similarity above ``kept_above`` -> KEPT, above ``edited_above`` -> EDITED,
+otherwise NEW.
 """
 
+from __future__ import annotations
+
 import difflib
-import importlib.util
-import os
 import re
-import sys
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -34,12 +40,71 @@ from docx.oxml.ns import qn
 from docx.shared import Pt
 
 # --- tunable presentation -------------------------------------------------
-BULLET_LEVEL = {"l1": 0, "l2": 1, "l2p": 1, "l3": 2, "l4": 3}
-GLYPHS = ["•", "–", "▪", "·"]  # • – ▪ ·
+BULLET_LEVEL = {"l1": 0, "l2": 1, "l3": 2, "l4": 3}
+KINDS = (*BULLET_LEVEL, "p", "table")
+GLYPHS = ["\u2022", "\u2013", "\u25aa", "\u00b7"]  # bullet, en dash, small square, middle dot
 INDENTS = [540, 900, 1260, 1620]  # twips per level
-FILL = {"new": "E2EFDA", "edited": "FFF2CC", "moved": "DDEBF7", "kept": None}
-LABEL = {"new": "NEW", "edited": "EDITED", "moved": "MOVED", "kept": "KEPT"}
-KEPT_HEADINGS = ("Personnel",)  # headings never flagged as changed
+FILL = {"new": "E2EFDA", "edited": "FFF2CC", "kept": None}
+LABEL = {"new": "NEW", "edited": "EDITED", "kept": "KEPT"}
+#: Default similarity thresholds of the baseline review (difflib ratio on normalised text).
+KEPT_ABOVE = 0.82
+EDITED_ABOVE = 0.45
+
+
+@dataclass(frozen=True)
+class Item:
+    """One content item: a bullet (l1-l4) or paragraph (p) with `text`, or a table with `rows`."""
+
+    kind: str
+    text: str = ""
+    rows: tuple[tuple[str, ...], ...] = ()
+
+
+@dataclass(frozen=True)
+class Content:
+    title: str
+    items: tuple[Item, ...]
+    kept_headings: tuple[str, ...] = ()
+
+
+def load_content(path: str | Path) -> Content:
+    """Parse and validate a TOML content file; raises ValueError naming the first defect."""
+    data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    unknown = set(data) - {"title", "kept_headings", "items"}
+    if unknown:
+        raise ValueError(
+            f"{path}: unknown key(s) {sorted(unknown)}; use title, kept_headings, items"
+        )
+    title = data.get("title")
+    if not isinstance(title, str) or not title:
+        raise ValueError(f"{path}: needs a string `title`")
+    kept = data.get("kept_headings", [])
+    if not isinstance(kept, list) or not all(isinstance(h, str) for h in kept):
+        raise ValueError(f"{path}: `kept_headings` must be a list of strings")
+    items = tuple(_item(path, n, raw) for n, raw in enumerate(data.get("items", []), 1))
+    return Content(title, items, tuple(kept))
+
+
+def _item(path, n: int, raw: dict) -> Item:
+    where = f"{path}: item {n}"
+    kind = raw.get("kind")
+    if kind not in KINDS:
+        raise ValueError(f"{where}: unknown kind {kind!r}; use one of {', '.join(KINDS)}")
+    field = "rows" if kind == "table" else "text"
+    extra = set(raw) - {"kind", field}
+    if extra:
+        raise ValueError(f"{where}: unknown key(s) {sorted(extra)} for kind {kind!r}")
+    if kind == "table":
+        rows = raw.get("rows")
+        if not rows or not all(isinstance(r, list) and r for r in rows):
+            raise ValueError(f"{where}: table needs rows, a non-empty list of non-empty lists")
+        if len({len(r) for r in rows}) != 1:
+            raise ValueError(f"{where}: table rows differ in length")
+        return Item(kind, rows=tuple(tuple(str(c) for c in r) for r in rows))
+    text = raw.get("text")
+    if not isinstance(text, str) or not text:
+        raise ValueError(f"{where}: kind {kind!r} needs text")
+    return Item(kind, text=text)
 
 
 # --------------------------------------------------------------------------
@@ -140,33 +205,30 @@ def add_bullet(doc, text, level, bold=False):
 # --------------------------------------------------------------------------
 # content rendering
 # --------------------------------------------------------------------------
-def render_item(doc, kind, val):
-    """Add one content item to `doc`. Returns the added paragraph (or None)."""
-    if kind == "table":
-        rows = val
-        t = doc.add_table(rows=len(rows), cols=len(rows[0]))
+def render_item(doc, item: Item):
+    """Add one content item to `doc`. Returns the added paragraph (None for a table)."""
+    if item.kind == "table":
+        t = doc.add_table(rows=len(item.rows), cols=len(item.rows[0]))
         t.style = "Table Grid"
-        for i, row in enumerate(rows):
+        for i, row in enumerate(item.rows):
             for j, cell in enumerate(row):
                 c = t.cell(i, j)
                 c.text = ""
-                p = c.paragraphs[0]
-                r = p.add_run(cell)
+                r = c.paragraphs[0].add_run(cell)
                 r.font.size = Pt(10)
                 if i == 0:
                     r.font.bold = True
         return None
-    if kind == "p":
-        return add_par(doc, val)
-    return add_bullet(doc, val, BULLET_LEVEL[kind], bold=(kind in ("l1", "l2")))
+    if item.kind == "p":
+        return add_par(doc, item.text)
+    return add_bullet(doc, item.text, BULLET_LEVEL[item.kind], bold=item.kind in ("l1", "l2"))
 
 
-def build_clean(title, content):
+def build_clean(content: Content):
     doc = new_document()
-    add_par(doc, title, bold=True, centered=True, size=Pt(16))
-    for item in content:
-        kind, val = item[0], item[1]
-        render_item(doc, kind, val)
+    add_par(doc, content.title, bold=True, centered=True, size=Pt(16))
+    for item in content.items:
+        render_item(doc, item)
     return doc
 
 
@@ -174,41 +236,62 @@ def build_clean(title, content):
 # baseline-relative review
 # --------------------------------------------------------------------------
 def load_baseline_texts(path):
-    from docx import Document as _Doc
-
     W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-    d = _Doc(path)
-    return [
-        "".join(x.text or "" for x in p._p.iter(W + "t")).strip()
-        for p in d.paragraphs
-        if "".join(x.text or "" for x in p._p.iter(W + "t")).strip()
-    ]
+    texts = (
+        "".join(x.text or "" for x in p._p.iter(W + "t")).strip() for p in Document(path).paragraphs
+    )
+    return [t for t in texts if t]
 
 
 def norm(t):
     return re.sub(r"[^a-z0-9]+", " ", t.lower())
 
 
-def classify_vs_baseline(kind, val, baseline_texts):
-    """Return (chg, description) for one content item against a baseline."""
-    if kind in ("l1", "l2", "l2p") and val in KEPT_HEADINGS:
-        return "kept", "kept from baseline"
-    nv = norm(val)
-    best = 0.0
-    for t in baseline_texts:
-        best = max(best, difflib.SequenceMatcher(None, nv, norm(t)).ratio())
-    if best > 0.82:
-        return "kept", "kept from baseline (wording ~ unchanged)"
-    if best > 0.45:
-        return "edited", "rewritten / updated vs baseline"
-    return "new", "new vs baseline"
+def classify_vs_baseline(item: Item, baseline_texts, kept_headings, kept_above, edited_above):
+    """Change type of one text item against a baseline: "kept", "edited" or "new"."""
+    if item.kind in BULLET_LEVEL and item.text in kept_headings:
+        return "kept"
+    nv = norm(item.text)
+    best = max(
+        (difflib.SequenceMatcher(None, nv, norm(t)).ratio() for t in baseline_texts), default=0.0
+    )
+    if best > kept_above:
+        return "kept"
+    if best > edited_above:
+        return "edited"
+    return "new"
 
 
-def build_review(title, content, baseline_path, baseline_label="baseline"):
+DESCRIPTION = {"edited": "rewritten / updated vs baseline", "new": "new vs baseline"}
+
+
+def _log_label(item: Item) -> str:
+    if item.kind == "l1":
+        return item.text
+    if item.kind == "l4":
+        return item.text[:42] + ("..." if len(item.text) > 42 else "")
+    return item.text.split("[")[0].strip()[:42] if "[" in item.text else item.text[:42]
+
+
+def build_review(
+    content: Content,
+    baseline_path,
+    baseline_label="baseline",
+    *,
+    kept_above: float = KEPT_ABOVE,
+    edited_above: float = EDITED_ABOVE,
+):
     doc = new_document()
     baseline_texts = load_baseline_texts(baseline_path)
+    changes = {
+        id(item): classify_vs_baseline(
+            item, baseline_texts, content.kept_headings, kept_above, edited_above
+        )
+        for item in content.items
+        if item.kind != "table"
+    }
 
-    add_par(doc, f"REVIEW — changes vs {baseline_label}", bold=True, size=Pt(14))
+    add_par(doc, f"REVIEW \u2014 changes vs {baseline_label}", bold=True, size=Pt(14))
     add_par(doc, "Body colour-coded by change type:")
     for lab, fill, meaning in [
         ("NEW", FILL["new"], "not present in baseline"),
@@ -216,66 +299,42 @@ def build_review(title, content, baseline_path, baseline_label="baseline"):
         ("KEPT", None, "unchanged from baseline"),
     ]:
         p = doc.add_paragraph()
-        r = p.add_run(f"■ {lab}  = {meaning}")
+        p.add_run(f"\u25a0 {lab}  = {meaning}")
         if fill:
             shade(p, fill)
     add_par(doc, "")
     add_par(doc, "Change log:", bold=True)
 
     log_rows = [["#", "Type", "Item", "What changed"]]
-    n = 0
-    for kind, val, _c0, _d0 in content:
-        c, d = classify_vs_baseline(kind, val, baseline_texts)
-        if c == "kept":
-            continue
-        n += 1
-        if kind == "l1":
-            label = val
-        elif kind == "l4":
-            label = val[:42] + ("..." if len(val) > 42 else "")
-        else:
-            label = val.split("[")[0].strip()[:42] if "[" in val else val[:42]
-        log_rows.append([str(n), LABEL[c], label, d])
+    for item in content.items:
+        c = changes.get(id(item), "kept")
+        if c != "kept":
+            log_rows.append([str(len(log_rows)), LABEL[c], _log_label(item), DESCRIPTION[c]])
     t = doc.add_table(rows=len(log_rows), cols=4)
     t.style = "Table Grid"
     for i, row in enumerate(log_rows):
         for j, cell in enumerate(row):
             c = t.cell(i, j)
             c.text = ""
-            p = c.paragraphs[0]
-            r = p.add_run(cell)
+            r = c.paragraphs[0].add_run(cell)
             r.font.size = Pt(8.5)
             if i == 0:
                 r.font.bold = True
-            elif i > 0 and row[1] in ("NEW", "EDITED", "MOVED"):
+            else:
                 shade_cell(c, FILL[row[1].lower()])
     doc.add_page_break()
 
-    add_par(doc, title, bold=True, centered=True, size=Pt(16))
-    for kind, val, _c0, _d0 in content:
-        if kind == "table":
-            render_item(doc, kind, val)
-            continue
-        c, d = classify_vs_baseline(kind, val, baseline_texts)
-        p = render_item(doc, kind, val)
+    add_par(doc, content.title, bold=True, centered=True, size=Pt(16))
+    for item in content.items:
+        p = render_item(doc, item)
         if p is not None:
-            shade(p, FILL[c])
+            shade(p, FILL[changes[id(item)]])
     return doc
 
 
 # --------------------------------------------------------------------------
-def word_count(title, content):
-    joined = (
-        [title]
-        + [val for kind, val, *_ in content if kind != "table"]
-        + [" ".join(r) for kind, val, *_ in content if kind == "table" for r in val]
-    )
+def word_count(content: Content):
+    joined = [content.title]
+    for item in content.items:
+        joined += [" ".join(r) for r in item.rows] if item.kind == "table" else [item.text]
     return len(re.findall(r"\b\w+\b", " ".join(joined)))
-
-
-def load_content_module(path):
-    spec = importlib.util.spec_from_file_location("usercontent", os.path.abspath(path))
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["usercontent"] = mod
-    spec.loader.exec_module(mod)
-    return mod.TITLE, mod.CONTENT
