@@ -20,7 +20,7 @@ def register(sub) -> None:
         sub,
         "docx",
         help="Word <-> Markdown round trip: extract, render (review mode by default), build, "
-        "compare, pdf.",
+        "compare, pdf, words.",
     )
 
     def command(name: str, run, **kwargs) -> argparse.ArgumentParser:
@@ -111,6 +111,19 @@ def register(sub) -> None:
     p.add_argument("docx")
     p.add_argument("output", nargs="?", help="Default: beside the input.")
 
+    p = add_command(
+        commands,
+        "words",
+        run_words,
+        help="Visible word count of a working-copy Markdown (anchors, markup and URLs excluded).",
+    )
+    p.add_argument("markdown")
+    p.add_argument(
+        "--limit",
+        type=int,
+        help="Refuse when the count exceeds this many words (e.g. 500 for a jobs.ac.uk advert).",
+    )
+
 
 def run_extract(args: argparse.Namespace) -> int:
     from academia.documents.docx import extract
@@ -198,4 +211,18 @@ def run_pdf(args: argparse.Namespace) -> int:
 
     path = office_pdf.export_pdf(args.docx, args.output)
     report(args, {"pdf": str(path)}, f"pdf: {path}")
+    return 0
+
+
+def run_words(args: argparse.Namespace) -> int:
+    from academia.documents.docx import words
+
+    n = words.count(Path(args.markdown).read_text(encoding="utf-8"))
+    if args.limit is not None and n > args.limit:
+        raise UsageError(
+            f"{n} words, over the limit of {args.limit}: {args.markdown}",
+            remedy=f"cut {n - args.limit} word(s) from the Markdown and run `academia docx words` again",
+        )
+    limit = f" (limit {args.limit})" if args.limit is not None else ""
+    report(args, {"markdown": args.markdown, "words": n, "limit": args.limit}, f"{n} words{limit}")
     return 0

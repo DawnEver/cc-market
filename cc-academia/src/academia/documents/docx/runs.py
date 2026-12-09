@@ -41,8 +41,8 @@ def make_run(elm, text, fmt, link_part, base_rpr=None):
     run = make_element(elm, "w:r")
     outer = run
     if isinstance(fmt, tuple) and fmt[0] == "link":
-        rel = link_part.relate_to(fmt[1], RT.HYPERLINK, is_external=True)
-        outer = make_element(elm, "w:hyperlink", {qn("r:id"): rel.rId})
+        rid = link_part.relate_to(fmt[1], RT.HYPERLINK, is_external=True)
+        outer = make_element(elm, "w:hyperlink", {qn("r:id"): rid})
         outer.append(run)
         fmt = ""
     rpr = copy.deepcopy(base_rpr) if base_rpr is not None else make_element(elm, "w:rPr")

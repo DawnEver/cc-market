@@ -60,3 +60,9 @@ def test_any_ascii_punctuation_escape_reads_literally():
 def test_code_with_backtick_and_backslash_round_trips():
     spans = [("a`b\\c", "code"), (" ", ""), ("h`l", "hl+code")]
     assert md.inline_spans(md.inline_markup(spans)) == spans
+
+
+def test_html_comments_are_not_text():
+    src = "# <!-- ccx1 --> About\n\n<!-- ccx2 --> The loss is 3 W.\n\n<!-- ccx3 -->\n"
+    units = md.md_units(src, {})
+    assert [(u["section"], u["text"]) for u in units] == [("About", "The loss is 3 W.")]
