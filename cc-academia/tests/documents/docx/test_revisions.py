@@ -65,6 +65,71 @@ def test_changed_paragraph_keeps_old_text_as_deletion_and_new_as_insertion(tmp_p
     )
 
 
+def _highlighted(doc, text):
+    p = doc.add_paragraph()
+    p.add_run(text).font.highlight_color = 7  # WD_COLOR_INDEX.YELLOW
+
+
+def test_word_revision_drops_a_highlight_the_markdown_removed(tmp_path):
+    path, md = _template(tmp_path, lambda d: _highlighted(d, "Fill in the department name."))
+    _, body = _render(
+        tmp_path, path, md, lambda t: t.replace("==Fill in the department name.==", "Fill in the group.")
+    )
+
+    kept = [
+        r
+        for r in body.iter(qn("w:r"))
+        if r.getparent().tag != qn("w:del") and r.find(qn("w:t")) is not None
+    ]
+    assert "".join(_texts(kept, "w:t")) == "Fill in the group."
+    assert not [r for r in kept if r.find(qn("w:rPr") + "/" + qn("w:highlight")) is not None]
+
+
+def test_word_revision_drops_a_highlight_inside_a_word(tmp_path):
+    def build(doc):
+        p = doc.add_paragraph()
+        p.add_run("Faster commercialisatio")
+        p.add_run("n").font.highlight_color = 7  # WD_COLOR_INDEX.YELLOW
+        p.add_run(" follows.")
+
+    path, md = _template(tmp_path, build)
+    _, body = _render(tmp_path, path, md, lambda t: t.replace("==n==", "n"))
+
+    kept = [
+        r
+        for r in body.iter(qn("w:r"))
+        if r.getparent().tag != qn("w:del") and r.find(qn("w:t")) is not None
+    ]
+    assert "".join(_texts(kept, "w:t")) == "Faster commercialisation follows."
+    assert not [r for r in kept if r.find(qn("w:rPr") + "/" + qn("w:highlight")) is not None]
+
+
+def test_word_revision_inserts_a_link_whole(tmp_path):
+    path, md = _template(tmp_path, lambda d: d.add_paragraph("See the old site."))
+    _, body = _render(
+        tmp_path, path, md, lambda t: t.replace("old site", "[new site](https://example.org/)")
+    )
+
+    links = body.findall(".//" + qn("w:hyperlink"))
+    assert _texts(links, "w:t") == ["new site"]
+
+
+def test_block_revision_inserts_a_link_as_a_hyperlink(tmp_path):
+    path, md = _template(tmp_path, lambda d: d.add_paragraph("See the old site."))
+    out, body = _render(
+        tmp_path,
+        path,
+        md,
+        lambda t: t.replace("old site", "[new site](https://example.org/)"),
+        BLOCK,
+    )
+
+    links = body.findall(".//" + qn("w:hyperlink"))
+    assert _texts(links, "w:t") == ["new site"]
+    rel = Document(out).part.rels[links[0].get(qn("r:id"))]
+    assert rel.target_ref == "https://example.org/"
+
+
 def test_revision_ids_are_unique_across_the_document(tmp_path):
     def build(d):
         d.add_paragraph("First paragraph.")

@@ -28,6 +28,8 @@ IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]*)\)")
 TABLE_ROW = re.compile(r"^\s*\|")
 TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
+#: An HTML comment (e.g. a docx round-trip anchor ``<!-- ccx7 -->``): invisible, never text.
+COMMENT = re.compile(r"<!--.*?-->")
 _FOOTNOTE = re.compile(r"\[\^[^\]]+\](?!:)")
 _CITE_ONE = r"\[\d+(?:\s*[-–,]\s*\d+)*\]"
 #: A citation group: "[3]", "[5]–[9]", "[2]–[3], [5]–[9]" -> one citation, as one \cite{...} is.
@@ -78,6 +80,7 @@ def _scan(src: str) -> Iterator[tuple[int, str, str, str]]:
     fenced = display = False
     section, refs_level = "", 0
     for i, raw in enumerate(src.splitlines(), 1):
+        raw = COMMENT.sub("", raw)
         s = raw.strip()
         if _FENCE.match(raw):
             fenced = not fenced

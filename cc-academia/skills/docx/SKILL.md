@@ -29,9 +29,11 @@ on every substantive revision. Finished tasks move intact to `<data-root>/cc-doc
 | Render | `03-render.md` | `academia docx render <in.md> <template.docx> [out.docx] [--author NAME] [--revision-granularity word|block] [--block-section TITLE]... [--no-track-changes]` | Patch the Markdown back into the anchored template, styles preserved, changes as revisions |
 | PDF | `04-pdf.md` | `academia docx pdf <in.docx> [out.pdf]` | Word conversion (Windows) — only when a PDF is needed |
 | Build | `reference/contract.md` | `academia docx build <content.toml> <out_dir> [--baseline <docx>] [--name <stem>]` | Structured content data file (TOML) -> clean Word document; with `--baseline` also a colour-coded review |
+| Words | `reference/job-advert.md` | `academia docx words <in.md> [--limit N]` | Visible word count of the Markdown; refuses over the limit (jobs.ac.uk adverts: under 500) |
 | Diff | `reference/contract.md` | `academia docx compare <original.docx> <revised.docx> <out.docx>` | Tracked-changes diff via Word's Compare engine (Windows) |
 
-Read the phase file for the step you are at and follow it.
+Read the phase file for the step you are at and follow it. Document categories with their own rules:
+`reference/job-advert.md` (PhD studentship and job adverts).
 
 ## Hard rules
 
@@ -43,3 +45,13 @@ Read the phase file for the step you are at and follow it.
 6. **Honesty over padding.** Answer exactly what the question asks; state only facts from the source material. When information is missing, say so, mark the gap with `==(...)==` highlight and wait for the user — never invent, never pad to a word count.
 7. PDF last, never first. The default deliverable is the Word file.
 8. **Review mode is the default.** Rendered changes stay accept/reject revisions; use `--no-track-changes` only when the user explicitly asks for a clean copy.
+9. **The user approves the Markdown before any render.** Extract and edit, then show the user the
+   edited Markdown (or its diff against the transcript) and stop. Render only after the user approves
+   that version; an edit after approval needs approval again. Nothing rendered is copied to the user's
+   own folders until the user has seen it.
+10. **Prose written or rewritten here follows the cc-academia language rules.** The task root carries
+   `.academia/profile.tsv` naming the genre (`genre <id>`, when one exists) and the author's preset
+   (`preset <id>`); before showing the Markdown, run
+   `academia write lint-prose <file.md>` and judge the reviewer rules it cannot check (`wording.plain`:
+   everyday words, no ornate ones such as "impetus" or "underpin"). Hits inside fixed template text are
+   reported, not rewritten.

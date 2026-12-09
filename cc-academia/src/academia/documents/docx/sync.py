@@ -13,15 +13,29 @@ from academia.documents.ooxml import qn
 
 
 def _unchanged(template_elm, md_text):
-    """Same plain text (whitespace/quote-normalised) AND no formatting the
-    md adds that the template text doesn't carry. The second clause keeps
+    """Same plain text (whitespace/quote-normalised), no bold the md adds that the
+    template text doesn't carry, and the same highlighted text (a highlight the md
+    removes or adds is a change). The second clause keeps
     answer marks like "Select one: Yes / **No**" — same text, but the bold
     is an intentional change — while template headings (already bold in the
     docx) and untouched instruction lines stay pristine."""
     if norm_ws(plain_text(template_elm)) != norm_ws(md_plain(md_text)):
         return False
-    adds_bold = any(f in ("b", "hl+b") for _, f in inline_spans(md_text))
-    return not (adds_bold and not has_bold(template_elm))
+    spans = inline_spans(md_text)
+    adds_bold = any(f in ("b", "hl+b") for _, f in spans)
+    if adds_bold and not has_bold(template_elm):
+        return False
+    md_hl = "".join(t for t, f in spans if isinstance(f, str) and f.startswith("hl"))
+    return norm_ws(md_hl) == norm_ws(_highlighted_text(template_elm))
+
+
+def _highlighted_text(elm):
+    """The text of the runs under `elm` that carry a visible highlight."""
+    return "".join(
+        "".join(t.text or "" for t in r.iter(qn("w:t")))
+        for r in elm.iter(qn("w:r"))
+        if any(h.get(qn("w:val")) != "none" for h in r.iter(qn("w:highlight")))
+    )
 
 
 def set_paragraph_md(p, text, link_part, rev, granularity=None):

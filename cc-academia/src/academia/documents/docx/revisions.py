@@ -328,8 +328,44 @@ def _shows_bold(unit):
     )
 
 
-def _token_key(token, bold):
-    return (" " if token.isspace() else norm_ws(token), bold)
+def _shows_highlight(unit):
+    """Is the unit's visible text highlighted (a w:highlight other than none)?"""
+    return any(
+        h.get(qn("w:val")) != "none"
+        for e in unit.elms
+        for r in e.iter(qn("w:r"))
+        if r.find(qn("w:t")) is not None
+        for h in r.iter(qn("w:highlight"))
+    )
+
+
+def _link_target(unit, link_part):
+    """The URL of a unit that is a hyperlink, else None."""
+    elm = unit.elms[0]
+    if elm.tag != qn("w:hyperlink") or elm.get(qn("r:id")) is None:
+        return None
+    rel = link_part.rels.get(elm.get(qn("r:id")))
+    return rel.target_ref if rel is not None else None
+
+
+def _token_key(token, look):
+    """A token's text and the look the markdown controls: (bold, highlight, link URL)."""
+    return (" " if token.isspace() else norm_ws(token), look)
+
+
+def _span_look(look, owner, a, b):
+    """The look of old characters a..b: bold or highlighted if any of its runs is, so a word split
+    across runs (a highlighted last letter) is compared as it shows."""
+    looks = [look[id(owner[k])] for k in range(a, b)]
+    return (any(x[0] for x in looks), any(x[1] for x in looks), looks[0][2])
+
+
+def _md_look(fmt):
+    return (
+        fmt in ("b", "hl+b"),
+        isinstance(fmt, str) and fmt.startswith("hl"),
+        fmt[1] if isinstance(fmt, tuple) and fmt[0] == "link" else None,
+    )
 
 
 def _squeeze(text, spans):
@@ -414,9 +450,9 @@ def diff_paragraph(p_elm, text, link_part, rev):
 
     otoks = [m.span() for m in _WORD_TOKEN.finditer(old)]
     ntoks = [m.span() for m in _WORD_TOKEN.finditer(new)]
-    bold = {id(u): _shows_bold(u) for u in units}
-    okeys = [_token_key(old[a:b], bold[id(owner[a])]) for a, b in otoks]
-    nkeys = [_token_key(new[a:b], new_fmt[a] in ("b", "hl+b")) for a, b in ntoks]
+    look = {id(u): (_shows_bold(u), _shows_highlight(u), _link_target(u, link_part)) for u in units}
+    okeys = [_token_key(old[a:b], _span_look(look, owner, a, b)) for a, b in otoks]
+    nkeys = [_token_key(new[a:b], _md_look(new_fmt[a])) for a, b in ntoks]
 
     deleted = [False] * len(old)
     inserts, kept = [], []

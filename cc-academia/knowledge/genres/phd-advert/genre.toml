@@ -1,0 +1,6 @@
+# Genre: PhD studentship advert (a funded PhD posted on a jobs board such as jobs.ac.uk).
+# Learned from two published university x industry-partner studentship adverts and the partners' 2027 template.
+
+[roles]
+summary = ["About the project", "Project Description"]
+plan = ["What you will do"]
