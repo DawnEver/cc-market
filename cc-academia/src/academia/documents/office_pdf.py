@@ -102,8 +102,21 @@ def export_pdf(source, pdf=None):
 # ------------------------------------------------------------------ macOS
 
 
+def _tool(name):
+    """The full path of the macOS command-line tool `name`, refusing when it is not on PATH."""
+    exe = shutil.which(name)
+    if exe is None:
+        raise OfficeError(
+            f"{name} not found on PATH: the macOS Office export drives Word/PowerPoint through it",
+            remedy=f"restore /usr/bin on PATH so {name} resolves, then retry",
+        )
+    return exe
+
+
 def osascript(script, timeout=SAVE_TIMEOUT):
-    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=timeout)
+    r = subprocess.run(
+        [_tool("osascript"), "-e", script], capture_output=True, text=True, timeout=timeout
+    )
     if r.returncode:
         raise OfficeError(
             r.stderr.strip() or "osascript failed",
@@ -148,7 +161,7 @@ def _export_mac(source, pdf, app):
         staged = stage / f"{source.stem}-{token}{source.suffix}"
         staged_pdf = stage / (source.stem + ".pdf")
         shutil.copy2(source, staged)
-        subprocess.run(["open", "-g", "-a", app.name, str(staged)], check=True)
+        subprocess.run([_tool("open"), "-g", "-a", app.name, str(staged)], check=True)
         name = _as_str(staged.name)
         _wait_for(
             lambda: staged.name in osascript(f"{tell} to get name of {app.collection}", 30),

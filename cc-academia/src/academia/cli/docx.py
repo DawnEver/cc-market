@@ -7,6 +7,7 @@ Markdown is the working copy, the ``.docx`` the delivery, PDF on demand only. Co
 from __future__ import annotations
 
 import argparse
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -138,9 +139,12 @@ def run_extract(args: argparse.Namespace) -> int:
 
 def git_user_name() -> str:
     """The configured git user.name, or "" when git or the setting is absent."""
+    git = shutil.which("git")
+    if git is None:
+        return ""
     try:
         result = subprocess.run(
-            ["git", "config", "user.name"], capture_output=True, text=True, check=False
+            [git, "config", "user.name"], capture_output=True, text=True, check=False
         )
     except OSError:
         return ""
