@@ -229,7 +229,7 @@ _WORD_TOKEN = re.compile(r"[^\W\d]+|\d+|\s+|[^\w\s]")
 class _Unit:
     """Paragraph children diffed as one piece. `text` None: passed through untouched (w:pPr,
     bookmarks, earlier deletions, ...). `plain`: one run of w:rPr + w:t that may be split per
-    word. `shell`: the code part (begin .. separate) or end of a complex field whose result is
+    word. `field_part`: the code part (begin .. separate) or end of a complex field whose result is
     diffed as ordinary units, so a changed result is revised inside the kept field. Otherwise
     atomic (other runs, a nested or result-less complex field, a simple field, a hyperlink, an
     insertion): kept whole, or deleted whole when any of its words changed."""
@@ -238,7 +238,7 @@ class _Unit:
     text: str | None
     plain: bool = False
     start: int = 0
-    shell: str | None = None
+    field_part: str | None = None
 
 
 def _field_delta(run):
@@ -256,7 +256,7 @@ def _fld_kinds(elms):
 
 
 def _field_units(field):
-    """A complex field's units: its code and end as shells around its result's own units when
+    """A complex field's units: its code and end as the field parts around its result's own units when
     it is one unnested field with a result; otherwise one atomic unit."""
     if _fld_kinds(field) != ["begin", "separate", "end"]:
         return [_Unit(field, "".join(plain_text(e) for e in field))]
@@ -274,9 +274,9 @@ def _field_units(field):
         else:
             result.append(_Unit([e], None))
     return [
-        _Unit(field[: sep + 1], None, shell="code"),
+        _Unit(field[: sep + 1], None, field_part="code"),
         *result,
-        _Unit(field[-1:], None, shell="end"),
+        _Unit(field[-1:], None, field_part="end"),
     ]
 
 
@@ -304,18 +304,18 @@ def _paragraph_units(p_elm):
     return units
 
 
-def _drop_emptied_fields(out, shells, rev):
+def _drop_emptied_fields(out, field_parts, rev):
     """Delete the code and end runs of every split field whose result is now all deletions, so
     accepting removes the field instead of leaving an empty one Word would refill."""
     start = None
     for k, elm in enumerate(out):
-        if shells.get(id(elm)) == "code" and start is None:
+        if field_parts.get(id(elm)) == "code" and start is None:
             start = k
-        elif shells.get(id(elm)) == "end" and start is not None:
-            result = [e for e in out[start + 1 : k] if id(e) not in shells]
+        elif field_parts.get(id(elm)) == "end" and start is not None:
+            result = [e for e in out[start + 1 : k] if id(e) not in field_parts]
             if not any(e.tag in (qn("w:r"), qn("w:ins")) for e in result):
                 out[start : k + 1] = [
-                    rev.delete(e) if id(e) in shells else e for e in out[start : k + 1]
+                    rev.delete(e) if id(e) in field_parts else e for e in out[start : k + 1]
                 ]
             start = None
 
@@ -521,12 +521,12 @@ def diff_paragraph(p_elm, text, link_part, rev):
 
     for child in list(p_elm):
         p_elm.remove(child)
-    shells, at = {}, 0
+    field_parts, at = {}, 0
     for u in units:
         if u.text is None:
-            if u.shell == "end":
+            if u.field_part == "end":
                 flush(at, into_field=True)
-            shells.update((id(e), u.shell) for e in u.elms if u.shell)
+            field_parts.update((id(e), u.field_part) for e in u.elms if u.field_part)
             out.extend(u.elms)
             continue
         at = u.start + len(u.text)
@@ -546,7 +546,7 @@ def diff_paragraph(p_elm, text, link_part, rev):
             if y < end:
                 flush(y)
     flush(len(old))
-    _drop_emptied_fields(out, shells, rev)
+    _drop_emptied_fields(out, field_parts, rev)
     p_elm.extend(out)
     _merge_revisions(p_elm)
 

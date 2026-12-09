@@ -48,17 +48,26 @@ function runModule(module, doc, python, args = []) {
 
 /** The plan of one run: *request* ({manifest, run_id, started_at, date, seed, config?, sources?, ...}) planned by ai-lab. */
 export function planRun(request, { python = aiLabPython(), rules = projectRuleIds(), principles } = {}) {
-  return withPrinciples(principles, (file) => runModule('ai_lab.review.plan', request, python, ['--rules', rules, '--principles', file]));
+  return withReviewInputs(principles, (inputs) => runModule('ai_lab.review.plan', request, python, ['--rules', rules, ...inputs]));
 }
 
-// *given* (a `--principles` file) as is; else the project's principles in a temp file that is removed once *fn* returns.
-function withPrinciples(given, fn) {
-  if (given) return fn(given);
+// What sharp-review holds a review to, as ai-lab's `--requirements` file: the principles, and no architecture
+// documents (ai-lab keeps none; the caller declares them).
+export const REVIEW_REQUIREMENTS = { principles: true };
+
+// The `--principles` and `--requirements` arguments, handed to *fn*: *given* (a `--principles` file) as is, else the
+// project's principles; both written into a temp directory removed once *fn* returns.
+function withReviewInputs(given, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'sharp-review-'));
   try {
-    const file = join(dir, 'principles.json');
-    writeFileSync(file, projectPrinciplesText());
-    return fn(file);
+    const requirements = join(dir, 'requirements.json');
+    writeFileSync(requirements, JSON.stringify(REVIEW_REQUIREMENTS));
+    let principles = given;
+    if (!principles) {
+      principles = join(dir, 'principles.json');
+      writeFileSync(principles, projectPrinciplesText());
+    }
+    return fn(['--principles', principles, '--requirements', requirements]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -102,14 +111,16 @@ export function projectPrinciplesText(root = process.env.CLAUDE_PROJECT_DIR || p
 
 /** The findings JSON (v3) of *run* ({range, profiles, reviewers, results}) merged by ai-lab. */
 export function mergeRun(run, { python = aiLabPython(), rules = projectRuleIds(), principles } = {}) {
-  return withPrinciples(principles, (file) => runModule('ai_lab.review.merge', run, python, ['--rules', rules, '--principles', file]));
+  return withReviewInputs(principles, (inputs) => runModule('ai_lab.review.merge', run, python, ['--rules', rules, ...inputs]));
 }
 
-// The error a failed `-m <module>` run is: an ai-lab that is absent or older than the module is
+// The error a failed `-m <module>` run is: an ai-lab that is absent, older than the module or than a flag it is passed is
 // AiLabUnavailable naming the remedy; anything else (a `refused:` document) is a plain Error.
 export function moduleFailure(module, { status, stderr }, python) {
   const escaped = module.replace(/\./g, '\.');
   if (new RegExp(`No module named '?${escaped}`).test(stderr)) return new AiLabUnavailable(`the ai-lab in ${python} has no \`${module}\`; upgrade it: run \`${SETUP_REMEDY}\``);
   if (/No module named '?ai_lab/.test(stderr)) return new AiLabUnavailable(`ai-lab is not installed in ${python}; run \`${SETUP_REMEDY}\``);
+  const unknown = /error: unrecognized arguments: (--[\w-]+)/.exec(stderr);
+  if (unknown) return new AiLabUnavailable(`the ai-lab in ${python} predates \`${module} ${unknown[1]}\`; upgrade it: run \`${SETUP_REMEDY}\``);
   return new Error(`${module} exited ${status}: ${stderr.trim().slice(-500)}`);
 }

@@ -101,6 +101,12 @@ test('no ai_lab at all is AiLabUnavailable naming the install', () => {
   assert.ok(e instanceof AiLabUnavailable && /not installed/.test(e.message));
 });
 
+test('an ai-lab older than a flag sharp-review passes is AiLabUnavailable naming the flag and the upgrade', () => {
+  const stderr = 'python -m ai_lab.review.plan: error: unrecognized arguments: --requirements /t/requirements.json\n';
+  const e = moduleFailure('ai_lab.review.plan', { status: 2, stderr }, 'py');
+  assert.ok(e instanceof AiLabUnavailable && /predates `ai_lab\.review\.plan --requirements`/.test(e.message) && /setup/.test(e.message));
+});
+
 test('a refused record is a plain Error carrying the reason ai-lab gave', () => {
   const e = moduleFailure('ai_lab.review.merge', { status: 2, stderr: 'refused: the run record on stdin is not JSON\n' }, 'py');
   assert.ok(!(e instanceof AiLabUnavailable) && /exited 2: refused: /.test(e.message));

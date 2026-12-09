@@ -130,8 +130,10 @@ def _num_format(doc, numid):
                     if fmt is not None and fmt.get(qn("w:val")) == "decimal":
                         return "decimal"
                 break
-    except Exception:
-        pass
+    except (NotImplementedError, AttributeError):
+        # no numbering part (python-docx cannot synthesize one), or a w:num / w:abstractNum
+        # missing its required child: the list has no readable format, so it reads as bullets
+        return "bullet"
     return "bullet"
 
 
