@@ -173,34 +173,42 @@ _Rendered by `dev_lab.dev.agentsection` from `dev_lab.dev.principles`; a hand ed
 _Each rule is cited by ID; its full statement and refusing mechanism live in `dev_lab.dev.rules`._
 
 - `SHARED-CHECKOUT`: A box holds a SHARED, possibly concurrent checkout: there is NO single-agent mode, the remote IS
-  the only shared medium, pushing is the obligation rather than the last step of landing, and a verdict cannot be
-  delegated to someone who cannot see the code.
-- `ONE-BRANCH-PER-SESSION`: The integration branch is the only long-lived branch a session works into: a pushed head is
-  `pr/<task-slug>/<feature>`, one feature per PR, and every other branch is merged and then deleted, never left behind;
-  a repo`s long-lived branches are DECLARED (the trunk plus the integration branch) so anything else on origin or on
-  this box is debt, and unpushed work is reported, never deleted silently.
-- `PRS-TARGET-INTEGRATION`: Every pull request targets the integration branch, one opened against the trunk is
-  retargeted with a comment saying why, and each child branch carries ONE integration comment (or, without a PR, one
-  `integration` commit status) updated in place by `forge integration`, never a new one per tick.
-- `DOWNSTREAM-SYNCS-INTEGRATION`: A child branch (a lane, a feat branch, a pull-request head) merges ONLY the
-  integration branch, so another child`s work reaches it once, through integration, unless the owner opts in to watch
-  named refs recorded in the checkout`s own git config (`branch.<child>.labSyncFrom`), never in a file, and `forge sync`
-  merges integration first, then the watched refs, refusing any other ref by name.
+  the only shared medium, pushing is the obligation rather than the last step of landing (a sync plus a normal
+  (non-force) push to a seat-owned branch proceeds by default and never waits for approval, while marking a PR ready and
+  merging stay separate decisions), and a verdict cannot be delegated to someone who cannot see the code.
+- `NEVER-STOP`: Blocked is not a status: while one item waits, a seat takes the next one.
+- `WORK-FROM-THE-QUEUE`: A seat takes its work with `task next` and sees it with `task backlog`.
+- `ASSIGN-BY-MODULE`: The integrator assigns work only through the task ledger: TASK.md `modules:` and ONE `seat:`.
+- `CONFIG-IS-ACCESS-TASK-IS-ALLOCATION`: hosts-config holds access only; who uses what for what is a TASK.md allocation.
+- `PROPOSED-BEFORE-COMMIT`: A new term, verb, schema row or frozen change waits as PROPOSED for a user receipt.
+- `CHECK-RULINGS-BEFORE-ASKING`: Before asking the user, a seat reads `task rulings <term> --live-only`.
+- `ONE-BRANCH-PER-SESSION`: Each task keeps ONE integration branch, `pr/<task>/integration`, and every session on the
+  task works into it: seats commit there directly and push it normally (non-force, every local hook), with no
+  per-feature head, no lane write-back and no `train/<module>` (D558); it keeps iterating whether or not its last land
+  has reached integrate/main, and a missing verdict never blocks a commit or push to it (D554).
+- `PRS-TARGET-INTEGRATION`: Every pull request targets the integration branch, and a task lands as ONE PR whose head is
+  its `pr/<task>/integration` (D558), never one PR per feature: the integrator lands it and closes each PR folded into
+  it with a comment naming the cause (folded into #<N>); one opened against the trunk is retargeted with a comment
+  saying why.
+- `STACKED-ON-DECLARED`: A task PR built on another task`s open PR (its `pr/<other>/integration` watched through
+  `labSyncFrom`) declares it with `forge pr create --stacked-on N`.
+- `DOWNSTREAM-SYNCS-INTEGRATION`: A task`s integration branch `pr/<task>/integration` (and any local fan-out branch
+  below it) merges ONLY the integration branch, unless its owner opts in to watch named refs.
 - `SUBAGENT-NO-PUSH`: A subagent never publishes (no push, no PR opened or readied, no skipped hook): it commits on its
   lane and hands the SHA back to the main session, which merges and pushes, the forge produces the verdict
   (VERDICTS-FROM-THE-FORGE), and a targeted measure of the tests it touched stays its own.
 - `VERDICTS-FROM-THE-FORGE`: A verdict is a fact about (tree, env key, part), produced ONCE after the push by the forge
-  serve host that claims its `tests/<part>` part and read from the forge: no pre-push hook runs a test, a full tier
-  refuses outside the producer naming the remedy (push, then read the part), a targeted measure needs no claim, and a
-  producer cites a stored PASS of its key rather than re-run.
+  serve host that claims its `tests/<part>` part, and read from the forge.
 - `TRUNK-MOVES-BY-FAST-FORWARD`: The trunk moves only by fast-forward to an integration commit whose every required
   `tests/<part>` part stands PASS at scope full, through `integrate promote`; it refuses with the missing parts named
   and the emergency door, and refuses a trunk that cannot fast-forward rather than merging into it.
-- `MERGE-OR-DELETE`: A merged branch is DELETED and an unmerged one is MERGED, no third state: an `archive/*` tag or
-  untracked rename hides work and is debt -- `branchset` lists it, deletes it when a declared branch holds its tip, else
-  names it to merge.
+- `MERGE-OR-DELETE`: A merged branch is DELETED and an unmerged one is MERGED -- into its task`s
+  `pr/<task>/integration`, else into integration -- no third state: an `archive/*` tag or untracked rename hides work
+  and is debt -- `branchset` lists it, deletes it when a declared branch or a task`s integration branch holds its tip,
+  else names it to merge.
 - `AGENT-GUARD`: The shared deny machinery, not prose, refuses a hand-written test invocation and a stash; a bare
   network verb is hinted to the retry door (adoption severities raise it), alike in every adopting repo.
+- `HOOKS-LIVE-OR-LOUD`: No `[hooks] LIVE` banner at start means dead hooks: first run `-m dev_lab.dev.hookslive check`.
 - `NETWORK-RETRY-THEN-REPORT`: The forge is a REMOTE service: a network verb goes through the retry wrapper rather than
   being called directly, and a write that still fails is REPORTED with its diagnosis instead of hammered.
 - `PRODUCTION-ENTRY-POINT`: Reproduce a behavior through the PRODUCTION entry point, never an ad-hoc script handed out

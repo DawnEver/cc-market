@@ -12,7 +12,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "e=\"$CLAUDE_PROJECT_DIR/.claude/hooks/deny-commands.js\"; r=\"$CLAUDE_PROJECT_DIR/.claude/hooks/deny-rules.json\"; i=$(cat); case \"$i\" in *\"agent_guard --install\"*) printf %s \"$i\" | node -e 'let s=\"\";process.stdin.on(\"data\",(d)=>s+=d).on(\"end\",()=>{let c=\"\";try{c=String(JSON.parse(s).tool_input.command||\"\")}catch{}process.exit(/^[^;&|<>`()\\n\\r]*-m dev_lab\\.dev\\.agent_guard --install( --force)?$/.test(c.trim())?0:1)})' && exit 0;; esac; [ -f \"$e\" ] && [ -f \"$r\" ] || { echo \"agent-guard: no engine at $e or no rules at $r -- refused (fail closed); repair: node \\\"$CLAUDE_PROJECT_DIR/.claude/hooks/py.js\\\" -m dev_lab.dev.agent_guard --install\" >&2; exit 2; }; printf %s \"$i\" | node \"$e\" \"$r\" || { echo \"agent-guard: the engine exited $? -- refused (fail closed)\" >&2; exit 2; }",
+            "command": "e=\"$CLAUDE_PROJECT_DIR/.claude/hooks/deny-commands.cjs\"; r=\"$CLAUDE_PROJECT_DIR/.claude/hooks/deny-rules.json\"; i=$(cat); if [ -f \"$e\" ] && [ -f \"$r\" ]; then printf %s \"$i\" | node \"$e\" \"$r\"; x=$?; [ $x = 0 ] && exit 0; w=\"the engine exited $x\"; else w=\"no engine at $e or no rules at $r\"; [ -f \"${e%.cjs}.js\" ] && w=\"$w (a stale .js engine predates the .cjs rename)\"; fi; printf %s \"$i\" | node -e 'let s=\"\";process.stdin.on(\"data\",(d)=>s+=d).on(\"end\",()=>{let c=\"\";try{c=String(JSON.parse(s).tool_input.command||\"\")}catch{}process.exit(/^(?![\\s\\S]*(?:[;&|<>`\\n\\r]|\\$\\())(?:node +(?:\"[^\"]*py\\.cjs\"|[^\\s\"]*py\\.cjs)|\"[^\"]*python[0-9.]*(?:\\.exe)?\"|[^\\s\"]*python[0-9.]*(?:\\.exe)?) +-m dev_lab\\.dev\\.(?:agent_guard --install|hook_adoption|famfiles|dep --(?:sync|bootstrap)|netverb -- git (?:fetch|pull --ff-only))(?: [^\\n\\r]*)?$/.test(c.trim())?0:1)})' && exit 0; echo \"agent-guard: $w -- refused (fail closed); repair: run each alone with node \\\"$CLAUDE_PROJECT_DIR/.claude/hooks/py.cjs\\\" (or the venv python): -m dev_lab.dev.netverb -- git pull --ff-only, then -m dev_lab.dev.dep --sync, then -m dev_lab.dev.agent_guard --install (installs the engine and renders its rules)\" >&2; exit 2",
             "timeout": 5
           }
         ]
@@ -22,7 +22,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/py.js\" -m dev_lab.dev.hookdispatch PreToolUse",
+            "command": "l=\"$CLAUDE_PROJECT_DIR/.claude/hooks/py.cjs\"; [ -f \"$l\" ] || { [ -f \"$l\" ] || { echo \"[hook] LAUNCHER-QUARANTINED: py.cjs absent (likely antivirus quarantine), so PreToolUse hooks did not run -- door: git restore .claude/hooks/py.cjs; ask IT for a Sophos exclusion\" >&2; exit 0; }; }; node \"$l\" -m dev_lab.dev.hookdispatch PreToolUse",
             "timeout": 5
           }
         ]
@@ -34,7 +34,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/py.js\" -m dev_lab.dev.hookdispatch PostToolUse",
+            "command": "l=\"$CLAUDE_PROJECT_DIR/.claude/hooks/py.cjs\"; [ -f \"$l\" ] || { [ -f \"$l\" ] || { echo \"[hook] LAUNCHER-QUARANTINED: py.cjs absent (likely antivirus quarantine), so PostToolUse hooks did not run -- door: git restore .claude/hooks/py.cjs; ask IT for a Sophos exclusion\" >&2; exit 0; }; }; node \"$l\" -m dev_lab.dev.hookdispatch PostToolUse",
             "timeout": 5
           }
         ]
@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/py.js\" -m dev_lab.dev.hookdispatch PostToolUseFailure",
+            "command": "l=\"$CLAUDE_PROJECT_DIR/.claude/hooks/py.cjs\"; [ -f \"$l\" ] || { [ -f \"$l\" ] || { echo \"[hook] LAUNCHER-QUARANTINED: py.cjs absent (likely antivirus quarantine), so PostToolUseFailure hooks did not run -- door: git restore .claude/hooks/py.cjs; ask IT for a Sophos exclusion\" >&2; exit 0; }; }; node \"$l\" -m dev_lab.dev.hookdispatch PostToolUseFailure",
             "timeout": 5
           }
         ]
@@ -57,7 +57,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/py.js\" -m dev_lab.dev.hookdispatch UserPromptSubmit",
+            "command": "l=\"$CLAUDE_PROJECT_DIR/.claude/hooks/py.cjs\"; [ -f \"$l\" ] || { [ -f \"$l\" ] || { echo \"[hook] LAUNCHER-QUARANTINED: py.cjs absent (likely antivirus quarantine), so UserPromptSubmit hooks did not run -- door: git restore .claude/hooks/py.cjs; ask IT for a Sophos exclusion\" >&2; exit 0; }; }; node \"$l\" -m dev_lab.dev.hookdispatch UserPromptSubmit",
             "timeout": 5
           }
         ]
@@ -68,7 +68,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/py.js\" -m dev_lab.dev.hookdispatch Stop",
+            "command": "l=\"$CLAUDE_PROJECT_DIR/.claude/hooks/py.cjs\"; [ -f \"$l\" ] || { [ -f \"$l\" ] || { echo \"[hook] LAUNCHER-QUARANTINED: py.cjs absent (likely antivirus quarantine), so Stop hooks did not run -- door: git restore .claude/hooks/py.cjs; ask IT for a Sophos exclusion\" >&2; exit 0; }; }; node \"$l\" -m dev_lab.dev.hookdispatch Stop",
             "timeout": 5
           }
         ]
@@ -79,7 +79,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/py.js\" -m dev_lab.dev.hookdispatch SubagentStop",
+            "command": "l=\"$CLAUDE_PROJECT_DIR/.claude/hooks/py.cjs\"; [ -f \"$l\" ] || { [ -f \"$l\" ] || { echo \"[hook] LAUNCHER-QUARANTINED: py.cjs absent (likely antivirus quarantine), so SubagentStop hooks did not run -- door: git restore .claude/hooks/py.cjs; ask IT for a Sophos exclusion\" >&2; exit 0; }; }; node \"$l\" -m dev_lab.dev.hookdispatch SubagentStop",
             "timeout": 5
           }
         ]
@@ -90,7 +90,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/py.js\" -m dev_lab.dev.hookdispatch SessionStart",
+            "command": "l=\"$CLAUDE_PROJECT_DIR/.claude/hooks/py.cjs\"; [ -f \"$l\" ] || { git -C \"$CLAUDE_PROJECT_DIR\" restore -- .claude/hooks/py.cjs 2>/dev/null && [ -f \"$l\" ] && echo \"[hook] restored py.cjs (likely antivirus quarantine)\" >&2; [ -f \"$l\" ] || { echo \"[hook] LAUNCHER-QUARANTINED: py.cjs absent (likely antivirus quarantine), so SessionStart hooks did not run -- door: git restore .claude/hooks/py.cjs; ask IT for a Sophos exclusion\" >&2; exit 0; }; }; node \"$l\" -m dev_lab.dev.hookdispatch SessionStart",
             "timeout": 5
           }
         ]
@@ -139,7 +139,6 @@
       "Bash(.venv/Scripts/python.exe -m dev_lab.dev.forge sync *)",
       "Bash(.venv/Scripts/python.exe -m dev_lab.dev.forge watch *)",
       "Bash(.venv/Scripts/python.exe -m dev_lab.dev.hook_install --install *)",
-      "Bash(.venv/Scripts/python.exe -m dev_lab.dev.hpcaccount archive *)",
       "Bash(.venv/Scripts/python.exe -m dev_lab.dev.hpcaccount archive-clean *)",
       "Bash(.venv/Scripts/python.exe -m dev_lab.dev.hpcaccount credential *)",
       "Bash(.venv/Scripts/python.exe -m dev_lab.dev.hpcaccount deploy-fleet *)",
@@ -202,7 +201,6 @@
       "Bash(.venv/bin/python -m dev_lab.dev.forge sync *)",
       "Bash(.venv/bin/python -m dev_lab.dev.forge watch *)",
       "Bash(.venv/bin/python -m dev_lab.dev.hook_install --install *)",
-      "Bash(.venv/bin/python -m dev_lab.dev.hpcaccount archive *)",
       "Bash(.venv/bin/python -m dev_lab.dev.hpcaccount archive-clean *)",
       "Bash(.venv/bin/python -m dev_lab.dev.hpcaccount credential *)",
       "Bash(.venv/bin/python -m dev_lab.dev.hpcaccount deploy-fleet *)",

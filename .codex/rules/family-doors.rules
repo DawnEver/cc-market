@@ -365,15 +365,9 @@ prefix_rule(
 )
 
 prefix_rule(
-    pattern = [[".venv/Scripts/python.exe", ".venv/bin/python"], "-m", "dev_lab.dev.hpcaccount", "archive"],
-    decision = "allow",
-    justification = "Archiving one directory of a trusted cluster account to the family's declared run store as tar parts, each read back from the store and its sha256 compared, under a manifest, through the grant's own login host; a plan unless asked to apply (user ruling 2026-11-25).",
-)
-
-prefix_rule(
     pattern = [[".venv/Scripts/python.exe", ".venv/bin/python"], "-m", "dev_lab.dev.hpcaccount", "archive-clean"],
     decision = "allow",
-    justification = "Deleting one directory of a trusted cluster account through the cluster's clean door, only once its archive on the run store is verified and the directory unchanged since; a dry run unless asked to apply.",
+    justification = "Deleting one directory of a trusted cluster account through the cluster's clean door, only once every file under it is named by a declared lock or declared regenerable (user ruling 2026-12-03); a dry run unless asked to apply.",
 )
 
 prefix_rule(
