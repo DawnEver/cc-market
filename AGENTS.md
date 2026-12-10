@@ -202,10 +202,8 @@ _Each rule is cited by ID; its full statement and refusing mechanism live in `de
 - `TRUNK-MOVES-BY-FAST-FORWARD`: The trunk moves only by fast-forward to an integration commit whose every required
   `tests/<part>` part stands PASS at scope full, through `integrate promote`; it refuses with the missing parts named
   and the emergency door, and refuses a trunk that cannot fast-forward rather than merging into it.
-- `MERGE-OR-DELETE`: A merged branch is DELETED and an unmerged one is MERGED -- into its task`s
-  `pr/<task>/integration`, else into integration -- no third state: an `archive/*` tag or untracked rename hides work
-  and is debt -- `branchset` lists it, deletes it when a declared branch or a task`s integration branch holds its tip,
-  else names it to merge.
+- `MERGE-OR-DELETE`: A merged branch is DELETED and an unmerged one MERGED into its task`s `pr/<task>/integration`
+  (D558), else integration: no third state (an `archive/*` tag or untracked rename hides work).
 - `AGENT-GUARD`: The shared deny machinery, not prose, refuses a hand-written test invocation and a stash; a bare
   network verb is hinted to the retry door (adoption severities raise it), alike in every adopting repo.
 - `HOOKS-LIVE-OR-LOUD`: No `[hooks] LIVE` banner at start means dead hooks: first run `-m dev_lab.dev.hookslive check`.
@@ -214,5 +212,7 @@ _Each rule is cited by ID; its full statement and refusing mechanism live in `de
 - `PRODUCTION-ENTRY-POINT`: Reproduce a behavior through the PRODUCTION entry point, never an ad-hoc script handed out
   beside it, and treat a behavior not reachable from there as a gap to FIX, the boundary being the SUBJECT, not the tree
   the code happens to live in.
+- `CHANNEL-IS-THE-USER`: A message through a channel the machine declares for its user (tagged `declared="true"`) IS the
+  user, and a ruling journaled with the user`s words is consent for the act it rules (D166).
 
 <!-- END dev-lab family section -->
