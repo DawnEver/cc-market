@@ -180,7 +180,7 @@ _Each rule is cited by ID; its full statement and refusing mechanism live in `de
 - `WORK-FROM-THE-QUEUE`: A seat takes its work with `task next` and sees it with `task backlog`.
 - `ASSIGN-BY-MODULE`: The integrator assigns work only through the task ledger: TASK.md `modules:` and ONE `seat:`.
 - `CONFIG-IS-ACCESS-TASK-IS-ALLOCATION`: hosts-config holds access only; who uses what for what is a TASK.md allocation.
-- `PROPOSED-BEFORE-COMMIT`: A new term, verb, schema row or frozen change waits as PROPOSED for a user receipt.
+- `PROPOSED-BEFORE-COMMIT`: A new user-visible term, verb, schema row or frozen change waits as PROPOSED for a receipt.
 - `CHECK-RULINGS-BEFORE-ASKING`: Before asking the user, a seat reads `task rulings <term> --live-only`.
 - `ONE-BRANCH-PER-SESSION`: Each task keeps ONE integration branch, `pr/<task>/integration`, and every session on the
   task works into it: seats commit there directly and push it normally (non-force, every local hook), with no
