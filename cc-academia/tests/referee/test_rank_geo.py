@@ -406,3 +406,25 @@ def test_take_rejects_a_negative_cap():
 
     with pytest.raises(UsageError):
         rank_module.take([], -5)
+
+
+def test_a_deferred_candidate_follows_every_other_invitable_one():
+    from academia.referee.eligibility import Assessment, RuleOutcome
+
+    def named(name: str, score: float, *, deferred: bool = False, status: str = coi.CLEAR):
+        candidate = make_candidate(person_in("GB", person_id=name))
+        candidate.score = score
+        candidate.verdict = coi.Verdict(person_id=name, status=status)
+        candidate.eligibility = Assessment([RuleOutcome("seniority", True, "", deferred=deferred)])
+        return candidate
+
+    ranked = rank.rank(
+        [
+            named("conflicted", rank.BLOCKED_SCORE, status=coi.BLOCK),
+            named("senior", 0.9, deferred=True),
+            named("review", 0.1, status=coi.REVIEW),
+            named("junior", 0.2),
+        ]
+    )
+
+    assert [c.person.person_id for c in ranked] == ["junior", "review", "senior", "conflicted"]

@@ -89,6 +89,10 @@ The order is fixed and not tunable:
 conflict status  >  expertise  >  geographic preference
 ```
 
+Invitable candidates above the seniority ceiling follow all the other invitable
+ones, in this same order (`[seniority] over_ceiling = "last"`; `"score"` lets the
+ceiling cost score only).
+
 Within `CLEAR`, the score is:
 
 ```
@@ -273,7 +277,8 @@ Deliberately **not** configurable, and each for a reason:
 
 - **The ranking order.** Conflict status, then expertise, then geography. A
   journal that could reorder this could rank a conflicted reviewer first.
-- **The seniority ceiling's power to exclude.** It can only ever cost score.
+- **The seniority ceiling's power to exclude.** It can cost score and
+  position in the list, never the invitation.
 - **A doctoral candidate with no stated enrolment year.** Always kept and
   marked; turning that gap into an exclusion would remove the people with the
   thinnest public records rather than the ones who are too junior.

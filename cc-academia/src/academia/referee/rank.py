@@ -245,16 +245,20 @@ def score_candidate(
 def rank(candidates: list[Candidate]) -> list[Candidate]:
     """Order by the fixed priority: COI safety, then expertise, then geography.
 
+    Candidates a preference defers (``[seniority] over_ceiling = "last"``) follow
+    every other invitable candidate, in that same order among themselves.
+
     Blocked candidates sort last but are *kept*, because an editor needs to see
     that someone obvious was considered and why they were dropped.
     """
     severity = {coi_module.CLEAR: 0, coi_module.REVIEW: 1, coi_module.BLOCK: 2}
 
-    def key(candidate: Candidate) -> tuple[int, int, float, float]:
+    def key(candidate: Candidate) -> tuple[int, int, int, float, float]:
         return (
             # Removed for any reason — a conflict or a policy floor — sorts
             # below everyone still invitable, including REVIEW-flagged names.
             int(candidate.blocked),
+            int(bool(candidate.eligibility and candidate.eligibility.deferred)),
             severity.get(candidate.coi_status, 0),
             -(candidate.score if candidate.score != BLOCKED_SCORE else -1e9),
             -(candidate.components.get("geographic", 0.0)),
