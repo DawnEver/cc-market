@@ -117,6 +117,7 @@ min_confidence = 0.8
 mode = "prefer"
 min_years = 0
 max_years = 10                 # preferred ceiling; never excludes
+over_ceiling = "last"          # last: listed after everyone else invitable | score: costs score only
 
 # Doctoral candidates. The pool is harvested from authorship, so it contains
 # students by construction, and a late-stage one can be the right reviewer on a

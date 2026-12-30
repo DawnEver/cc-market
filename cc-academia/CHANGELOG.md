@@ -6,6 +6,11 @@ build if they drift.
 
 ## [Unreleased]
 
+### Changed: candidates above the seniority ceiling are listed last
+
+- `[seniority] over_ceiling = "last"` (shipped) lists them after every other invitable
+  candidate; `"score"` keeps the former behaviour. Neither excludes anybody.
+
 ### Removed: dead PDF extractor and old-CSV cleanup
 
 - `academia.read.extract` (`extract_text_from_pdf`, `extract_sections`) is gone; nothing called it.

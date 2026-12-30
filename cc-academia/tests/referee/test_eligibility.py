@@ -169,6 +169,33 @@ def test_the_seniority_ceiling_cannot_exclude_even_under_require(conn):
     assert not assessment.excluded
 
 
+def test_over_ceiling_last_defers_without_excluding(conn):
+    person = author_with_papers(conn, 2015, 2025, name="LongCareer")
+    bounds = {"mode": "prefer", "min_years": 0, "max_years": 10}
+    last = tuned(load_policy(), seniority={**bounds, "over_ceiling": "last"})
+    score = tuned(load_policy(), seniority={**bounds, "over_ceiling": "score"})
+
+    assert assess(conn, person, last, now_year=NOW).deferred
+    assert not assess(conn, person, last, now_year=NOW).excluded
+    assert not assess(conn, person, score, now_year=NOW).deferred
+
+
+def test_an_unknown_over_ceiling_value_is_refused(conn):
+    person = author_with_papers(conn, 2015, 2025, name="LongCareer")
+    wrong = tuned(
+        load_policy(), seniority={"mode": "prefer", "max_years": 10, "over_ceiling": "bottom"}
+    )
+
+    with pytest.raises(UsageError, match="over_ceiling"):
+        assess(conn, person, wrong, now_year=NOW)
+
+
+def test_the_shipped_policy_sorts_long_careers_last(conn):
+    person = author_with_papers(conn, 2015, 2025, name="LongCareer")
+
+    assert assess(conn, person, load_policy("tte"), now_year=NOW).deferred
+
+
 def test_the_seniority_floor_does_obey_require(conn):
     """The floor is the half of the axis that is allowed to bite."""
     person = author_with_papers(conn, 2025, name="Fresh")

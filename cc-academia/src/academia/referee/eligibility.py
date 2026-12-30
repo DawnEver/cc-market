@@ -45,6 +45,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from academia.core.errors import UsageError
 from academia.core.seniority import PHD_STUDENT
 from academia.referee.policy import Constraint, Policy
 from academia.referee.record import PROFILE, CandidateRecord
@@ -65,6 +66,8 @@ class RuleOutcome:
     #: examined somebody it never could. Distinct from ``manual_review``, which
     #: asks the editor to go and find the answer before inviting.
     abstained: bool = False
+    #: Still invitable, but listed after every invitable candidate who is not.
+    deferred: bool = False
     #: The numbers this rule compared and the thresholds it compared them
     #: against, each key prefixed with the rule's own name. The prose in
     #: ``detail`` is for reading; this is for auditing — an export lays a column
@@ -129,6 +132,10 @@ class Assessment:
     @property
     def excluded(self) -> bool:
         return any(outcome.excluded for outcome in self.outcomes)
+
+    @property
+    def deferred(self) -> bool:
+        return any(outcome.deferred for outcome in self.outcomes)
 
     @property
     def reason(self) -> str:
@@ -204,6 +211,7 @@ def _outcome(
     *,
     manual_review: bool = False,
     abstained: bool = False,
+    deferred: bool = False,
     excluding: bool | None = None,
 ) -> RuleOutcome:
     """Build an outcome, prefixing every fact with the rule's own name."""
@@ -214,6 +222,7 @@ def _outcome(
         excluding=constraint.excluding if excluding is None else excluding,
         manual_review=manual_review,
         abstained=abstained,
+        deferred=deferred,
         facts={f"{constraint.name}_{key}": value for key, value in facts.items()},
     )
 
@@ -453,8 +462,16 @@ def seniority(record: CandidateRecord, constraint: Constraint) -> RuleOutcome:
     editor should be able to state by accident, and it is not hypothetical: this
     journal's ceiling was once ``require``, which removed every senior
     researcher in the pool — the people an editor most wants a report from — and
-    left a run with nobody to invite.
+    left a run with nobody to invite. ``over_ceiling`` says what it does instead:
+    ``last`` lists them after every other invitable candidate, ``score`` only
+    withholds the preference's share of the score.
     """
+    over_ceiling = constraint.get("over_ceiling", "score")
+    if over_ceiling not in ("last", "score"):
+        raise UsageError(
+            f"seniority: unknown over_ceiling '{over_ceiling}'",
+            remedy="set [seniority] over_ceiling in the COI policy to last or score",
+        )
     floor = constraint.int_("min_years", 0)
     ceiling = constraint.int_("max_years", 0)
     thresholds = {"minimum": floor, "maximum": ceiling}
@@ -482,6 +499,7 @@ def seniority(record: CandidateRecord, constraint: Constraint) -> RuleOutcome:
             False,
             f"{stated}, above the preferred {ceiling} — a preference, not a bar",
             facts,
+            deferred=over_ceiling == "last",
             excluding=False,
         )
     return _outcome(constraint, True, stated, facts)
