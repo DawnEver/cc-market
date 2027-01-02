@@ -229,7 +229,7 @@ prefix_rule(
 prefix_rule(
     pattern = [[".venv/Scripts/python.exe", ".venv/bin/python"], "-m", "dev_lab.dev.forge", "pr", "edit"],
     decision = "allow",
-    justification = "Replacing a pull request's body from a file, or adding lines after it (a merge-ready Red-On-Record line).",
+    justification = "Replacing a pull request's body from a file, or adding lines after it (a merge-ready record line).",
 )
 
 prefix_rule(
