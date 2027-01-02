@@ -3,11 +3,6 @@
   "name": "Merge tick",
   "on": {
     "status": {},
-    "schedule": [
-      {
-        "cron": "*/15 * * * *"
-      }
-    ],
     "workflow_dispatch": {}
   },
   "concurrency": {
@@ -20,7 +15,7 @@
   "env": {
     "HEAD_SHA": "${{ github.sha }}",
     "FAMILY_SOURCE": "${{ github.server_url }}/${{ github.repository_owner }}/",
-    "DEV_LAB_ROLES": "{\"merge\": \"ci\", \"promote\": \"ci\", \"prune\": \"ci\", \"relock\": \"ci\", \"review\": \"host\", \"tests\": \"ci\"}"
+    "DEV_LAB_ROLES": "{\"merge\": \"ci\", \"promote\": \"ci\", \"prune\": \"ci\", \"relock\": \"host\", \"review\": \"host\", \"tests\": \"ci\"}"
   },
   "jobs": {
     "merge-tick": {
@@ -56,11 +51,11 @@
         {
           "name": "Install the macOS interpreter and its Tk",
           "if": "${{ runner.os == 'macOS' }}",
-          "run": "HOMEBREW_NO_AUTO_UPDATE=1 brew install python@3.14 python-tk@3.14"
+          "run": "uv python install 3.14\n\"$(uv python find --managed-python --system 3.14)\" -I -c \"import tkinter; print(tkinter.Tcl().eval('info patchlevel'))\" || { echo \"the managed python 3.14 lacks Tk (#1105)\" >&2; exit 1; }"
         },
         {
           "name": "Sync the environment",
-          "run": "uv sync --frozen ${{ runner.os == 'macOS' && '--python \"$(brew --prefix python@3.14)/bin/python3.14\" --no-managed-python' || '--python 3.14 --managed-python' }} --all-groups"
+          "run": "uv sync --frozen --python 3.14 --managed-python --all-groups"
         },
         {
           "name": "Record the provider cache",
@@ -90,6 +85,7 @@
         "contents": "write",
         "statuses": "write",
         "pull-requests": "write",
+        "issues": "read",
         "actions": "write"
       }
     }
